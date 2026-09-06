@@ -55,6 +55,6 @@ while (operando.lower()!= "q"):
     else:
         print ("iniciando modulo de division")
         resultado=division(operando_uno, operando_dos)
-
+    print (""*5)
     print (resultado)
 print ("Gracias por usar la calculadora del grupo 23!")
