@@ -39,19 +39,20 @@ while (operando.lower()!= "q"):
     operando_uno= int(operando_uno)
     operando_dos = int(operando_dos)
 
+    resultado=""
 
     if operando== "+":
         print ("iniciando modulo de suma")
-        print(suma(operando_uno, operando_dos))
+        resultado=suma(operando_uno, operando_dos)
     elif operando== "-":
         print ("iniciando modulo de resta")
-        resta(operando_uno, operando_dos)
+        resultado=resta(operando_uno, operando_dos)
     elif operando== "*":
         print ("iniciando modulo de multiplicacion")
-        multiplicacion(operando_uno, operando_dos)
+        resultado=multiplicacion(operando_uno, operando_dos)
     else:
         print ("iniciando modulo de division")
-        division(operando_uno, operando_dos)
+        resultado=division(operando_uno, operando_dos)
 
-
+    print (resultado)
 print ("Gracias por usar la calculadora del grupo 23!")
