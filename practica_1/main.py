@@ -40,16 +40,16 @@ while (operando.lower()!= "q"):
 
     if operando== "+":
         print ("iniciando modulo de suma")
-        suma (operando, operando_uno, operando_dos)
+        suma(operando_uno, operando_dos)
     elif operando== "-":
         print ("iniciando modulo de resta")
-        resta(operando, operando_uno, operando_dos)
+        resta(operando_uno, operando_dos)
     elif operando== "*":
         print ("iniciando modulo de multiplicacion")
-        multiplicacion(operando, operando_uno, operando_dos)
+        multiplicacion(operando_uno, operando_dos)
     else:
         print ("iniciando modulo de division")
-        division (operando, operando_uno, operando_dos)
+        division(operando_uno, operando_dos)
 
 
 print ("Gracias por usar la calculadora del grupo 23!")
