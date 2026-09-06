@@ -1,5 +1,7 @@
+
 from validador_numero import operando_es_valido
 import multiplicacion
+from suma import suma
 
 print ("Bienvenidos a la calculadora del grupo 23")
 
@@ -24,8 +26,8 @@ while (operando.lower()!= "q"):
         continue
 
 
-    operando_uno = input("ingrese el primer operando")
-    operando_dos = input("ingrese el segundo operando")
+    operando_uno = input("ingrese el primer operando: ")
+    operando_dos = input("ingrese el segundo operando: ")
 
     if not operando_es_valido(operando_uno):
         print (f"el operando {operando_uno} es invalido")
@@ -40,7 +42,7 @@ while (operando.lower()!= "q"):
 
     if operando== "+":
         print ("iniciando modulo de suma")
-        suma(operando_uno, operando_dos)
+        print(suma(operando_uno, operando_dos))
     elif operando== "-":
         print ("iniciando modulo de resta")
         resta(operando_uno, operando_dos)
