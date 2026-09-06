@@ -1,4 +1,5 @@
 from validador_numero import operando_es_valido
+import multiplicacion
 
 print ("Bienvenidos a la calculadora del grupo 23")
 
