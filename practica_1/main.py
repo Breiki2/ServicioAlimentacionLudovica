@@ -1,4 +1,4 @@
-from validador_numero import operando_es_invalido
+from validador_numero import operando_es_valido
 
 print ("Bienvenidos a la calculadora del grupo 23")
 
@@ -26,10 +26,10 @@ while (operando.lower()!= "q"):
     operando_uno = input("ingrese el primer operando")
     operando_dos = input("ingrese el segundo operando")
 
-    if operando_es_invalido(operando_uno):
+    if not operando_es_valido(operando_uno):
         print (f"el operando {operando_uno} es invalido")
         continue
-    if operando_es_invalido(operando_dos):
+    if not operando_es_valido(operando_dos):
         print (f"el operando {operando_dos} es invalido")
         continue
 
