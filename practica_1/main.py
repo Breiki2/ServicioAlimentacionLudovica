@@ -1,6 +1,6 @@
 
 from validador_numero import operando_es_valido
-import multiplicacion
+from multiplicacion import multiplicacion
 from suma import suma
 from division import division
 from resta import resta
