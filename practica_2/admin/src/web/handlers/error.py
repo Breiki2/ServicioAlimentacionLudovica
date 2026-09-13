@@ -22,3 +22,11 @@ def unauthorized(e):
         description="No tienes permisos para acceder a esta sección."
     )
     return render_template('error.html', error=error), 401
+
+def internal_server_error(e):
+    error = HTTPError(
+        code=500,
+        message="Error interno del servidor",
+        description="Lo sentimos, ha ocurrido un error interno en el servidor."
+    )
+    return render_template('error.html', error=error), 500
