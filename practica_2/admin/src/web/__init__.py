@@ -1,4 +1,5 @@
 from flask import Flask, Config
+from flask import render_template
 
 
 def create_app(env="development", static_folder=""):
@@ -6,6 +7,6 @@ def create_app(env="development", static_folder=""):
 
     @app.route('/')
     def home():
-        return "¡Hola mundo!"
+        return render_template('home.html')
 
     return app

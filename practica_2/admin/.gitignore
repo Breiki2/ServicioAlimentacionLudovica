@@ -16,6 +16,7 @@ venv/
 env/
 .env/
 poetry.toml
+.vscode/
 
 # NO ignorar poetry.lock (app Flask -> build reproducible)
 
