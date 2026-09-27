@@ -23,14 +23,14 @@ poetry run flask --app 'web:create_app' run --debug
 
 ### Modelo conceptual
 
-![](file:///C:/Users/MatiasE/Downloads/modelo_bd_proyecto_de_software_conceptual.jpg "Modelo conceptual")
+![](file:///C:/Proyecto%20de%20Software/Proyecto_Ludovica/admin/modelo%20conceptual.jpg "Modelo Conceptual")
 
 ### Modelo lógico
 
-![](file:///C:/Users/MatiasE/Downloads/modelo_bd_proyecto_de_software_logico.jpg "Modelo lógico")
+![](file:///C:/Proyecto%20de%20Software/Proyecto_Ludovica/admin/modelo%20logico.jpg "Modelo Lógico")
 
 ### Modelo físico
 
 
 
-![](file:///C:/Users/MatiasE/Downloads/modelo_bd_proyecto_de_software_fisico.jpg "Modelo físico")
+![](file:///C:/Proyecto%20de%20Software/Proyecto_Ludovica/admin/modelo%20fisico.jpg "Modelo Físico")
