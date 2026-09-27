@@ -1,8 +1,11 @@
 {% extends "layout.html" %}
-{% block title %}Inicio | Mi app {% endblock %}
+{% set active_page = "home" %}
+{% block title %}Inicio | Ludovica{% endblock %}
 
 {% block content %}
-    <h1> Inicio</h1>
-    <p> Bienvenidos a mi proyecto flask</p>
-    <p> Esta es la implementación de las templates en la app!</p>
+    <h1>Inicio</h1>
+    <section class="card" aria-labelledby="welcome-title">
+        <h2 id="welcome-title">Bienvenido a la administración</h2>
+        <p>Desde el menú podés gestionar usuarios, sectores y servicios, personal, tipos de menú y los parámetros generales del sistema.</p>
+    </section>
 {% endblock %}
