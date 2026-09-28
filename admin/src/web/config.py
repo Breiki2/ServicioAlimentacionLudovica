@@ -19,7 +19,9 @@ class DevelopmentConfig(Config):
 
 
 class ProductionConfig(Config) :
-    pass
+    SQLALCHEMY_ENGINES = {
+        'default': os.environ.get('DATABASE_URL')
+    }
 
 class TestingConfig(Config) :
     TESTING = True
