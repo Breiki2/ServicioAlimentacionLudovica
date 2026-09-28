@@ -3,8 +3,10 @@ from datetime import datetime
 from flask import Flask
 from flask import render_template
 from flask import session
-from web.handlers import error
+from .handlers.register_error_handlers import register_error_handlers
 from .config import config
+
+import core.database as db
 
 def create_app(env="development", static_folder="../../static"):
     app = Flask(__name__, static_folder=static_folder)
@@ -24,12 +26,17 @@ def create_app(env="development", static_folder="../../static"):
             "current_year": datetime.now().year,
         }
 
+    db.init_app(app)
+
+    register_error_handlers(app)
+
     @app.route('/')
     def home():
         return render_template('home.html')
 
-    app.register_error_handler(404, error.not_found)
-    app.register_error_handler(401, error.unauthorized)
-    app.register_error_handler(500, error.internal_server_error)
+    @app.cli.command("reset-db")
+    def reset_db():
+        db.reset_db()
+        print("Database reiniciada.")
 
     return app
