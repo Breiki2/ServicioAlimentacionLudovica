@@ -1,12 +1,16 @@
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'mysecretkey')
     TESTING = False
+    DEBUG = False
     SESSION_TYPE = 'filesystem'
 
 class DevelopmentConfig(Config):
-    TESTING = True
+    DEBUG = True
     DB_USER = os.environ.get('DB_USER', 'user')
     DB_PASSWORD = os.environ.get('DB_PASSWORD', 'password')
     DB_HOST = os.environ.get('DB_HOST', 'localhost')
@@ -16,14 +20,12 @@ class DevelopmentConfig(Config):
         'default': f'postgresql+psycopg://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}'
     }
 
-
-
-class ProductionConfig(Config) :
+class ProductionConfig(Config):
     SQLALCHEMY_ENGINES = {
         'default': os.environ.get('DATABASE_URL')
     }
 
-class TestingConfig(Config) :
+class TestingConfig(Config):
     TESTING = True
 
 config = {
