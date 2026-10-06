@@ -13,5 +13,9 @@ class Solicitud(BaseModel):
     personal_id: Mapped[int]= mapped_column(Integer, ForeignKey('personal.id'), nullable=False)
     personal: Mapped["Personal"]= relationship()
 
+    entrega_id: Mapped[int]= mapped_column(Integer, ForeignKey('entregas.id'), nullable=False)
+    entrega: Mapped["Entrega"]= relationship(back_populates="solicitudes")
+    
+
     tipo_menu_id: Mapped[int] = mapped_column(Integer, ForeignKey('tipos_menu.id'))
     tipo_menu: Mapped["TipoMenu"]= relationship()
