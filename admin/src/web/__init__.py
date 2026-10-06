@@ -39,4 +39,12 @@ def create_app(env="development", static_folder="../../static"):
         db.reset_db()
         print("Database reiniciada.")
 
+    @app.cli.command("seed-db")
+    def seed_db():
+        from core.seed import seed_database
+
+        created = seed_database()
+        print(f"Seed completado: {created} registros nuevos.")
+        print("Usuario demo: demo@example.com / demo1234")
+
     return app
