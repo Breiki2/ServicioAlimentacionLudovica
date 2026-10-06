@@ -15,5 +15,8 @@ class Personal(BaseModel, TimestampMixin, SoftDeleteMixin):
 
     tipo_menu_id:Mapped[int]= mapped_column(ForeignKey('tipos_menu.id'), nullable=False)
     tipo_menu:Mapped["TipoMenu"]= relationship()
+
+    sector_id:Mapped[int]= mapped_column(ForeignKey('sectores.id'), nullable=False)
+    sector:Mapped["Sector"]= relationship()
     
 

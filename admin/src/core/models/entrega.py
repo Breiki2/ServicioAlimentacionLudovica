@@ -14,8 +14,9 @@ class Entrega(BaseModel):
         )
     personal_id: Mapped[int] = mapped_column(ForeignKey("personal.id"), nullable=False)
     personal: Mapped["Personal"] = relationship()
+
     usuario_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     usuario: Mapped["User"] = relationship()
 
-
+    solicitudes: Mapped[list["Solicitud"]] = relationship(back_populates="entrega")
 
