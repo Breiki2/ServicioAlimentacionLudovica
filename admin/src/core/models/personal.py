@@ -2,8 +2,6 @@ from core.database import BaseModel, SoftDeleteMixin, TimestampMixin
 from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from models.tipo_menu import Tipo_menu
-
 
 class Personal(BaseModel, TimestampMixin, SoftDeleteMixin):
     __tablename__ = 'personal'
@@ -13,9 +11,9 @@ class Personal(BaseModel, TimestampMixin, SoftDeleteMixin):
     apellido: Mapped[str]= mapped_column(String(50), nullable=False)
 
     tipo_personal_id:Mapped[int]= mapped_column(ForeignKey('personal.id'), nullable=False)
-    tipo_personal:Mapped[Tipo_personal]=  relationship("tipo_personal")
+    tipo_personal:Mapped["TipoPersonal"]=  relationship()
 
-    tipo_menu_id:Mapped[int]= mapped_column(ForeignKey('personal.id'), nullable=False)
-    tipo_menu:Mapped[Tipo_menu]= relationship("tipo_menu")
+    tipo_menu_id:Mapped[int]= mapped_column(ForeignKey('tipos_menu.id'), nullable=False)
+    tipo_menu:Mapped["TipoMenu"]= relationship()
     
 

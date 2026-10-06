@@ -1,6 +1,6 @@
 from core.database import BaseModel, TimestampMixin, SoftDeleteMixin
-from sqlalchemy import Boolean, Index, String, text, Integer
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Boolean, Index, String, text, Integer, ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 class User(BaseModel, TimestampMixin, SoftDeleteMixin):
 
@@ -13,6 +13,9 @@ class User(BaseModel, TimestampMixin, SoftDeleteMixin):
     estado: Mapped[bool] = mapped_column(Boolean, nullable=False)
     nombre: Mapped[str] = mapped_column(String(50), nullable=False)
     apellido: Mapped[str] = mapped_column(String(50), nullable=False)
+
+    rol_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), nullable=False)
+    rol: Mapped["Rol"] = relationship()
 
     # exige unicidad para los registros que NO están borrados:
     __table_args__ = (
