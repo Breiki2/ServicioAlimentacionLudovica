@@ -1,4 +1,5 @@
 from datetime import datetime
+import os
 
 from flask import Flask
 from flask import render_template
@@ -8,7 +9,11 @@ from .config import config
 
 import core.database as db
 
-def create_app(env="development", static_folder="../../static"):
+def create_app(env=None, static_folder="../../static"):
+
+    if env is None:
+        env = os.environ.get("FLASK_ENV", "development")
+
     app = Flask(__name__, static_folder=static_folder)
 
     app.config.from_object(config[env])
