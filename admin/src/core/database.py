@@ -74,7 +74,7 @@ class SoftDeleteMixin:
 def reset_db():
     """Reset the database by dropping all tables and recreating them."""
     
-    # Importar models para que se registren en el metadata de SQLAlchemy
+    # Importar cada modelo para registrarlo en el metadata de SQLAlchemy.
     import core.models
     
     BaseModel.metadata.drop_all(db.engine)
