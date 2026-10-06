@@ -10,7 +10,7 @@ class Personal(BaseModel, TimestampMixin, SoftDeleteMixin):
     nombre: Mapped[str]= mapped_column(String(50), nullable=False)
     apellido: Mapped[str]= mapped_column(String(50), nullable=False)
 
-    tipo_personal_id:Mapped[int]= mapped_column(ForeignKey('personal.id'), nullable=False)
+    tipo_personal_id:Mapped[int]= mapped_column(ForeignKey('tipos_personal.id'), nullable=False)
     tipo_personal:Mapped["TipoPersonal"]=  relationship()
 
     tipo_menu_id:Mapped[int]= mapped_column(ForeignKey('tipos_menu.id'), nullable=False)
@@ -19,4 +19,3 @@ class Personal(BaseModel, TimestampMixin, SoftDeleteMixin):
     sector_id:Mapped[int]= mapped_column(ForeignKey('sectores.id'), nullable=False)
     sector:Mapped["Sector"]= relationship()
     
-

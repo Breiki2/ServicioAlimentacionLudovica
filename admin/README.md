@@ -23,6 +23,18 @@ poetry install
 poetry run flask --app 'web:create_app' run --debug
 ```
 
+## Cargar datos de prueba
+
+Con la base de datos de desarrollo configurada, ejecutar:
+
+```bash
+poetry run flask --app 'web:create_app' seed-db
+```
+
+El comando crea las tablas faltantes y agrega datos de demostración sin borrar
+los registros existentes. Se puede volver a ejecutar sin duplicar esos datos.
+El usuario de demostración es `demo@example.com` y su contraseña es `demo1234`.
+
 ## Modelo de la base de datos
 
 ### Modelo conceptual
