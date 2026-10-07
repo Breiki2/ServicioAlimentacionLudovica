@@ -1,6 +1,7 @@
 from core.models.autorizacion import Autorizacion
 from core.models.entrega import Entrega
 from core.models.estado import Estado
+from core.models.jefe_sector import jefes_sector
 from core.models.operacion import Operacion
 from core.models.pedido import Pedido
 from core.models.permiso import Permiso

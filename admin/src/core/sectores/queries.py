@@ -1,0 +1,141 @@
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
+
+from core.constants import ROL_JEFE_SERVICIO
+from core.database import db
+from core.models.jefe_sector import jefes_sector
+from core.models.pedido import Pedido
+from core.models.rol import Rol
+from core.models.sector import Sector
+from core.models.user import User
+
+
+def get_sector_by_id(sector_id):
+    """Busca un sector no eliminado por id.
+
+    Args:
+        sector_id (int): Id del sector.
+
+    Returns:
+        Sector | None: El sector encontrado o None si no existe.
+    """
+    stmt = select(Sector).where(
+        Sector.id == sector_id,
+        Sector.fecha_eliminacion.is_(None),
+    )
+    return db.session.scalars(stmt).first()
+
+
+def get_sector_by_nombre(nombre, excluir_id=None):
+    """Busca un sector no eliminado por nombre, sin distinguir mayúsculas.
+
+    Args:
+        nombre (str): Nombre a buscar.
+        excluir_id (int | None): Id de un sector a ignorar (el que se edita).
+
+    Returns:
+        Sector | None: El sector encontrado o None si no existe.
+    """
+    stmt = select(Sector).where(
+        func.lower(Sector.nombre) == nombre.lower(),
+        Sector.fecha_eliminacion.is_(None),
+    )
+    if excluir_id is not None:
+        stmt = stmt.where(Sector.id != excluir_id)
+    return db.session.scalars(stmt).first()
+
+
+def get_users_by_ids(ids):
+    """Obtiene los usuarios no eliminados cuyos ids están en la lista.
+
+    Args:
+        ids (list[int]): Ids de usuarios.
+
+    Returns:
+        list[User]: Los usuarios encontrados (puede haber menos que ids).
+    """
+    if not ids:
+        return []
+    stmt = (
+        select(User)
+        .options(selectinload(User.rol))
+        .where(User.id.in_(ids), User.fecha_eliminacion.is_(None))
+    )
+    return list(db.session.scalars(stmt))
+
+
+def get_jefes_en_otro_sector(ids, sector_id):
+    """Obtiene los usuarios de la lista que ya son responsables de otro sector.
+
+    Args:
+        ids (list[int]): Ids de usuarios a verificar.
+        sector_id (int): Sector que se está editando (se ignora).
+
+    Returns:
+        list[tuple[User, Sector]]: Pares (usuario, sector al que pertenece).
+    """
+    if not ids:
+        return []
+    stmt = (
+        select(User, Sector)
+        .join(jefes_sector, jefes_sector.c.usuario_id == User.id)
+        .join(Sector, Sector.id == jefes_sector.c.sector_id)
+        .where(User.id.in_(ids), Sector.id != sector_id)
+    )
+    return list(db.session.execute(stmt).tuples())
+
+
+def tiene_jefes_activos(sector_id):
+    """Indica si el sector tiene asociado algún usuario activo y no eliminado.
+
+    Args:
+        sector_id (int): Id del sector.
+
+    Returns:
+        bool: True si hay al menos un usuario activo vinculado.
+    """
+    stmt = (
+        select(jefes_sector.c.usuario_id)
+        .join(User, User.id == jefes_sector.c.usuario_id)
+        .where(
+            jefes_sector.c.sector_id == sector_id,
+            User.estado.is_(True),
+            User.fecha_eliminacion.is_(None),
+        )
+    )
+    return db.session.scalar(select(stmt.exists()))
+
+
+def tiene_asociaciones(sector_id):
+    """Indica si el sector tiene usuarios o pedidos asociados (activos o históricos).
+
+    El personal todavía no tiene sector en el modelo (falta `personal_sector`);
+    cuando exista, debe sumarse a esta verificación.
+
+    Args:
+        sector_id (int): Id del sector.
+
+    Returns:
+        bool: True si existe al menos una asociación.
+    """
+    usuarios = select(jefes_sector.c.usuario_id).where(jefes_sector.c.sector_id == sector_id)
+    pedidos = select(Pedido.id).where(Pedido.sector_id == sector_id)
+    return db.session.scalar(select(usuarios.exists() | pedidos.exists()))
+
+
+def listar_jefes_servicio():
+    """Lista los usuarios con rol Jefe de Servicio y el sector que tienen asignado.
+
+    Returns:
+        list[tuple[User, Sector | None]]: Pares (jefe, sector actual o None),
+        ordenados por apellido y nombre.
+    """
+    stmt = (
+        select(User, Sector)
+        .join(User.rol)
+        .outerjoin(jefes_sector, jefes_sector.c.usuario_id == User.id)
+        .outerjoin(Sector, Sector.id == jefes_sector.c.sector_id)
+        .where(Rol.nombre == ROL_JEFE_SERVICIO, User.fecha_eliminacion.is_(None))
+        .order_by(User.apellido, User.nombre)
+    )
+    return list(db.session.execute(stmt).tuples())

@@ -23,6 +23,14 @@ def unauthorized(e):
     )
     return render_template('error.html', error=error), 401
 
+def forbidden(e):
+    error = HTTPError(
+        code=403,
+        message="Acceso denegado",
+        description="Tu rol no tiene permisos para realizar esta acción."
+    )
+    return render_template('error.html', error=error), 403
+
 def internal_server_error(e):
     error = HTTPError(
         code=500,
