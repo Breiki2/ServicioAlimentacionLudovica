@@ -1,0 +1,38 @@
+{#-
+    Confirmación para retirar de uso un sector.
+    `accion` es "eliminar" o "desactivar"; si es None, `error` explica por qué no se puede.
+-#}
+{% extends "layout.html" %}
+{% set active_page = "sectors" %}
+{% block title %}Retirar sector | Ludovica{% endblock %}
+
+{% block content %}
+    <h1>Retirar sector "{{ sector.nombre }}"</h1>
+    <section class="card">
+        {% if error %}
+        <div class="alert alert--error" role="alert">
+            <div class="alert__body">
+                <p class="alert__title">No se puede retirar el sector</p>
+                <p class="alert__message">{{ error }}</p>
+            </div>
+        </div>
+        <div class="form__actions">
+            <a class="btn" href="{{ url_for('sectores.edit', sector_id=sector.id) }}">Volver al sector</a>
+        </div>
+        {% else %}
+        <form class="form" method="post" action="{{ url_for('sectores.delete', sector_id=sector.id) }}">
+            {% if accion == "eliminar" %}
+            <p>El sector no tiene usuarios ni pedidos asociados. Se va a <strong>eliminar</strong> y dejará de aparecer en el sistema.</p>
+            {% else %}
+            <p>El sector tiene información asociada, así que no puede eliminarse. Se va a <strong>desactivar</strong>: no podrá usarse para nuevas asignaciones ni pedidos, y se conserva todo su historial.</p>
+            {% endif %}
+            <div class="form__actions">
+                <a class="btn btn--secondary" href="{{ url_for('sectores.edit', sector_id=sector.id) }}">Cancelar</a>
+                <button class="btn btn--danger" type="submit">
+                    {{ "Eliminar sector" if accion == "eliminar" else "Desactivar sector" }}
+                </button>
+            </div>
+        </form>
+        {% endif %}
+    </section>
+{% endblock %}

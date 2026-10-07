@@ -5,6 +5,7 @@ from flask import render_template
 from flask import session
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
+from .controllers import register_blueprints
 
 import core.database as db
 
@@ -29,6 +30,8 @@ def create_app(env="development", static_folder="../../static"):
     db.init_app(app)
 
     register_error_handlers(app)
+
+    register_blueprints(app)
 
     @app.route('/')
     def home():
