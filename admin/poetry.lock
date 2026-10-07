@@ -79,6 +79,22 @@ async = ["asgiref (>=3.2)"]
 dotenv = ["python-dotenv"]
 
 [[package]]
+name = "flask-cors"
+version = "6.0.5"
+description = "A Flask extension simplifying CORS support"
+optional = false
+python-versions = "<4.0,>=3.9"
+groups = ["main"]
+files = [
+    {file = "flask_cors-6.0.5-py3-none-any.whl", hash = "sha256:68fcf75693e961f3af26683b23c4b9a8fb6b64de17d20d0c37b95e8de7ab2ed8"},
+    {file = "flask_cors-6.0.5.tar.gz", hash = "sha256:30c5031552cd59f620ac0c8211dac45b345d3b2df310e7721879e4f46ef9c601"},
+]
+
+[package.dependencies]
+flask = ">=0.9"
+Werkzeug = ">=0.7"
+
+[[package]]
 name = "flask-sqlalchemy-lite"
 version = "0.2.1"
 description = "Integrate SQLAlchemy with Flask."
@@ -669,4 +685,4 @@ watchdog = ["watchdog (>=2.3)"]
 [metadata]
 lock-version = "2.1"
 python-versions = "==3.14.4"
-content-hash = "7d1459fe55a6a1ec3f2ce3b44941db2e0142153fea10a2fe731919e48f5fe949"
+content-hash = "9d5ae9fe547e055930594a5ab667558529620334bf717d12a457de05a7c43d4f"

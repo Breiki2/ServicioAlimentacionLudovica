@@ -4,6 +4,7 @@ import os
 from flask import Flask
 from flask import render_template
 from flask import session
+from flask_cors import CORS
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
 from web.controllers.users import users_bp
@@ -18,6 +19,16 @@ def create_app(env=None, static_folder="../../static"):
     app = Flask(__name__, static_folder=static_folder)
 
     app.config.from_object(config[env])
+
+    CORS(
+        app,
+        resources={
+            r"/api/*": {
+                "origins": app.config["CORS_ORIGINS"]
+            }
+        },
+        supports_credentials=app.config["CORS_SUPPORTS_CREDENTIALS"]
+    )
 
     @app.context_processor
     def inject_layout_context():
