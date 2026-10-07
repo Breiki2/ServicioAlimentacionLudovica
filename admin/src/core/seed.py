@@ -59,7 +59,9 @@ def seed_database() -> int:
         )
 
         rol_admin = ensure(Rol, {"nombre": "Administrador"})
-        rol_personal = ensure(Rol, {"nombre": "Personal"})
+        rol_jefe_servicio = ensure(Rol, {"nombre": "Jefe de Servicio"})
+        rol_servicio_alimentacion = ensure(Rol, {"nombre": "Servicio de Alimentación"})
+        rol_sector_comedor = ensure(Rol, {"nombre": "Sector Comedor"})
 
         for descripcion in (
             "Gestionar pedidos",
