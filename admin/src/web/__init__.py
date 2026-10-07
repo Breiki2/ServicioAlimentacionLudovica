@@ -6,6 +6,7 @@ from flask import render_template
 from flask import session
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
+from web.controllers.users import users_bp
 
 import core.database as db
 
@@ -34,6 +35,9 @@ def create_app(env=None, static_folder="../../static"):
     db.init_app(app)
 
     register_error_handlers(app)
+
+    # Registro de Blueprints
+    app.register_blueprint(users_bp)
 
     @app.route('/')
     def home():
