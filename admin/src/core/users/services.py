@@ -1,3 +1,5 @@
+from sqlalchemy.exc import IntegrityError
+
 from core.database import db
 from core.constants import ROL_JEFE_SERVICIO, ROL_ADMINISTRADOR
 from core.models.user import User
@@ -31,21 +33,34 @@ def crear_user(dni:int, email:str, password:str, nombre:str, apellido:str, rol_i
     db.session.commit()
     return nuevo_usuario
 
-def toggle_block_user(user_id:int) -> tuple[bool,str]:
-    """Bloquea o desbloquea un usuario. Retorna una tupla (exito, mensaje) """
+
+def toggle_block_user(user_id: int) -> tuple[User | None, dict]:
+    """Bloquea o desbloquea un usuario según su estado actual.
+
+    No permite bloquear usuarios con rol Administrador.
+
+    Args:
+        user_id (int): ID del usuario a bloquear o desbloquear.
+
+    Returns:
+        tuple: (usuario modificado, {}) en caso de éxito,
+               o (None, {"general": mensaje}) ante cualquier error.
+    """
     user = find_user_by_id(user_id)
     if not user:
-        raise ValueError(f"El usuario no existe.")
-    # Regla de Negocio 3: Los usuarios con rol Administrador no pueden ser bloqueados
-    if user.rol_id == 1 and not user.activo:
-        raise ValueError(f"El usuario {user.email} tiene rol Administrador y no puede ser bloqueado.")
+        return None, {"general": "El usuario no existe."}
 
-    user.activo = not user.activo
-    db.session.commit()
-    if not user.activo:
-        return True, f"El usuario {user.email} ha sido desbloqueado exitosamente."
-    else:
-        return True, f"El usuario {user.email} ha sido bloqueado exitosamente."
+    if user.rol.nombre == ROL_ADMINISTRADOR:
+        return None, {"general": f"El usuario {user.email} tiene rol Administrador y no puede ser bloqueado."}
+
+    user.estado = not user.estado
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return None, {"general": "Error al guardar los cambios en la base de datos."}
+
+    return user, {}
 
 def soft_delete_user(user_id:int) -> tuple[bool,str]:
     """Elimina lógicamente un usuario. Retorna una tupla (exito, mensaje) """

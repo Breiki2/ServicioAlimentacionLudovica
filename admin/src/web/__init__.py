@@ -7,7 +7,7 @@ from flask import session
 from flask_cors import CORS
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
-from web.controllers import api_bp
+from web.controllers import api_bp, register_blueprints
 
 import core.database as db
 
@@ -47,8 +47,10 @@ def create_app(env=None, static_folder="../../static"):
 
     register_error_handlers(app)
 
-    # Registro de Blueprints
+    # Registro de Blueprints API JSON
     app.register_blueprint(api_bp)
+    # Registro de Blueprints HTML/Jinja
+    register_blueprints(app)
 
     @app.route('/')
     def home():

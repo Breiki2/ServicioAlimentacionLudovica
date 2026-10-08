@@ -1,7 +1,10 @@
+from flask import Blueprint, jsonify, request, current_app
 from core.users.exceptions import EmailAlreadyExistsError
 from core.users.services import crear_user, soft_delete_user
-from flask import Blueprint, jsonify, request
 from core.users import toggle_block_user
+import traceback
+
+
 
 users_bp = Blueprint("users", __name__, url_prefix="/users")
 
@@ -32,21 +35,25 @@ def create_user():
         return jsonify({"error": str(e)}), 400
 
 @users_bp.put("/<int:user_id>/toggle-block")
-def toggle_block_user_route(user_id: int):  
-    """Endpoint para bloquear o desbloquear un usuario por su ID."""
-    try:
-        success, message = toggle_block_user(user_id)
-        return jsonify({"success": success, "message": message}), 200
-    except ValueError as error:
-        return jsonify({"error": str(error)}), 400
-    except Exception as e:
-        #Imprime el error en la terminal de warp para debugear
-        print("Error en toggle block:", str(e))
-        import traceback
-        traceback.print_exc()
+def toggle_block_user_route(user_id: int):
+    """Endpoint para bloquear o desbloquear un usuario por su ID.
 
-        #Devuelve el mensaje de la excepcion a Insomnia para debuguear
-        return jsonify({"error_real": str(e), "tipo_error": type(e).__name__}), 500
+    Retorna 404 si el usuario no existe, 409 si es Administrador,
+    y 200 con los datos del usuario modificado en caso de éxito.
+    """
+    try:
+        user, errors = toggle_block_user(user_id)
+        if errors:
+            msg = errors.get("general", "Error desconocido.")
+            if "no existe" in msg:
+                return jsonify({"error": msg}), 404
+            return jsonify({"error": msg}), 409
+        accion = "desbloqueado" if user.estado else "bloqueado"
+        return jsonify({"message": f"El usuario {user.email} ha sido {accion} exitosamente."}), 200
+    except Exception as e:
+        current_app.logger.error("Error en toggle_block_user_route: %s", e, exc_info=True)
+        return jsonify({"error": "Error interno del servidor."}), 500
+
 
 
 @users_bp.delete("/<int:user_id>")
