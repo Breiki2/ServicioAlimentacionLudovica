@@ -1,8 +1,35 @@
-from core.users.services import soft_delete_user
-from flask import Blueprint, jsonify
+from core.users.exceptions import EmailAlreadyExistsError
+from core.users.services import crear_user, soft_delete_user
+from flask import Blueprint, jsonify, request
 from core.users import toggle_block_user
 
-users_bp = Blueprint("users", __name__, url_prefix="/api/users")
+users_bp = Blueprint("users", __name__, url_prefix="/users")
+
+@users_bp.post("")
+def create_user():
+    """Endpoint para crear un nuevo usuario."""
+    data = request.get_json() or {}
+    dni = data.get("dni")
+    email = data.get("email")
+    password = data.get("password")
+    nombre = data.get("nombre")
+    apellido = data.get("apellido")
+    rol_id = data.get("rol_id")
+
+    try:
+        user = crear_user(dni, email, password, nombre, apellido, rol_id)
+        return jsonify({
+            "message": "Usuario creado exitosamente.",
+            "user": {
+                "id": user.id,
+                "email": user.email,
+                "nombre": user.nombre,
+                "apellido": user.apellido,
+                "rol_id": user.rol_id
+            }
+        }), 201
+    except EmailAlreadyExistsError as e:
+        return jsonify({"error": str(e)}), 400
 
 @users_bp.put("/<int:user_id>/toggle-block")
 def toggle_block_user_route(user_id: int):  
