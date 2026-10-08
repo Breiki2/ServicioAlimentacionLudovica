@@ -10,7 +10,7 @@ class User(BaseModel, TimestampMixin, SoftDeleteMixin):
     dni: Mapped[int] = mapped_column(Integer, nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    estado: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     nombre: Mapped[str] = mapped_column(String(50), nullable=False)
     apellido: Mapped[str] = mapped_column(String(50), nullable=False)
 

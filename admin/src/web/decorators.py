@@ -27,3 +27,13 @@ def admin_required(view):
         return view(*args, **kwargs)
 
     return wrapper
+
+def login_required(view):
+
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        user = session.get("user")
+        if not user:
+            abort(401)
+        return view(*args, **kwargs)
+    return wrapper
