@@ -202,7 +202,8 @@ Arquitectura MVC en capas: `web` (controladores y vistas) → `core/<modulo>/ser
 Desde `admin/`:
 
 ```bash
-docker compose -f ../docker-compose.yaml up -d                        # base de datos
+docker compose -f ../docker-compose.yaml up -d                        # base de datos (para Linux con Docker)
+poetry run flask --app 'web:create_app' seed-db                       # seed de base de datos (se debe tirar en windows antes del reset-db para que se levante la db bien)
 poetry install
 poetry run flask --app 'web:create_app' run --debug                   # servidor de desarrollo
 poetry run flask --app 'web:create_app' reset-db                      # drop_all + create_all de todos los modelos
@@ -575,3 +576,33 @@ modificar varias entidades.
 - Preferir `url_for()` a escribir URLs manualmente en templates.
 - Validar siempre en servidor aunque exista validación HTML/JavaScript.
 - Después de un POST exitoso que modifica datos, preferir POST/Redirect/GET.
+
+## Commit Types Cheatsheet
+
+**Before suggesting a commit type, think carefully about what the change actually does.** Do not default to `feat`. Use `fix` for behavior corrections, `refactor` for restructuring without behavior changes, `style` for cosmetic/formatting only, etc.
+
+Use this reference when creating git commits:
+
+- **feat** – New feature or functionality
+- **fix** – Fix a bug in production code
+- **perf** – Performance improvements
+- **refactor** – Code restructuring without behavior change
+- **style** – Formatting and cosmetic changes only
+- **test** – Adding or modifying tests
+- **docs** – Documentation changes
+- **build** – Build process or dependencies (production)
+- **ci** – CI/CD configuration changes
+- **chore** – Maintenance tasks (dev dependencies, .gitignore, etc.)
+- **revert** – Revert a previous commit
+
+Examples:
+```
+feat(ui): add dark mode toggle
+fix: correct null pointer handling
+refactor: extract utility functions
+chore: organize project structure
+```
+
+> When asked for a commit message, always follow this standard: `type(scope): description` in lowercase Spanish.
+
+---
