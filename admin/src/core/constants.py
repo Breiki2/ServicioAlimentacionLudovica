@@ -5,3 +5,6 @@ ROL_ADMINISTRADOR = "Administrador"
 ROL_JEFE_SERVICIO = "Jefe de Servicio"
 ROL_SERVICIO_ALIMENTACION = "Servicio de Alimentación"
 ROL_SECTOR_COMEDOR = "Sector Comedor"
+
+# Nombre del tipo de personal Residente tal como se guarda en la tabla `tipos_personal`.
+TIPO_PERSONAL_RESIDENTE = "Residente"

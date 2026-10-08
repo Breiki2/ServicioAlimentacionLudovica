@@ -288,6 +288,8 @@ def seed_database() -> int:
         personal_quirofano_1 = ensure(
             Personal,
             {"nombre": "Mariana", "apellido": "López", "sector_id": sector_quirofano.id, "fecha_eliminacion": None},
+            dni=30000001,
+            estado=True,
             tipo_personal=tipo_fijo,
             tipo_menu=menu_general,
             sector=sector_quirofano,
@@ -295,6 +297,8 @@ def seed_database() -> int:
         personal_quirofano_2 = ensure(
             Personal,
             {"nombre": "Andrés", "apellido": "Ríos", "sector_id": sector_quirofano.id, "fecha_eliminacion": None},
+            dni=30000002,
+            estado=True,
             tipo_personal=tipo_residente,
             tipo_menu=menu_vegetariano,
             sector=sector_quirofano,
@@ -304,6 +308,8 @@ def seed_database() -> int:
         personal_internos_1 = ensure(
             Personal,
             {"nombre": "Facundo", "apellido": "Quiroga", "sector_id": sector_internos.id, "fecha_eliminacion": None},
+            dni=30000003,
+            estado=True,
             tipo_personal=tipo_fijo,
             tipo_menu=menu_celiaco,
             sector=sector_internos,
@@ -311,6 +317,8 @@ def seed_database() -> int:
         personal_internos_2 = ensure(
             Personal,
             {"nombre": "Sofía", "apellido": "Albarracín", "sector_id": sector_internos.id, "fecha_eliminacion": None},
+            dni=30000004,
+            estado=True,
             tipo_personal=tipo_residente,
             tipo_menu=menu_general,
             sector=sector_internos,
@@ -320,6 +328,8 @@ def seed_database() -> int:
         personal_pediatria_1 = ensure(
             Personal,
             {"nombre": "Joaquín", "apellido": "Morales", "sector_id": sector_pediatria.id, "fecha_eliminacion": None},
+            dni=30000005,
+            estado=True,
             tipo_personal=tipo_fijo,
             tipo_menu=menu_general,
             sector=sector_pediatria,
@@ -327,6 +337,8 @@ def seed_database() -> int:
         personal_pediatria_2 = ensure(
             Personal,
             {"nombre": "Clara", "apellido": "Vidal", "sector_id": sector_pediatria.id, "fecha_eliminacion": None},
+            dni=30000006,
+            estado=True,
             tipo_personal=tipo_residente,
             tipo_menu=menu_vegetariano,
             sector=sector_pediatria,
