@@ -1,7 +1,8 @@
 from core.personal.services import soft_delete_personal
 from flask import Blueprint, jsonify, session
 
-personal_bp = Blueprint("personal", __name__, url_prefix="/api/personal")
+personal_bp = Blueprint("personal", __name__, url_prefix="/personal")
+
 
 @personal_bp.delete("/<int:personal_id>")
 def soft_delete_personal_route(personal_id: int):  
