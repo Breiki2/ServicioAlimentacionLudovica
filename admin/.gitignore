@@ -39,6 +39,7 @@ instance/
 .env.*
 !.env.example
 .flaskenv
+flask_session/
 *.db
 *.sqlite
 *.sqlite3
