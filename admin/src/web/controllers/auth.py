@@ -1,6 +1,6 @@
 from core.auth.exceptions import IncorrectPasswordError
 from core.users.exceptions import UserBlockedError, UserNotFoundError
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, abort, jsonify, request, session
 from core.auth.services import autenticar
 from web.decorators import login_required
 
@@ -24,27 +24,20 @@ def login():
         }
 
         return jsonify({
-            "message": "Inicio de sesión exitoso.",
-            "user": {
-                "id": user.id,
-                "email": user.email,
-                "nombre": user.nombre,
-                "apellido": user.apellido,
-                "rol": user.rol.nombre
-            }
+            "message": "Inicio de sesión exitoso."
         }), 200
     
     except (IncorrectPasswordError, UserNotFoundError):
-        return jsonify({"error": "Correo electrónico o contraseña incorrectos."}), 401
+        abort(401, description="Correo electrónico o contraseña incorrectos.")
     
     except UserBlockedError:
-        return jsonify({"error": "El usuario se encuentra bloqueado."}), 403
+        abort(403, description="El usuario se encuentra bloqueado.")
 
 @auth_bp.post("/logout")
 @login_required
 def logout():
     session.clear()
-    return jsonify({"message": "Sesión cerrada exitosamente."}), 200
+    return ({"message": "Sesión cerrada exitosamente."}), 200
 
 @auth_bp.get("/me")
 @login_required

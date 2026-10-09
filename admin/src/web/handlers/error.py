@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from flask import render_template
+from flask import jsonify, render_template, request
 
 @dataclass
 class HTTPError:
@@ -7,29 +7,40 @@ class HTTPError:
     message: str
     description: str
 
+def _build_response(error: HTTPError):
+    """Devuelve JSON si la petición es a la API, o la vista HTML si es web."""
+    if request.path.startswith("/api") or request.is_json:
+        return jsonify({
+            "error": error.message,
+            "description": error.description,
+            "code": error.code
+        }), error.code
+
+    return render_template('error.html', error=error), error.code
+
 def not_found(e):
     error = HTTPError(
         code=404,
-        message="Página no encontrada",
-        description="Lo sentimos, la página que estás buscando no existe."
+        message="Recurso no encontrado",
+        description=e.description
     )
-    return render_template('error.html', error=error), 404
+    return _build_response(error)
 
 def unauthorized(e):
     error = HTTPError(
         code=401,
         message="No autorizado",
-        description="No tienes permisos para acceder a esta sección."
+        description=e.description
     )
-    return render_template('error.html', error=error), 401
+    return _build_response(error)
 
 def forbidden(e):
     error = HTTPError(
         code=403,
         message="Acceso denegado",
-        description="Tu rol no tiene permisos para realizar esta acción."
+        description=e.description
     )
-    return render_template('error.html', error=error), 403
+    return _build_response(error)
 
 def internal_server_error(e):
     error = HTTPError(
@@ -37,4 +48,4 @@ def internal_server_error(e):
         message="Error interno del servidor",
         description="Lo sentimos, ha ocurrido un error interno en el servidor."
     )
-    return render_template('error.html', error=error), 500
+    return _build_response(error)
