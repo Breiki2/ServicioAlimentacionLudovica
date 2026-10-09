@@ -44,6 +44,8 @@ def create_app(env=None, static_folder="../../static"):
         }
 
     db.init_app(app)
+    with app.app_context():
+        db.ensure_created()
 
     register_error_handlers(app)
 
