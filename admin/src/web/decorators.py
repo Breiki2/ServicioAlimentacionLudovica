@@ -22,7 +22,7 @@ def admin_required(view):
         user = session.get("user")
         if not user:
             abort(401)
-        if user.get("role") != ROL_ADMINISTRADOR:
+        if user.get("rol") != ROL_ADMINISTRADOR:
             abort(403)
         return view(*args, **kwargs)
 

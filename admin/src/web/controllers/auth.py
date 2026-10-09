@@ -49,7 +49,7 @@ def logout():
 @auth_bp.get("/me")
 @login_required
 def get_current_user():
-    user = session.get("user_id")
+    user = session.get("user")
     if user:
         return jsonify(user), 200
     else:
