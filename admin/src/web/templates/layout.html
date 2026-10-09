@@ -106,8 +106,8 @@
             </a>
 
             {% if current_user %}
-                {% set full_name = current_user.first_name ~ " " ~ current_user.last_name %}
-                {% set initials = (current_user.first_name[:1] ~ current_user.last_name[:1]) | upper %}
+                {% set full_name = current_user.nombre ~ " " ~ current_user.apellido %}
+                {% set initials = (current_user.nombre[:1] ~ current_user.apellido[:1]) | upper %}
             {% else %}
                 {% set full_name = "Usuario invitado" %}
                 {% set initials = "?" %}
