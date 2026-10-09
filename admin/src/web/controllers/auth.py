@@ -15,6 +15,7 @@ def login():
 
     try:
         user = autenticar(email, password)
+        session.clear()
         session["user"] = {
             "id": user.id,
             "email": user.email,
