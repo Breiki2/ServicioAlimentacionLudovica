@@ -1,9 +1,8 @@
 from datetime import datetime
 import os
 
-from flask import Flask
-from flask import render_template
-from flask import session
+from flask import Flask, render_template, session
+from flask_session import Session
 from flask_cors import CORS
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
@@ -19,6 +18,10 @@ def create_app(env=None, static_folder="../../static"):
     app = Flask(__name__, static_folder=static_folder)
 
     app.config.from_object(config[env])
+
+    # session de flask_session.
+    # reemplaza el motor de sesiones interno de flask por este para guardar los datos en el servidor
+    Session(app)
 
     CORS(
         app,

@@ -1,5 +1,7 @@
+from datetime import timedelta
 import os
 from dotenv import load_dotenv
+from cachelib import FileSystemCache
 
 load_dotenv()
 
@@ -9,7 +11,24 @@ class Config:
     CORS_SUPPORTS_CREDENTIALS = os.getenv("CORS_SUPPORTS_CREDENTIALS", "false").lower() == "true"
     TESTING = False
     DEBUG = False
-    SESSION_TYPE = 'filesystem'
+
+    SESSION_TYPE = 'cachelib'
+
+    # cada sesión es un archivo en flask_session/ con un máximo de 500
+    SESSION_CACHELIB = FileSystemCache(
+        cache_dir='flask_session', threshold=500
+    )
+    # para que la cookie no muera al cerrar el navegador
+    SESSION_PERMANENT = True
+
+    # duración de la sesión
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=1)
+
+    # para que js no pueda leer la cookie (protección ante XSS)
+    SESSION_COOKIE_HTTPONLY = True
+
+    # no se envía la cookie desde formularios de otros sitios (anti CSRF)
+    SESSION_COOKIE_SAMESITE = 'Lax'
 
 class DevelopmentConfig(Config):
     DEBUG = True
