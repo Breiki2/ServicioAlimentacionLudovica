@@ -1,13 +1,61 @@
 from flask import Blueprint, jsonify, request, current_app
 from core.users.exceptions import EmailAlreadyExistsError
-from core.users.services import crear_user, soft_delete_user
+from core.users.services import crear_user, soft_delete_user, obtener_listado_usuarios
 from core.users import toggle_block_user
-from web.decorators import admin_required
+from web.decorators import admin_required, api_admin_required
 import traceback
 
 
-
 users_bp = Blueprint("users", __name__, url_prefix="/users")
+
+
+@users_bp.get("")
+@api_admin_required
+def index_users():
+    """Endpoint para listar usuarios registrados con filtros, ordenamiento y paginación."""
+    try:
+        # Extraer query params
+        email = request.args.get("email")
+        nombre = request.args.get("nombre")
+        dni = request.args.get("dni")
+        
+        # Parsear activo si viene en request ("true"/"false", "1"/"0")
+        activo_raw = request.args.get("activo")
+        activo = None
+        if activo_raw is not None:
+            if activo_raw.lower() in ("true", "1", "activo"):
+                activo = True
+            elif activo_raw.lower() in ("false", "0", "inactivo"):
+                activo = False
+
+        # Parsear ids numéricos opcionales
+        rol_id = request.args.get("rol_id", type=int)
+        sector_id = request.args.get("sector_id", type=int)
+
+        orden = request.args.get("orden", "fecha_creacion")
+        direccion = request.args.get("dir", "asc").lower()
+        if direccion not in ("asc", "desc"):
+            direccion = "asc"
+
+        pagina = request.args.get("page", 1, type=int)
+
+        filtros = {
+            "email": email,
+            "nombre": nombre,
+            "dni": dni,
+            "activo": activo,
+            "rol_id": rol_id,
+            "sector_id": sector_id,
+            "orden": orden,
+            "direccion": direccion,
+        }
+
+        resultado = obtener_listado_usuarios(filtros, pagina=pagina)
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error("Error en index_users: %s", e, exc_info=True)
+        return jsonify({"error": "Error interno del servidor."}), 500
+
 
 @users_bp.post("")
 def create_user():
