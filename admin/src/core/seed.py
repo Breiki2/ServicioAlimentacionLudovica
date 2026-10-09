@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import select
-from werkzeug.security import generate_password_hash
+from core.auth.services import hash_password
 
 from core.constants import (
     ROL_ADMINISTRADOR,
@@ -186,7 +186,7 @@ def seed_database() -> int:
             User,
             {"email": "demo@example.com", "fecha_eliminacion": None},
             dni=40000000,
-            password_hash=generate_password_hash("demo1234"),
+            password_hash=hash_password("demo1234"),
             nombre="Administrador",
             apellido="General",
             rol=rol_admin,
@@ -195,7 +195,7 @@ def seed_database() -> int:
             User,
             {"email": "admin@hospital.gob.ar", "fecha_eliminacion": None},
             dni=40000001,
-            password_hash=generate_password_hash("admin1234"),
+            password_hash=hash_password("admin1234"),
             nombre="Martín",
             apellido="Gómez",
             rol=rol_admin,
@@ -206,7 +206,7 @@ def seed_database() -> int:
             User,
             {"email": "jefe.quirofano@hospital.gob.ar", "fecha_eliminacion": None},
             dni=40000002,
-            password_hash=generate_password_hash("demo1234"),
+            password_hash=hash_password("demo1234"),
             nombre="Laura",
             apellido="Ferrer",
             rol=rol_jefe_servicio,
@@ -215,7 +215,7 @@ def seed_database() -> int:
             User,
             {"email": "jefe.internos@hospital.gob.ar", "fecha_eliminacion": None},
             dni=40000003,
-            password_hash=generate_password_hash("demo1234"),
+            password_hash=hash_password("demo1234"),
             nombre="Carlos",
             apellido="Bilardo",
             rol=rol_jefe_servicio,
@@ -224,7 +224,7 @@ def seed_database() -> int:
             User,
             {"email": "jefe.pediatria@hospital.gob.ar", "fecha_eliminacion": None},
             dni=40000004,
-            password_hash=generate_password_hash("demo1234"),
+            password_hash=hash_password("demo1234"),
             nombre="Lucía",
             apellido="Méndez",
             rol=rol_jefe_servicio,
@@ -233,7 +233,7 @@ def seed_database() -> int:
             User,
             {"email": "jefe.bloqueado@hospital.gob.ar", "fecha_eliminacion": None},
             dni=40000005,
-            password_hash=generate_password_hash("demo1234"),
+            password_hash=hash_password("demo1234"),
             activo=False,
             nombre="Esteban",
             apellido="Paredes",
@@ -245,7 +245,7 @@ def seed_database() -> int:
             User,
             {"email": "alimentacion@hospital.gob.ar", "fecha_eliminacion": None},
             dni=40000010,
-            password_hash=generate_password_hash("demo1234"),
+            password_hash=hash_password("demo1234"),
             nombre="Patricia",
             apellido="Dietista",
             rol=rol_servicio_alimentacion,
@@ -256,7 +256,7 @@ def seed_database() -> int:
             User,
             {"email": "comedor@hospital.gob.ar", "fecha_eliminacion": None},
             dni=40000020,
-            password_hash=generate_password_hash("demo1234"),
+            password_hash=hash_password("demo1234"),
             nombre="Roberto",
             apellido="Operador",
             rol=rol_sector_comedor,
