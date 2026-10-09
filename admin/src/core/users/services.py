@@ -44,7 +44,7 @@ def toggle_block_user(user_id: int) -> tuple[User | None, dict]:
 
     Returns:
         tuple: (usuario modificado, {}) en caso de éxito,
-               o (None, {"general": mensaje}) ante cualquier error.
+            o (None, {"general": mensaje}) ante cualquier error.
     """
     user = find_user_by_id(user_id)
     if not user:
