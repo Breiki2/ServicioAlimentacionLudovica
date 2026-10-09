@@ -5,8 +5,6 @@ from core.users import toggle_block_user
 from web.decorators import admin_required
 import traceback
 
-from web.decorators import admin_required
-
 
 
 users_bp = Blueprint("users", __name__, url_prefix="/users")
@@ -52,15 +50,15 @@ def toggle_block_user_route(user_id: int):
             if "no existe" in msg:
                 return jsonify({"error": msg}), 404
             return jsonify({"error": msg}), 409
-        accion = "desbloqueado" if user.estado else "bloqueado"
+        accion = "desbloqueado" if user.activo else "bloqueado"
         return jsonify({"message": f"El usuario {user.email} ha sido {accion} exitosamente."}), 200
     except Exception as e:
         current_app.logger.error("Error en toggle_block_user_route: %s", e, exc_info=True)
         return jsonify({"error": "Error interno del servidor."}), 500
 
 
-@admin_required
 @users_bp.delete("/<int:user_id>")
+@admin_required
 def soft_delete_user_route(user_id: int):  
     """Endpoint para eliminar lógicamente un usuario por su ID."""
     try:
