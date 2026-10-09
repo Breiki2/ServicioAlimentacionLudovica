@@ -71,6 +71,9 @@ class SoftDeleteMixin:
         """
         self.fecha_eliminacion = None
 
+def ensure_created():
+    BaseModel.metadata.create_all(db.engine)
+
 def reset_db():
     """Reset the database by dropping all tables and recreating them."""
     
