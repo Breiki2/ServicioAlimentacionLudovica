@@ -2,9 +2,8 @@ from flask import Blueprint, jsonify, request, current_app
 from core.users.exceptions import EmailAlreadyExistsError
 from core.users.services import crear_user, soft_delete_user
 from core.users import toggle_block_user
-import traceback
-
 from web.decorators import admin_required
+import traceback
 
 
 
@@ -37,6 +36,7 @@ def create_user():
         return jsonify({"error": str(e)}), 400
 
 @users_bp.put("/<int:user_id>/toggle-block")
+@admin_required
 def toggle_block_user_route(user_id: int):
     """Endpoint para bloquear o desbloquear un usuario por su ID.
 
@@ -50,15 +50,15 @@ def toggle_block_user_route(user_id: int):
             if "no existe" in msg:
                 return jsonify({"error": msg}), 404
             return jsonify({"error": msg}), 409
-        accion = "desbloqueado" if user.estado else "bloqueado"
+        accion = "desbloqueado" if user.activo else "bloqueado"
         return jsonify({"message": f"El usuario {user.email} ha sido {accion} exitosamente."}), 200
     except Exception as e:
         current_app.logger.error("Error en toggle_block_user_route: %s", e, exc_info=True)
         return jsonify({"error": "Error interno del servidor."}), 500
 
 
-@admin_required
 @users_bp.delete("/<int:user_id>")
+@admin_required
 def soft_delete_user_route(user_id: int):  
     """Endpoint para eliminar lógicamente un usuario por su ID."""
     try:

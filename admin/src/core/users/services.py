@@ -53,7 +53,7 @@ def toggle_block_user(user_id: int) -> tuple[User | None, dict]:
     if user.rol.nombre == ROL_ADMINISTRADOR:
         return None, {"general": f"El usuario {user.email} tiene rol Administrador y no puede ser bloqueado."}
 
-    user.estado = not user.estado
+    user.activo = not user.activo
     try:
         db.session.commit()
     except IntegrityError:
