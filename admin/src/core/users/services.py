@@ -1,9 +1,9 @@
 from sqlalchemy import delete, func, insert
 from sqlalchemy.exc import IntegrityError
 
+from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.constants import (
-    PAGE_SIZE_DEFAULT,
     ROL_ADMINISTRADOR,
     ROL_JEFE_SERVICIO,
     ROLES_VALIDOS,
@@ -194,7 +194,7 @@ def obtener_listado_usuarios(filtros: dict, pagina: int = 1) -> dict:
     Returns:
         dict: Diccionario con la lista serializada de usuarios y la metadata de paginación.
     """
-    por_pagina = PAGE_SIZE_DEFAULT
+    por_pagina = obtener_elementos_por_pagina()
     pagina = max(1, pagina)
 
     usuarios, total = listar_usuarios(

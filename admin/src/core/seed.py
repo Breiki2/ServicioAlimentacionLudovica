@@ -63,6 +63,7 @@ def seed_database() -> int:
             TipoOperacion,
             TipoPersonal,
             User,
+            Configuracion,
         )
         from core.models.jefe_sector import jefes_sector
 
@@ -462,6 +463,18 @@ def seed_database() -> int:
             {"user_id": usuario_comedor.id, "tipo_operacion_id": tipo_op_entrega.id},
             user=usuario_comedor,
             tipo_operacion=tipo_op_entrega,
+        )
+
+        # ---------------------------------------------------------
+        # 10. PAGINACIÓN
+        # ---------------------------------------------------------
+
+        ensure(
+            Configuracion,
+            {"id": 1},
+            elementos_por_pagina=10,
+            modo_mantenimiento=False,
+            mensaje_mantenimiento="",
         )
 
         session.commit()
