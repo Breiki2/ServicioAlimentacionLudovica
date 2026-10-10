@@ -29,6 +29,25 @@ def get_personal_by_dni(dni):
     return db.session.scalars(stmt).first()
 
 
+def get_personal_by_dni_excluyendo_id(dni: int, personal_id: int) -> Personal | None:
+    """Busca otra persona no eliminada por DNI, excluyendo el ID especificado.
+
+    Args:
+        dni (int): DNI a buscar.
+        personal_id (int): ID de la persona a excluir de la búsqueda.
+
+    Returns:
+        Personal | None: La persona encontrada o None si no existe.
+    """
+    stmt = select(Personal).where(
+        Personal.dni == dni,
+        Personal.id != personal_id,
+        Personal.fecha_eliminacion.is_(None),
+    )
+    return db.session.scalars(stmt).first()
+
+
+
 def get_tipo_personal_by_id(tipo_personal_id):
     """Busca un tipo de personal por id.
 

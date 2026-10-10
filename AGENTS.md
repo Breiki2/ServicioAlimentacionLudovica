@@ -260,6 +260,8 @@ tipo_de_operación  (id, nombre)
 
 Relaciones clave del modelo lógico: un pedido es de un sector, un tipo de comida y una fecha, y está conformado por 1..N solicitudes. Cada solicitud corresponde a una persona y conserva su tipo de menú. Un sector define 0..N cupos (uno por tipo de comida).
 
+**¡Importante!**: Siempre revisar el modelo físico revisando directamente la estrucutra de cada entidad en src/core/models
+
 ### Diferencias entre el modelo físico y el código actual (hay que corregirlas)
 
 - `Personal`: faltan `dni` (único) y `estado`.
@@ -424,7 +426,7 @@ Un controlador debe limitarse principalmente a:
 
 No debe contener consultas SQL ni reglas complejas de negocio.
 
-### `src/web/api`
+### `src/web/controller`
 
 Contiene los Blueprints que exponen la API JSON.
 
