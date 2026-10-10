@@ -1,12 +1,22 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from core.database import db
-from core.constants import ROL_JEFE_SERVICIO, ROL_ADMINISTRADOR, TIPO_PERSONAL_RESIDENTE, PAGE_SIZE_DEFAULT
+from core.constants import (
+    ROL_JEFE_SERVICIO,
+    ROL_ADMINISTRADOR,
+    ROL_SERVICIO_ALIMENTACION,
+    TIPO_PERSONAL_RESIDENTE,
+    PAGE_SIZE_DEFAULT,
+)
 from core.models.jefe_sector import jefes_sector
 from core.models.personal import Personal
 from core.personal import queries
-from core.personal.queries import find_personal_by_id, listar_personal
+from core.personal.queries import (
+    find_personal_by_id,
+    listar_personal,
+    get_personal_by_dni_excluyendo_id,
+)
 from core.personal.validators import validar_personal
 from core.sectores.services import obtener_sector_utilizable
 
@@ -162,3 +172,119 @@ def obtener_listado_personal(filtros: dict, usuario_actual: dict, pagina: int = 
             "total_paginas": total_paginas,
         },
     }
+
+
+def modificar_personal(personal_id: int, datos_raw: dict, current_user: dict) -> tuple[Personal | None, dict, int]:
+    """Modifica la ficha de una persona registrada del hospital.
+
+    Args:
+        personal_id (int): ID de la persona a modificar.
+        datos_raw (dict): Datos completos recibidos en la solicitud JSON.
+        current_user (dict): Datos del usuario autenticado (extraídos de la sesión).
+
+    Returns:
+        tuple: (personal_actualizado, dict_errores, codigo_http_status).
+    """
+    personal = find_personal_by_id(personal_id)
+    if not personal or personal.fecha_eliminacion is not None:
+        return None, {"general": "La persona no existe."}, 404
+
+    # --- Verificación de Permisos por Rol ---
+    rol_usuario = current_user.get("rol") if current_user else None
+    if rol_usuario not in (ROL_ADMINISTRADOR, ROL_SERVICIO_ALIMENTACION, ROL_JEFE_SERVICIO):
+        return None, {"general": "Solo un Administrador, Servicio de Alimentación o Jefe de Servicio puede modificar personal."}, 403
+
+    # --- Reglas específicas para Jefe de Servicio ---
+    if rol_usuario == ROL_JEFE_SERVICIO:
+        usuario_id = current_user.get("id")
+        stmt_jefe = select(jefes_sector.c.sector_id).where(
+            jefes_sector.c.usuario_id == usuario_id
+        )
+        sector_id_jefe = db.session.scalar(stmt_jefe)
+
+        # Regla 1: Un Jefe de Servicio no puede modificar a una persona de tipo Residente
+        if personal.tipo_personal.nombre == TIPO_PERSONAL_RESIDENTE:
+            return None, {"general": "Un Jefe de Servicio no puede modificar personas de tipo Residente."}, 403
+
+        # Regla 2: Un Jefe de Servicio solo puede modificar personal de su propio sector
+        if sector_id_jefe is None or personal.sector_id != sector_id_jefe:
+            return None, {"general": "Un Jefe de Servicio solo puede modificar personal de su propio sector."}, 403
+
+        # Regla 3: Un Jefe de Servicio no puede convertir a Residente ni trasladar a otro sector
+        tipo_personal_destino_id = datos_raw.get("tipo_personal_id")
+        if tipo_personal_destino_id is not None:
+            tipo_personal_destino = queries.get_tipo_personal_by_id(tipo_personal_destino_id)
+            if tipo_personal_destino and tipo_personal_destino.nombre == TIPO_PERSONAL_RESIDENTE:
+                return None, {"general": "Un Jefe de Servicio no puede convertir personal a Residente."}, 403
+
+        nuevo_sector_id = datos_raw.get("sector_id")
+        if nuevo_sector_id is not None and str(nuevo_sector_id).strip() != "":
+            try:
+                if int(nuevo_sector_id) != sector_id_jefe:
+                    return None, {"general": "Un Jefe de Servicio no puede trasladar personal a otro sector."}, 403
+            except (ValueError, TypeError):
+                pass
+
+    # --- Validar formato y obligatoriedad de datos recibidos ---
+    datos, errores = validar_personal(
+        datos_raw.get("dni"),
+        datos_raw.get("nombre"),
+        datos_raw.get("apellido"),
+        datos_raw.get("estado"),
+        datos_raw.get("tipo_personal_id"),
+        datos_raw.get("tipo_menu_id"),
+        datos_raw.get("sector_id"),
+    )
+
+    # --- Validar existencia de TipoPersonal, TipoMenu y Sector ---
+    tipo_personal = None
+    if "tipo_personal_id" not in errores:
+        tipo_personal = queries.get_tipo_personal_by_id(datos["tipo_personal_id"])
+        if tipo_personal is None:
+            errores["tipo_personal_id"] = MSG_TIPO_PERSONAL_INEXISTENTE
+
+    if "tipo_menu_id" not in errores and queries.get_tipo_menu_by_id(datos["tipo_menu_id"]) is None:
+        errores["tipo_menu_id"] = MSG_TIPO_MENU_INEXISTENTE
+
+    # --- Regla Transición Fijo / Residente ---
+    if tipo_personal is not None:
+        if tipo_personal.nombre == TIPO_PERSONAL_RESIDENTE:
+            # Para Residente, el sector_id se establece como None (guardando NULL en la columna de la BD)
+            datos["sector_id"] = None
+            errores.pop("sector_id", None)
+        elif "sector_id" not in errores:
+            if datos["sector_id"] is None:
+                errores["sector_id"] = MSG_SECTOR_OBLIGATORIO
+            else:
+                _, error_sector = obtener_sector_utilizable(datos["sector_id"])
+                if error_sector:
+                    errores["sector_id"] = error_sector
+
+    if errores:
+        return None, errores, 400
+
+    # --- Validar Unicidad de DNI (excluyendo a la propia persona) ---
+    otra_persona = get_personal_by_dni_excluyendo_id(datos["dni"], personal_id)
+    if otra_persona:
+        return None, {"dni": MSG_DNI_DUPLICADO}, 409
+
+    # --- Actualizar Ficha de Personal ---
+    personal.dni = datos["dni"]
+    personal.nombre = datos["nombre"]
+    personal.apellido = datos["apellido"]
+    personal.estado = datos["estado"]
+    personal.tipo_personal_id = datos["tipo_personal_id"]
+    personal.tipo_menu_id = datos["tipo_menu_id"]
+    personal.sector_id = datos["sector_id"]  # None se guarda como NULL en BD
+    personal.fecha_modificacion = func.now()
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        if get_personal_by_dni_excluyendo_id(datos["dni"], personal_id):
+            return None, {"dni": MSG_DNI_DUPLICADO}, 409
+        return None, {"general": MSG_CONFLICTO}, 400
+
+    return personal, {}, 200
+
