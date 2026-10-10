@@ -22,6 +22,38 @@ def find_user_by_email(email: str) -> User | None:
     return db.session.scalar(stmt)
 
 
+def find_user_by_email_excluding(email: str, user_id: int) -> User | None:
+    """Busca otro usuario vigente con el correo indicado."""
+    stmt = select(User).where(
+        func.lower(User.email) == email.strip().lower(),
+        User.id != user_id,
+        User.fecha_eliminacion.is_(None),
+    )
+    return db.session.scalar(stmt)
+
+
+def find_user_by_dni(dni: int, excluding_id: int) -> User | None:
+    """Busca otro usuario vigente con el DNI indicado."""
+    stmt = select(User).where(
+        User.dni == dni,
+        User.id != excluding_id,
+        User.fecha_eliminacion.is_(None),
+    )
+    return db.session.scalar(stmt)
+
+
+def find_rol_by_nombre(nombre: str) -> Rol | None:
+    """Busca un rol por su nombre exacto."""
+    stmt = select(Rol).where(Rol.nombre == nombre)
+    return db.session.scalar(stmt)
+
+
+def find_sector_id_by_user_id(user_id: int) -> int | None:
+    """Obtiene el sector asociado a un usuario Jefe de Servicio."""
+    stmt = select(jefes_sector.c.sector_id).where(jefes_sector.c.usuario_id == user_id)
+    return db.session.scalar(stmt)
+
+
 def tiene_pedidos_pendientes(user_id: int) -> bool:
     """Verifica si el usuario tiene pedidos no eliminados en estado pendiente."""
     stmt = (
@@ -119,4 +151,4 @@ def listar_usuarios(
     stmt_page = base.offset(offset).limit(por_pagina)
     usuarios = list(db.session.scalars(stmt_page))
 
-    return usuarios, total
+    return usuarios, total

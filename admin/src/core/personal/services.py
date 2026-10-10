@@ -25,7 +25,12 @@ def soft_delete_personal(personal_id:int, current_user: dict) -> tuple[bool,str]
         raise ValueError(f"El Jefe de servicio solo puede eliminar personal de su propio sector.")
 
     personal.delete()
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return None, {"general": "Error al guardar los cambios en la base de datos."}
+
     return True, f"El personal {personal.email} ha sido eliminado exitosamente."
 
 

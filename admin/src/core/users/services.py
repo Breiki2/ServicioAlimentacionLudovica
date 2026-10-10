@@ -1,13 +1,103 @@
+from sqlalchemy import delete, func, insert
 from sqlalchemy.exc import IntegrityError
 
 from core.database import db
-from core.constants import ROL_JEFE_SERVICIO, ROL_ADMINISTRADOR, PAGE_SIZE_DEFAULT
+from core.constants import (
+    PAGE_SIZE_DEFAULT,
+    ROL_ADMINISTRADOR,
+    ROL_JEFE_SERVICIO,
+    ROLES_VALIDOS,
+)
 from core.models.jefe_sector import jefes_sector
 from core.models.sector import Sector
 from core.models.user import User
 from core.users.exceptions import EmailAlreadyExistsError
-from core.users.queries import (find_user_by_id, find_user_by_email, tiene_pedidos_pendientes, listar_usuarios)
+from core.users.queries import (
+    find_rol_by_nombre,
+    find_sector_id_by_user_id,
+    find_user_by_dni,
+    find_user_by_email,
+    find_user_by_email_excluding,
+    find_user_by_id,
+    listar_usuarios,
+    tiene_pedidos_pendientes,
+)
 from core.auth.services import hash_password
+from core.sectores.services import obtener_sector_utilizable
+from core.users.validators import validar_modificacion_usuario
+
+
+def modificar_user(user_id: int, datos: dict) -> tuple[User | None, dict]:
+    """Modifica los datos de un usuario y su asociación de sector si aplica.
+
+    La contraseña vacía conserva el hash existente. Los cambios del usuario y
+    de la asociación Jefe–sector se guardan en una única transacción.
+    """
+    usuario = find_user_by_id(user_id)
+    if usuario is None or usuario.fecha_eliminacion is not None:
+        return None, {"general": "El usuario no existe."}
+
+    datos_normalizados, errores = validar_modificacion_usuario(
+        dni=datos.get("dni"),
+        email=datos.get("email"),
+        nombre=datos.get("nombre"),
+        apellido=datos.get("apellido"),
+        activo=datos.get("activo"),
+        rol=datos.get("rol"),
+        sector_id=datos.get("sector_id"),
+        password=datos.get("password", ""),
+    )
+    if errores:
+        return None, errores
+
+    rol = find_rol_by_nombre(datos_normalizados["rol"])
+    if rol is None:
+        return None, {"rol": "El rol seleccionado no existe."}
+    if rol.nombre not in ROLES_VALIDOS:
+        return None, {"rol": "El rol seleccionado no está habilitado para usuarios."}
+
+    if find_user_by_email_excluding(datos_normalizados["email"], user_id):
+        return None, {"email": "Ya existe un usuario con ese correo electrónico."}
+    if find_user_by_dni(datos_normalizados["dni"], user_id):
+        return None, {"dni": "Ya existe un usuario con ese DNI."}
+
+    sector_id = None
+    if rol.nombre == ROL_JEFE_SERVICIO:
+        sector_id = datos_normalizados["sector_id"]
+        if sector_id is None and usuario.rol.nombre == ROL_JEFE_SERVICIO:
+            sector_id = find_sector_id_by_user_id(usuario.id)
+        if sector_id is None:
+            return None, {"sector_id": "El Jefe de Servicio debe estar asociado a un sector activo."}
+        _, error_sector = obtener_sector_utilizable(sector_id)
+        if error_sector:
+            return None, {"sector_id": error_sector}
+
+    usuario.dni = datos_normalizados["dni"]
+    usuario.email = datos_normalizados["email"]
+    usuario.nombre = datos_normalizados["nombre"]
+    usuario.apellido = datos_normalizados["apellido"]
+    usuario.activo = datos_normalizados["activo"]
+    usuario.rol_id = rol.id
+    usuario.fecha_modificacion = func.now()
+    if datos_normalizados["password"]:
+        usuario.password_hash = hash_password(datos_normalizados["password"])
+
+    try:
+        db.session.execute(delete(jefes_sector).where(jefes_sector.c.usuario_id == usuario.id))
+        if sector_id is not None:
+            db.session.execute(
+                insert(jefes_sector).values(usuario_id=usuario.id, sector_id=sector_id)
+            )
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        if find_user_by_email_excluding(datos_normalizados["email"], user_id):
+            return None, {"email": "el correo electrónico ya está en uso por otro usuario."}
+        if find_user_by_dni(datos_normalizados["dni"], user_id):
+            return None, {"dni": "el DNI ya está en uso por otro usuario."}
+        return None, {"general": "No se pudo guardar el cambio porque los datos cambiaron simultáneamente."}
+
+    return usuario, {}
 
 def crear_user(dni:int, email:str, password:str, nombre:str, apellido:str, rol_id:int) -> User:
     """Crea un nuevo usuario en la DB.
@@ -77,7 +167,12 @@ def soft_delete_user(user_id:int) -> tuple[bool,str]:
         raise ValueError(f"El jefe de servicio {user.email} tiene pedidos con estado pendiente y no puede ser eliminado.")
 
     user.delete()
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return None, {"general": "Error al guardar los cambios en la base de datos."}
+    
     return True, f"El usuario {user.email} ha sido eliminado exitosamente."
 
 

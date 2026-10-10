@@ -1,6 +1,12 @@
 from flask import Blueprint, jsonify, request, current_app
 from core.users.exceptions import EmailAlreadyExistsError
-from core.users.services import crear_user, soft_delete_user, obtener_listado_usuarios
+from core.users.services import (
+    crear_user,
+    modificar_user,
+    obtener_listado_usuarios,
+    soft_delete_user,
+)
+from core.users.queries import find_sector_id_by_user_id
 from core.users import toggle_block_user
 from web.decorators import admin_required, api_admin_required
 import traceback
@@ -125,6 +131,43 @@ def create_user():
         }), 201
     except EmailAlreadyExistsError as e:
         return jsonify({"error": str(e)}), 400
+
+
+@users_bp.put("/<int:user_id>")
+@api_admin_required
+def update_user(user_id: int):
+    """Modifica los datos de un usuario existente."""
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify({"error": "El cuerpo debe ser un objeto JSON."}), 400
+
+    usuario, errores = modificar_user(user_id, datos)
+    if errores:
+        general = errores.get("general")
+        if general == "El usuario no existe.":
+            return jsonify({"error": general}), 404
+        if (
+            errores.get("email") == "Ya existe un usuario con ese correo electrónico."
+            or errores.get("dni") == "Ya existe un usuario con ese DNI."
+            or general == "No se pudo guardar el cambio porque los datos cambiaron simultáneamente."
+        ):
+            return jsonify({"error": "No se pudo modificar el usuario.", "errors": errores}), 409
+        return jsonify({"error": "Los datos del usuario no son válidos.", "errors": errores}), 400
+
+    return jsonify({
+        "message": "Usuario modificado exitosamente.",
+        "user": {
+            "id": usuario.id,
+            "dni": usuario.dni,
+            "email": usuario.email,
+            "nombre": usuario.nombre,
+            "apellido": usuario.apellido,
+            "activo": usuario.activo,
+            "rol": usuario.rol.nombre,
+            "sector_id": find_sector_id_by_user_id(usuario.id),
+            "fecha_modificacion": usuario.fecha_modificacion.isoformat(),
+        },
+    }), 200
 
 @users_bp.put("/<int:user_id>/toggle-block")
 @admin_required
