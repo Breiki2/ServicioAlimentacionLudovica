@@ -901,3 +901,133 @@ a:hover {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* Listados (filtros, tabla, estados y paginación)
+   ========================================================================== */
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.content .page-header h1 {
+    margin: 0;
+}
+
+.listado__filtros {
+    margin-bottom: 1.25rem;
+}
+
+.filtros {
+    display: grid;
+    gap: 1rem;
+}
+
+.form__field select {
+    width: 100%;
+    min-height: var(--touch-target);
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.form__field select:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+
+.filtros__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
+.tabla-contenedor {
+    overflow-x: auto;
+}
+
+.tabla {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.tabla th,
+.tabla td {
+    padding: 0.75rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.tabla th {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+
+.tabla__lista {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    border-radius: 999px;
+}
+
+.badge--activo {
+    color: var(--color-success);
+    background-color: color-mix(in srgb, var(--color-success) 12%, var(--color-surface));
+}
+
+.badge--inactivo {
+    color: var(--color-text-secondary);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+}
+
+.paginacion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
+.paginacion__estado {
+    color: var(--color-text-secondary);
+}
+
+@media (min-width: 768px) {
+    .filtros {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .filtros__acciones {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (min-width: 1025px) {
+    .filtros {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        align-items: start;
+    }
+}
