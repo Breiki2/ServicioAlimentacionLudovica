@@ -1,8 +1,98 @@
-from core.constants import ROL_ADMINISTRADOR
-from core.personal.services import MSG_DNI_DUPLICADO, crear_personal, soft_delete_personal
+from core.constants import (
+    ROL_ADMINISTRADOR,
+)
+from core.personal.services import (
+    MSG_DNI_DUPLICADO,
+    crear_personal,
+    soft_delete_personal,
+    obtener_listado_personal,
+)
 from flask import Blueprint, current_app, jsonify, request, session
+from web.decorators import login_required
 
-personal_bp = Blueprint("personal", __name__, url_prefix="/personal")
+personal_bp = Blueprint("personal", __name__, url_prefix="/personnel")
+
+
+@personal_bp.get("")
+@login_required
+def index_personal():
+    """Endpoint para buscar y listar personal registrado con filtros, ordenamiento y paginación.
+        Recibe query params opcionales: dni, nombre, sector_id, tipo_personal_id, activo (true/false/todos), 
+        orden (apellido_nombre/dni/fecha_creacion), direccion (asc/desc) y page (número de página). 
+    """
+    try:
+        # Extraer filtros únicamente desde query params
+        dni = request.args.get("dni")
+        if dni is not None:
+            dni = str(dni)
+
+
+        nombre = request.args.get("nombre")
+
+        # Parsear activo / estado (default True si no se indica)
+        activo_raw = request.args.get("activo")
+        activo = True  # por defecto solo activos
+        if activo_raw is not None:
+            if isinstance(activo_raw, bool):
+                activo = activo_raw
+            elif isinstance(activo_raw, int):
+                activo = bool(activo_raw)
+            elif isinstance(activo_raw, str):
+                val = activo_raw.lower().strip()
+                if val in ("true", "1", "activo"):
+                    activo = True
+                elif val in ("false", "0", "inactivo"):
+                    activo = False
+                elif val in ("todos", "all", "none"):
+                    activo = None
+
+        # Parsear ids numéricos opcionales
+        sector_id_raw = request.args.get("sector_id")        
+        sector_id = None
+        if sector_id_raw is not None and str(sector_id_raw).strip() != "":
+            try:
+                sector_id = int(sector_id_raw)
+            except (ValueError, TypeError):
+                return jsonify({"error": "El filtro de sector debe ser un número entero válido."}), 400
+
+        tipo_personal_id_raw = request.args.get("tipo_personal_id")    
+        tipo_personal_id = None
+        if tipo_personal_id_raw is not None and str(tipo_personal_id_raw).strip() != "":
+            try:
+                tipo_personal_id = int(tipo_personal_id_raw)
+            except (ValueError, TypeError):
+                return jsonify({"error": "El filtro de tipo de personal debe ser un número entero válido."}), 400
+
+        orden = request.args.get("orden", "apellido_nombre")
+
+        dir_raw = request.args.get("direccion", "asc")
+        direccion = str(dir_raw).lower()
+        if direccion not in ("asc", "desc"):
+            direccion = "asc"
+
+        page_raw = request.args.get("page", 1)
+        try:
+            pagina = int(page_raw)
+        except (ValueError, TypeError):
+            pagina = 1
+
+        filtros = {
+            "dni": dni,
+            "nombre": nombre,
+            "sector_id": sector_id,
+            "tipo_personal_id": tipo_personal_id,
+            "activo": activo,
+            "orden": orden,
+            "direccion": direccion,
+        }
+
+        usuario_actual = session.get("user")
+        resultado = obtener_listado_personal(filtros, usuario_actual=usuario_actual, pagina=pagina)
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error("Error en index_personal: %s", e, exc_info=True)
+        return jsonify({"error": "Error interno del servidor."}), 500
+
 
 
 @personal_bp.delete("/<int:personal_id>")
