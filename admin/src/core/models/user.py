@@ -26,4 +26,18 @@ class User(BaseModel, TimestampMixin, SoftDeleteMixin):
             postgresql_where=text("fecha_eliminacion is NULL"),
             sqlite_where=text("fecha_eliminacion is NULL")
         ),
+        Index(
+            'uq_user_email_activo_sin_distinguir_mayusculas',
+            text("lower(email)"),
+            unique=True,
+            postgresql_where=text("fecha_eliminacion is NULL"),
+            sqlite_where=text("fecha_eliminacion is NULL")
+        ),
+        Index(
+            'uq_user_dni_activo',
+            'dni',
+            unique=True,
+            postgresql_where=text("fecha_eliminacion is NULL"),
+            sqlite_where=text("fecha_eliminacion is NULL")
+        ),
     )
