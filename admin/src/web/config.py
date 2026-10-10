@@ -2,8 +2,10 @@ from datetime import timedelta
 import os
 from dotenv import load_dotenv
 from cachelib import FileSystemCache
+from sqlalchemy.engine import URL
 
 load_dotenv()
+
 
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'mysecretkey')
@@ -30,6 +32,7 @@ class Config:
     # no se envía la cookie desde formularios de otros sitios (anti CSRF)
     SESSION_COOKIE_SAMESITE = 'Lax'
 
+
 class DevelopmentConfig(Config):
     DEBUG = True
     DB_USER = os.environ.get('DB_USER', 'user')
@@ -37,17 +40,32 @@ class DevelopmentConfig(Config):
     DB_HOST = os.environ.get('DB_HOST', 'localhost')
     DB_PORT = os.environ.get('DB_PORT', '5432')
     DB_NAME = os.environ.get('DB_NAME', 'my_database')
+    DB_CONNECT_TIMEOUT = os.environ.get('DB_CONNECT_TIMEOUT', '5')
     SQLALCHEMY_ENGINES = {
-        'default': f'postgresql+psycopg://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}'
+        'default': URL.create(
+            'postgresql+psycopg',
+            username=DB_USER,
+            password=DB_PASSWORD,
+            host=DB_HOST,
+            port=int(DB_PORT),
+            database=DB_NAME,
+            query={'connect_timeout': DB_CONNECT_TIMEOUT},
+        )
     }
+
 
 class ProductionConfig(Config):
     SQLALCHEMY_ENGINES = {
         'default': os.environ.get('DATABASE_URL')
     }
 
+
 class TestingConfig(Config):
     TESTING = True
+    SQLALCHEMY_ENGINES = {
+        'default': 'sqlite+pysqlite:///:memory:'
+    }
+
 
 config = {
     'development': DevelopmentConfig, 
