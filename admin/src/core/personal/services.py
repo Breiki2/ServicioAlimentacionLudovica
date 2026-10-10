@@ -1,10 +1,12 @@
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from core.database import db
-from core.constants import ROL_JEFE_SERVICIO, ROL_ADMINISTRADOR, TIPO_PERSONAL_RESIDENTE
+from core.constants import ROL_JEFE_SERVICIO, ROL_ADMINISTRADOR, TIPO_PERSONAL_RESIDENTE, PAGE_SIZE_DEFAULT
+from core.models.jefe_sector import jefes_sector
 from core.models.personal import Personal
 from core.personal import queries
-from core.personal.queries import find_personal_by_id
+from core.personal.queries import find_personal_by_id, listar_personal
 from core.personal.validators import validar_personal
 from core.sectores.services import obtener_sector_utilizable
 
@@ -75,3 +77,83 @@ def crear_personal(dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id
         return None, {"general": MSG_CONFLICTO}
 
     return personal, {}
+
+
+def obtener_listado_personal(filtros: dict, usuario_actual: dict, pagina: int = 1) -> dict:
+    """Obtiene el listado de personal filtrado y paginado.
+
+    Aplica la regla de negocio para Jefe de Servicio (forzando su sector + residentes).
+
+    Args:
+        filtros (dict): Filtros de búsqueda (dni, nombre, sector_id, tipo_personal_id, activo, orden, direccion).
+        usuario_actual (dict): Datos del usuario autenticado (extraídos de la sesión).
+        pagina (int): Número de página (1-indexed).
+
+    Returns:
+        dict: Diccionario con `personnel` (lista serializada) y `paginacion`.
+    """
+    por_pagina = PAGE_SIZE_DEFAULT
+    pagina = max(1, pagina)
+
+    # Determinar si el usuario autenticado es Jefe de Servicio para forzar su sector
+    es_jefe_servicio = False
+    sector_id_jefe = None
+    if usuario_actual and usuario_actual.get("rol") == ROL_JEFE_SERVICIO:
+        es_jefe_servicio = True
+        usuario_id = usuario_actual.get("id")
+        stmt_jefe = select(jefes_sector.c.sector_id).where(
+            jefes_sector.c.usuario_id == usuario_id
+        )
+        sector_id_jefe = db.session.scalar(stmt_jefe)
+
+    personas, total = listar_personal(
+        dni=filtros.get("dni"),
+        nombre=filtros.get("nombre"),
+        sector_id=filtros.get("sector_id"),
+        tipo_personal_id=filtros.get("tipo_personal_id"),
+        activo=filtros.get("activo", True),  # por defecto activos
+        es_jefe_servicio=es_jefe_servicio,
+        sector_id_jefe=sector_id_jefe,
+        orden=filtros.get("orden", "apellido_nombre"),
+        direccion=filtros.get("direccion", "asc"),
+        pagina=pagina,
+        por_pagina=por_pagina,
+    )
+
+
+    total_paginas = (total + por_pagina - 1) // por_pagina if total > 0 else 1
+
+    personnel_data = []
+    for p in personas:
+        personnel_data.append({
+            "id": p.id,
+            "dni": p.dni,
+            "nombre": p.nombre,
+            "apellido": p.apellido,
+            "estado": "activo" if p.estado else "inactivo",
+            "activo": p.estado,
+            "tipo_personal": {
+                "id": p.tipo_personal.id,
+                "nombre": p.tipo_personal.nombre,
+            },
+            "tipo_menu": {
+                "id": p.tipo_menu.id,
+                "nombre": p.tipo_menu.nombre,
+            },
+            "sector": (
+                {"id": p.sector.id, "nombre": p.sector.nombre}
+                if p.sector
+                else None
+            ),
+            "fecha_creacion": p.fecha_creacion.isoformat() if p.fecha_creacion else None,
+        })
+
+    return {
+        "personnel": personnel_data,
+        "paginacion": {
+            "total": total,
+            "pagina": pagina,
+            "por_pagina": por_pagina,
+            "total_paginas": total_paginas,
+        },
+    }
