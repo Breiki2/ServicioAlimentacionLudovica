@@ -1,7 +1,7 @@
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from core.constants import ROL_JEFE_SERVICIO
+from core.constants import PAGE_SIZE_DEFAULT, ROL_JEFE_SERVICIO
 from core.database import db
 from core.models.sector import Sector
 from core.sectores import queries
@@ -216,3 +216,43 @@ def obtener_sector_utilizable(sector_id):
     if not sector.estado:
         return None, MSG_SECTOR_INACTIVO
     return sector, None
+
+
+def obtener_listado_sectores(filtros):
+    """Obtiene una página del listado de sectores con su información de paginación.
+
+    Usa `PAGE_SIZE_DEFAULT` como tamaño de página hasta que exista el módulo
+    de Ajustes. Si la página pedida supera la última, devuelve la última.
+
+    Args:
+        filtros (dict): Filtros normalizados por `validar_filtros_listado`
+            (nombre, estado, jefe_id, orden, direccion, pagina).
+
+    Returns:
+        dict: sectores (list[Sector]), total (int), pagina (int),
+        total_paginas (int) y por_pagina (int).
+    """
+    por_pagina = PAGE_SIZE_DEFAULT
+    pagina = filtros["pagina"]
+    criterios = {
+        "nombre": filtros["nombre"],
+        "estado": filtros["estado"],
+        "jefe_id": filtros["jefe_id"],
+        "orden": filtros["orden"],
+        "direccion": filtros["direccion"],
+        "por_pagina": por_pagina,
+    }
+
+    sectores, total = queries.listar_sectores(pagina=pagina, **criterios)
+    total_paginas = max(1, -(-total // por_pagina))
+    if pagina > total_paginas:
+        pagina = total_paginas
+        sectores, total = queries.listar_sectores(pagina=pagina, **criterios)
+
+    return {
+        "sectores": sectores,
+        "total": total,
+        "pagina": pagina,
+        "total_paginas": total_paginas,
+        "por_pagina": por_pagina,
+    }
