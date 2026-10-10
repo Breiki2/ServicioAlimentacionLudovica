@@ -54,4 +54,4 @@ def login_required(view):
         if not user:
             abort(401)
         return view(*args, **kwargs)
-    return wrapper
+    return wrapper
