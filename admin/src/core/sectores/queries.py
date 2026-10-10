@@ -139,3 +139,57 @@ def listar_jefes_servicio():
         .order_by(User.apellido, User.nombre)
     )
     return list(db.session.execute(stmt).tuples())
+
+
+def listar_sectores(nombre="", estado=None, jefe_id=None, orden="nombre",
+                    direccion="asc", pagina=1, por_pagina=25):
+    """Lista los sectores no eliminados con filtros combinables, orden y paginación.
+
+    Incluye los sectores inactivos (salvo que se filtre por estado). El filtro
+    por jefe usa EXISTS para que un sector con varios jefes no se repita.
+
+    Args:
+        nombre (str): Filtro parcial sobre el nombre, sin distinguir mayúsculas.
+        estado (bool | None): True = activos, False = inactivos, None = todos.
+        jefe_id (int | None): Id del Jefe de Servicio asociado.
+        orden (str): "nombre" o "fecha_creacion".
+        direccion (str): "asc" o "desc".
+        pagina (int): Número de página (base 1).
+        por_pagina (int): Registros por página.
+
+    Returns:
+        tuple[list[Sector], int]: (sectores de la página con sus jefes cargados,
+        total de sectores que cumplen los filtros).
+    """
+    condiciones = [Sector.fecha_eliminacion.is_(None)]
+    if nombre:
+        condiciones.append(Sector.nombre.icontains(nombre, autoescape=True))
+    if estado is not None:
+        condiciones.append(Sector.estado.is_(estado))
+    if jefe_id is not None:
+        condiciones.append(
+            select(jefes_sector.c.usuario_id)
+            .where(
+                jefes_sector.c.sector_id == Sector.id,
+                jefes_sector.c.usuario_id == jefe_id,
+            )
+            .exists()
+        )
+
+    total = db.session.scalar(select(func.count(Sector.id)).where(*condiciones))
+
+    columna = func.lower(Sector.nombre) if orden == "nombre" else Sector.fecha_creacion
+    if direccion == "desc":
+        orden_sql = (columna.desc(), Sector.id.desc())
+    else:
+        orden_sql = (columna.asc(), Sector.id.asc())
+
+    stmt = (
+        select(Sector)
+        .options(selectinload(Sector.jefes))
+        .where(*condiciones)
+        .order_by(*orden_sql)
+        .offset((pagina - 1) * por_pagina)
+        .limit(por_pagina)
+    )
+    return list(db.session.scalars(stmt)), total
