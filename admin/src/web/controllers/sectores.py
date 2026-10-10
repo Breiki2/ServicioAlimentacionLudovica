@@ -1,6 +1,7 @@
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from core.sectores import queries, services
+from core.sectores.validators import validar_filtros_listado
 from web.decorators import admin_required
 
 bp = Blueprint("sectores", __name__, url_prefix="/sectors")
@@ -138,3 +139,30 @@ def delete(sector_id):
 
     flash(f"El sector \"{nombre}\" tiene información asociada: se desactivó y se conserva su historial.", "success")
     return redirect(url_for("sectores.edit", sector_id=sector_id))
+
+
+@bp.get("/list")
+@admin_required
+def index():
+    """Muestra el listado paginado de sectores con filtros combinables y orden.
+
+    Los filtros llegan por query string (nombre, estado, jefe_id, orden, dir,
+    page). Los valores inválidos se ignoran y se informan en el formulario.
+    """
+    filtros, errores = validar_filtros_listado(request.args)
+    resultado = services.obtener_listado_sectores(filtros)
+
+    form = {
+        "nombre": filtros["nombre"],
+        "estado": {True: "activo", False: "inactivo"}.get(filtros["estado"], ""),
+        "jefe_id": filtros["jefe_id"],
+        "orden": filtros["orden"],
+        "dir": filtros["direccion"],
+    }
+    return render_template(
+        "sectores/index.html",
+        form=form,
+        errores=errores,
+        jefes_disponibles=queries.listar_jefes_servicio(),
+        **resultado,
+    )
