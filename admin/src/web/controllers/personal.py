@@ -6,9 +6,11 @@ from core.personal.services import (
     crear_personal,
     soft_delete_personal,
     obtener_listado_personal,
+    modificar_personal,
 )
 from flask import Blueprint, current_app, jsonify, request, session
 from web.decorators import login_required
+
 
 personal_bp = Blueprint("personal", __name__, url_prefix="/personnel")
 
@@ -175,3 +177,32 @@ def create_personal_route():
     except Exception as e:
         current_app.logger.error("Error en create_personal_route: %s", e, exc_info=True)
         return jsonify({"error": "Error interno del servidor."}), 500
+
+
+@personal_bp.put("/<int:personal_id>")
+@login_required
+def update_personal_route(personal_id: int):
+    """Endpoint para modificar los datos completos de una persona del hospital por su ID."""
+    current_user = session.get("user")
+    if not current_user:
+        return jsonify({"error": "No autenticado"}), 401
+
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify({"error": "El cuerpo de la solicitud debe ser un objeto JSON."}), 400
+
+    try:
+        personal, errores, status_code = modificar_personal(personal_id, datos, current_user)
+        if errores:
+            msg = errores.get("general") or "No se pudo modificar a la persona. Revisá los datos ingresados."
+            return jsonify({"error": msg, "errores": errores}), status_code
+
+        return jsonify({
+            "success": True,
+            "message": f"La persona {personal.apellido}, {personal.nombre} (DNI {personal.dni}) se modificó correctamente.",
+            "personal": _personal_a_dict(personal),
+        }), 200
+    except Exception as e:
+        current_app.logger.error("Error en update_personal_route: %s", e, exc_info=True)
+        return jsonify({"error": "Error interno del servidor."}), 500
+
