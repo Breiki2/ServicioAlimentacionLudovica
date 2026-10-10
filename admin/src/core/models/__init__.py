@@ -14,3 +14,4 @@ from core.models.tipo_menu import TipoMenu
 from core.models.tipo_operacion import TipoOperacion
 from core.models.tipo_personal import TipoPersonal
 from core.models.user import User
+from core.models.configuracion import Configuracion

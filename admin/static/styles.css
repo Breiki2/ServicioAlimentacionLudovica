@@ -621,6 +621,7 @@ a:hover {
 }
 
 .form__field input[type="text"],
+.form__field input[type="number"],
 .form__field textarea {
     width: 100%;
     min-height: var(--touch-target);

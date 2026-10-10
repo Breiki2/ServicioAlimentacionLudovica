@@ -1,14 +1,26 @@
 from datetime import datetime
 import os
 
+import click
 from flask import Flask, render_template, session
 from flask_session import Session
 from flask_cors import CORS
+from sqlalchemy.exc import OperationalError
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
-from web.controllers import api_bp
+from web.controllers import register_blueprints
 
 import core.database as db
+
+
+def _error_conexion_bd() -> click.ClickException:
+    """Construye un error CLI claro cuando PostgreSQL no esta disponible."""
+
+    return click.ClickException(
+        "No se pudo conectar a PostgreSQL. Verifica que la base este levantada "
+        "y que DB_HOST, DB_PORT, DB_USER, DB_PASSWORD y DB_NAME sean correctos."
+    )
+
 
 def create_app(env=None, static_folder="../../static"):
 
@@ -47,13 +59,10 @@ def create_app(env=None, static_folder="../../static"):
         }
 
     db.init_app(app)
-    with app.app_context():
-        db.ensure_created()
 
     register_error_handlers(app)
 
-    # Registro de Blueprints API JSON
-    app.register_blueprint(api_bp)
+    register_blueprints(app)
 
     @app.route('/')
     def home():
@@ -61,14 +70,20 @@ def create_app(env=None, static_folder="../../static"):
 
     @app.cli.command("reset-db")
     def reset_db():
-        db.reset_db()
+        try:
+            db.reset_db()
+        except OperationalError as error:
+            raise _error_conexion_bd() from error
         print("Database reiniciada.")
 
     @app.cli.command("seed-db")
     def seed_db():
         from core.seed import seed_database
-
-        created = seed_database()
+        print("Iniciando carga del seed...", flush=True)
+        try:
+            created = seed_database()
+        except OperationalError as error:
+            raise _error_conexion_bd() from error
         print(f"Seed completado: {created} registros nuevos.")
         print("Usuario demo: demo@example.com / demo1234")
 
