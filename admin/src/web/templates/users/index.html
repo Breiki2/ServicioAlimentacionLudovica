@@ -1,0 +1,194 @@
+{#-
+    Listado paginado de usuarios con filtros combinables y ordenamiento.
+-#}
+{% extends "layout.html" %}
+{% set active_page = "users" %}
+{% block title %}Usuarios | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores and errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro page_url(numero) -%}
+    {{ url_for('users.index',
+               email=form.email or None,
+               nombre=form.nombre or None,
+               dni=form.dni or None,
+               activo=form.activo or None,
+               rol_id=form.rol_id or None,
+               sector_id=form.sector_id or None,
+               orden=form.orden,
+               dir=form.dir,
+               page=numero) }}
+{%- endmacro %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>Usuarios</h1>
+        <a class="btn" href="{{ url_for('users.new') }}">Nuevo usuario</a>
+    </div>
+
+    <section class="card listado__filtros" aria-labelledby="filtros-titulo">
+        <h2 id="filtros-titulo">Buscar usuarios</h2>
+        <form class="filtros" method="get" action="{{ url_for('users.index') }}">
+            <div class="form__field">
+                <label for="nombre">Nombre o apellido</label>
+                <input id="nombre" name="nombre" type="text" maxlength="50"
+                       value="{{ form.nombre }}">
+            </div>
+
+            <div class="form__field">
+                <label for="email">Correo electrónico</label>
+                <input id="email" name="email" type="text" maxlength="100"
+                       value="{{ form.email }}">
+            </div>
+
+            <div class="form__field">
+                <label for="dni">DNI</label>
+                <input id="dni" name="dni" type="text" maxlength="15"
+                       value="{{ form.dni }}">
+            </div>
+
+            <div class="form__field">
+                <label for="activo">Estado</label>
+                <select id="activo" name="activo">
+                    <option value="" {% if not form.activo %}selected{% endif %}>Todos</option>
+                    <option value="activo" {% if form.activo == "activo" %}selected{% endif %}>Activo</option>
+                    <option value="inactivo" {% if form.activo == "inactivo" %}selected{% endif %}>Inactivo</option>
+                </select>
+            </div>
+
+            <div class="form__field">
+                <label for="rol_id">Rol</label>
+                <select id="rol_id" name="rol_id">
+                    <option value="" {% if not form.rol_id %}selected{% endif %}>Todos</option>
+                    {% for rol in roles %}
+                    <option value="{{ rol.id }}" {% if form.rol_id|string == rol.id|string %}selected{% endif %}>
+                        {{ rol.nombre }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form__field">
+                <label for="sector_id">Sector</label>
+                <select id="sector_id" name="sector_id">
+                    <option value="" {% if not form.sector_id %}selected{% endif %}>Todos</option>
+                    {% for sector in sectores %}
+                    <option value="{{ sector.id }}" {% if form.sector_id|string == sector.id|string %}selected{% endif %}>
+                        {{ sector.nombre }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form__field">
+                <label for="orden">Ordenar por</label>
+                <select id="orden" name="orden">
+                    <option value="fecha_creacion" {% if form.orden == "fecha_creacion" %}selected{% endif %}>Fecha de registro</option>
+                    <option value="apellido_nombre" {% if form.orden == "apellido_nombre" %}selected{% endif %}>Apellido y nombre</option>
+                    <option value="email" {% if form.orden == "email" %}selected{% endif %}>Correo electrónico</option>
+                </select>
+            </div>
+
+            <div class="form__field">
+                <label for="dir">Sentido</label>
+                <select id="dir" name="dir">
+                    <option value="asc" {% if form.dir == "asc" %}selected{% endif %}>Ascendente</option>
+                    <option value="desc" {% if form.dir == "desc" %}selected{% endif %}>Descendente</option>
+                </select>
+            </div>
+
+            <div class="filtros__acciones">
+                <a class="btn btn--secondary" href="{{ url_for('users.index') }}">Limpiar</a>
+                <button class="btn" type="submit">Buscar</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="resultados-titulo">
+        <h2 id="resultados-titulo">
+            {{ paginacion.total }} usuario{{ "" if paginacion.total == 1 else "s" }} encontrado{{ "" if paginacion.total == 1 else "s" }}
+        </h2>
+
+        {% if usuarios %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Apellido y Nombre</th>
+                        <th scope="col">DNI</th>
+                        <th scope="col">Correo electrónico</th>
+                        <th scope="col">Rol</th>
+                        <th scope="col">Sector</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Fecha de registro</th>
+                        <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in usuarios %}
+                    <tr>
+                        <td>
+                            <strong>{{ u.apellido }}, {{ u.nombre }}</strong>
+                        </td>
+                        <td>{{ u.dni }}</td>
+                        <td>{{ u.email }}</td>
+                        <td>{{ u.rol }}</td>
+                        <td>{{ u.sector or "-" }}</td>
+                        <td>
+                            {% if u.activo %}
+                            <span class="badge badge--activo">Activo</span>
+                            {% else %}
+                            <span class="badge badge--inactivo">Inactivo</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ u.fecha_creacion[:10] if u.fecha_creacion else "-" }}</td>
+                        <td>
+                            <div class="form__actions" style="justify-content: flex-start; gap: 0.5rem;">
+                                <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                   href="{{ url_for('users.edit', user_id=u.id) }}">Editar</a>
+
+                                {% if u.rol != "Administrador" %}
+                                <form method="post" action="{{ url_for('users.toggle_block', user_id=u.id) }}" style="display: inline;">
+                                    <button class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                            type="submit"
+                                            onclick="return confirm('¿Confirmás que querés {% if u.activo %}bloquear{% else %}desbloquear{% endif %} a este usuario?');">
+                                        {% if u.activo %}Bloquear{% else %}Desbloquear{% endif %}
+                                    </button>
+                                </form>
+
+                                <form method="post" action="{{ url_for('users.delete', user_id=u.id) }}" style="display: inline;">
+                                    <button class="btn btn--danger" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                            type="submit"
+                                            onclick="return confirm('¿Estás seguro de que deseás eliminar este usuario?');">
+                                        Eliminar
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if paginacion.total_paginas > 1 %}
+        <nav class="paginacion" aria-label="Paginación de usuarios">
+            {% if paginacion.pagina > 1 %}
+            <a class="btn btn--secondary" href="{{ page_url(paginacion.pagina - 1) }}">Anterior</a>
+            {% endif %}
+            <span class="paginacion__estado">Página {{ paginacion.pagina }} de {{ paginacion.total_paginas }}</span>
+            {% if paginacion.pagina < paginacion.total_paginas %}
+            <a class="btn btn--secondary" href="{{ page_url(paginacion.pagina + 1) }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+
+        {% else %}
+        <p class="form__hint">No se encontraron usuarios con los criterios seleccionados.</p>
+        {% endif %}
+    </section>
+{% endblock %}
+
