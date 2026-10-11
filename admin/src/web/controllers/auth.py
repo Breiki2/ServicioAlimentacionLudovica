@@ -1,15 +1,19 @@
 from core.auth.exceptions import IncorrectPasswordError
 from core.constants import ROL_ADMINISTRADOR
 from core.users.exceptions import UserBlockedError, UserNotFoundError, UserIsNotAdminError
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
-from core.auth.services import autenticar, autenticar_admin
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from core.auth.services import autenticar_admin
 from web.decorators import login_required
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 @bp.get("/login")
 def login():
-    """"""
+    """Muestra la vista de login para administradores.
+
+    Si el usuario ya tiene una sesión activa con rol de administrador,
+    se redirige al inicio de la aplicación.
+    """
     user = session.get("user")
     if user and user.get("rol") == ROL_ADMINISTRADOR:
         return redirect(url_for("home"))
@@ -18,6 +22,11 @@ def login():
 
 @bp.post("/login")
 def login_post():
+    """Autentica a un administrador y crea la sesión del usuario.
+
+    Valida el email y la contraseña, y en caso de error muestra el
+    mensaje correspondiente según la excepción levantada.
+    """
     data = request.form
     email = data.get("email").strip().lower()
     password = data.get("password")
@@ -51,13 +60,14 @@ def login_post():
 @bp.post("/logout")
 @login_required
 def logout():
+    """Cierra la sesión del usuario autenticado y redirige al login."""
     session.clear()
     return redirect(url_for("auth.login"))
 
 @bp.get("/me")
 @login_required
 def me():
-    """Muestra el perfil del usuario autenticado en HTML."""
+    """Muestra el perfil del usuario autenticado en formato HTML."""
 
     user = session.get("user")
     if not user:
