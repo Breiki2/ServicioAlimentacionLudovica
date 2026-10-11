@@ -1,3 +1,6 @@
+import csv
+import io
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -26,6 +29,16 @@ MSG_TIPO_PERSONAL_INEXISTENTE = "El tipo de personal seleccionado no existe."
 MSG_TIPO_MENU_INEXISTENTE = "El tipo de menú seleccionado no existe."
 MSG_SECTOR_OBLIGATORIO = "El Personal Fijo debe estar asociado a un sector."
 MSG_CONFLICTO = "No se pudo registrar a la persona por un cambio simultáneo en los datos. Intentá de nuevo."
+
+CSV_COLUMNAS_PERSONAL = (
+    "dni",
+    "nombre",
+    "apellido",
+    "estado",
+    "tipo_personal_id",
+    "tipo_menu_id",
+    "sector_id",
+)
 
 def soft_delete_personal(
     personal_id: int, usuario_actual: dict
@@ -104,6 +117,8 @@ def crear_personal(dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id
 
     if tipo_personal is not None:
         if tipo_personal.nombre == TIPO_PERSONAL_RESIDENTE:
+            # El sector no aplica a Residentes: se descarta cualquier valor
+            # recibido y se persiste NULL, igual que en el alta manual.
             datos["sector_id"] = None
             errores.pop("sector_id", None)
         elif "sector_id" not in errores:
@@ -325,3 +340,115 @@ def modificar_personal(personal_id: int, datos_raw: dict, current_user: dict) ->
 
     return personal, {}, 200
 
+class ImportacionCsvError(ValueError):
+    """Indica que el archivo CSV no cumple el formato estructural esperado."""
+
+
+def importar_personal_csv(archivo):
+    """Importa personal desde un archivo CSV y devuelve un informe por fila.
+
+    Cada fila se procesa de forma independiente mediante ``crear_personal``.
+    De esta forma la importación reutiliza las mismas validaciones del alta
+    manual y un rechazo no impide procesar las filas restantes.
+
+    Args:
+        archivo: Archivo binario o de texto con el contenido CSV.
+
+    Returns:
+        dict: Cantidades de filas procesadas, importadas y rechazadas, junto
+        con el detalle de cada rechazo.
+
+    Raises:
+        ImportacionCsvError: Si el archivo no tiene un formato CSV válido o
+        no contiene la cabecera obligatoria.
+    """
+    contenido = archivo.read()
+    if isinstance(contenido, bytes):
+        try:
+            contenido = contenido.decode("utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise ImportacionCsvError(
+                "El archivo debe estar codificado en UTF-8."
+            ) from error
+    elif not isinstance(contenido, str):
+        raise ImportacionCsvError("No se pudo leer el contenido del archivo.")
+
+    lector = csv.reader(io.StringIO(contenido, newline=""), strict=True)
+    try:
+        cabecera = next(lector)
+    except StopIteration as error:
+        raise ImportacionCsvError("El archivo CSV está vacío.") from error
+    except csv.Error as error:
+        raise ImportacionCsvError("El archivo CSV no tiene un formato válido.") from error
+
+    cabecera = [columna.strip() for columna in cabecera]
+    if tuple(cabecera) != CSV_COLUMNAS_PERSONAL:
+        esperado = ",".join(CSV_COLUMNAS_PERSONAL)
+        raise ImportacionCsvError(
+            f"La cabecera del CSV no es válida. Se esperaba: {esperado}."
+        )
+
+    try:
+        filas = [(lector.line_num, fila) for fila in lector]
+    except csv.Error as error:
+        raise ImportacionCsvError("El archivo CSV no tiene un formato válido.") from error
+
+    informe = {
+        "procesados": 0,
+        "importados": 0,
+        "rechazados": 0,
+        "rechazos": [],
+    }
+
+    for numero_linea, valores in filas:
+        informe["procesados"] += 1
+        if len(valores) != len(CSV_COLUMNAS_PERSONAL):
+            _agregar_rechazo(
+                informe,
+                numero_linea,
+                valores[0] if valores else None,
+                "La cantidad de columnas de la fila no coincide con la cabecera.",
+            )
+            continue
+
+        datos = dict(zip(CSV_COLUMNAS_PERSONAL, valores))
+        try:
+            _, errores = crear_personal(
+                datos["dni"],
+                datos["nombre"],
+                datos["apellido"],
+                datos["estado"],
+                datos["tipo_personal_id"],
+                datos["tipo_menu_id"],
+                datos["sector_id"],
+            )
+        except Exception:
+            # La sesión debe quedar limpia para que un problema aislado no
+            # impida intentar las filas posteriores.
+            db.session.rollback()
+            errores = {
+                "general": "No se pudo registrar la persona por un error de base de datos."
+            }
+
+        if errores:
+            motivos = list(errores.values())
+            _agregar_rechazo(informe, numero_linea, datos["dni"], motivos)
+        else:
+            informe["importados"] += 1
+
+    informe["rechazados"] = len(informe["rechazos"])
+    return informe
+
+
+def _agregar_rechazo(informe, numero_linea, dni, motivos):
+    """Agrega un rechazo normalizado al informe de importación."""
+    if isinstance(motivos, str):
+        motivos = [motivos]
+    informe["rechazos"].append(
+        {
+            "linea": numero_linea,
+            "dni": dni,
+            "motivos": motivos,
+        }
+    )
+    informe["rechazados"] = len(informe["rechazos"])
