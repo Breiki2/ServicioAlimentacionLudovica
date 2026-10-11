@@ -1,0 +1,51 @@
+{% extends "layout.html" %}
+
+{% block title %}Mi Perfil | Ludovica{% endblock %}
+
+{% block content %}
+    <header class="content-header">
+        <h1>Mi Perfil</h1>
+    </header>
+
+    <section class="card" aria-labelledby="profile-title">
+        <h2 id="profile-title" class="visually-hidden">Información del administrador</h2>
+
+        <div class="profile-info">
+            <dl class="profile-details">
+                <div class="profile-details__group">
+                    <dt class="profile-details__term">Nombre completo</dt>
+                    <dd class="profile-details__desc">
+                        {{ current_user.nombre }} {{ current_user.apellido }}
+                    </dd>
+                </div>
+
+                <div class="profile-details__group">
+                    <dt class="profile-details__term">Correo electrónico</dt>
+                    <dd class="profile-details__desc">{{ current_user.email }}</dd>
+                </div>
+
+                {% if current_user.dni %}
+                <div class="profile-details__group">
+                    <dt class="profile-details__term">DNI</dt>
+                    <dd class="profile-details__desc">{{ current_user.dni }}</dd>
+                </div>
+                {% endif %}
+
+                <div class="profile-details__group">
+                    <dt class="profile-details__term">Rol</dt>
+                    <dd class="profile-details__desc">
+                        <span class="badge badge--activo">{{ current_user.rol or current_user.role or "Administrador" }}</span>
+                    </dd>
+                </div>
+
+                <div class="profile-details__group">
+                    <dt class="profile-details__term">Estado de cuenta</dt>
+                    <dd class="profile-details__desc">
+                        <span class="badge badge--activo">Activo</span>
+                    </dd>
+                </div>
+            </dl>
+        </div>
+    </section>
+{% endblock %}
+
