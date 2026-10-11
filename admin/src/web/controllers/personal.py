@@ -2,8 +2,10 @@ from core.constants import (
     ROL_ADMINISTRADOR,
 )
 from core.personal.services import (
+    ImportacionCsvError,
     MSG_DNI_DUPLICADO,
     crear_personal,
+    importar_personal_csv,
     soft_delete_personal,
     obtener_listado_personal,
     modificar_personal,
@@ -177,6 +179,30 @@ def create_personal_route():
     except Exception as e:
         current_app.logger.error("Error en create_personal_route: %s", e, exc_info=True)
         return jsonify({"error": "Error interno del servidor."}), 500
+
+
+@personal_bp.post("/import")
+def import_personal_route():
+    """Importa personal desde un archivo CSV para un Administrador."""
+    current_user = session.get("user")
+    if not current_user:
+        return jsonify({"error": "No autenticado"}), 401
+    if current_user.get("rol") != ROL_ADMINISTRADOR:
+        return jsonify({"error": "Solo un Administrador puede importar personal."}), 403
+
+    archivo = request.files.get("archivo")
+    if archivo is None or not archivo.filename:
+        return jsonify({"error": "Seleccioná un archivo CSV."}), 400
+
+    try:
+        informe = importar_personal_csv(archivo.stream)
+    except ImportacionCsvError as error:
+        return jsonify({"error": str(error)}), 400
+    except Exception as error:
+        current_app.logger.error("Error en import_personal_route: %s", error, exc_info=True)
+        return jsonify({"error": "Error interno del servidor."}), 500
+
+    return jsonify(informe), 200
 
 
 @personal_bp.put("/<int:personal_id>")

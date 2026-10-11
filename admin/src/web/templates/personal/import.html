@@ -1,0 +1,81 @@
+{% extends "layout.html" %}
+{% set active_page = "staff" %}
+{% block title %}Importar personal | Ludovica{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Importar personal</h1>
+</div>
+
+<section class="card" aria-labelledby="formato-titulo">
+    <h2 id="formato-titulo">Formato del archivo</h2>
+    <p>El archivo debe ser CSV UTF-8, separado por comas, con esta cabecera:</p>
+    <code>dni,nombre,apellido,estado,tipo_personal_id,tipo_menu_id,sector_id</code>
+    <p class="form__hint">
+        El sector es obligatorio para Personal Fijo. Para Residentes, cualquier valor
+        informado en sector_id se descarta y se guarda como NULL.
+        El estado debe ser <code>activo</code> o <code>inactivo</code>.
+    </p>
+</section>
+
+<section class="card" aria-labelledby="carga-titulo">
+    <h2 id="carga-titulo">Cargar archivo</h2>
+    {% if error %}
+    <div class="alert alert--error" role="alert">
+        <p class="alert__message">{{ error }}</p>
+    </div>
+    {% endif %}
+    <form class="form" method="post" enctype="multipart/form-data"
+          action="{{ url_for('personal_admin.import_file') }}">
+        <div class="form__field">
+            <label for="archivo">Archivo CSV <span aria-hidden="true">*</span></label>
+            <input id="archivo" name="archivo" type="file" accept=".csv,text/csv" required>
+        </div>
+        <div class="form__actions">
+            <button class="btn" type="submit">Importar personal</button>
+        </div>
+    </form>
+</section>
+
+{% if informe %}
+<section class="card" aria-labelledby="resultado-titulo">
+    <h2 id="resultado-titulo">Resultado de la importación</h2>
+    <p>
+        Procesados: <strong>{{ informe.procesados }}</strong> ·
+        Importados: <strong>{{ informe.importados }}</strong> ·
+        Rechazados: <strong>{{ informe.rechazados }}</strong>
+    </p>
+
+    {% if informe.rechazos %}
+    <div class="tabla-contenedor">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th scope="col">Línea</th>
+                    <th scope="col">DNI</th>
+                    <th scope="col">Motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rechazo in informe.rechazos %}
+                <tr>
+                    <td>{{ rechazo.linea }}</td>
+                    <td>{{ rechazo.dni or "-" }}</td>
+                    <td>
+                        <ul class="tabla__lista">
+                            {% for motivo in rechazo.motivos %}
+                            <li>{{ motivo }}</li>
+                            {% endfor %}
+                        </ul>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="form__hint">Todas las filas fueron importadas correctamente.</p>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
