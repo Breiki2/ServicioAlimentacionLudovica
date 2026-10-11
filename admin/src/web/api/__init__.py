@@ -18,3 +18,4 @@ def register_api_blueprints(app):
     api_bp.register_blueprint(users_api_bp)
     api_bp.register_blueprint(sectores_api_bp)
     api_bp.register_blueprint(personal_api_bp)
+    app.register_blueprint(api_bp)
