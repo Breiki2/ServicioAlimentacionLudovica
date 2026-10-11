@@ -15,7 +15,7 @@
     <h1>{{ titulo }}</h1>
     <section class="card">
         <form class="form" method="post"
-              action="{{ url_for('sectores.update', sector_id=sector.id) if sector else url_for('sectores.create') }}">
+              action="{{ url_for('.update', sector_id=sector.id) if sector else url_for('.create') }}">
             {{ field_error("general") }}
 
             <div class="form__field">
@@ -73,7 +73,7 @@
 
             <div class="form__actions">
                 {% if sector %}
-                <a class="btn btn--danger" href="{{ url_for('sectores.confirm_delete', sector_id=sector.id) }}">Eliminar o desactivar</a>
+                <a class="btn btn--danger" href="{{ url_for('.confirm_delete', sector_id=sector.id) }}">Eliminar o desactivar</a>
                 {% endif %}
                 <button class="btn" type="submit">{{ "Guardar cambios" if sector else "Crear sector" }}</button>
             </div>

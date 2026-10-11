@@ -71,7 +71,7 @@ def create():
         return _render_form(form, errores, status=400)
 
     flash(f"El sector \"{sector.nombre}\" se creó correctamente.", "success")
-    return redirect(url_for("sectores.new"))
+    return redirect(url_for(".new"))
 
 
 @bp.get("/<int:sector_id>/edit")
@@ -107,7 +107,7 @@ def update(sector_id):
         return _render_form(form, errores, sector, status=400)
 
     flash(f"El sector \"{actualizado.nombre}\" se modificó correctamente.", "success")
-    return redirect(url_for("sectores.edit", sector_id=sector_id))
+    return redirect(url_for(".edit", sector_id=sector_id))
 
 
 @bp.get("/<int:sector_id>/delete")
@@ -138,7 +138,7 @@ def delete(sector_id):
         return redirect(url_for("home"))
 
     flash(f"El sector \"{nombre}\" tiene información asociada: se desactivó y se conserva su historial.", "success")
-    return redirect(url_for("sectores.edit", sector_id=sector_id))
+    return redirect(url_for(".edit", sector_id=sector_id))
 
 
 @bp.get("/list")
