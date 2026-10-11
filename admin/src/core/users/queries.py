@@ -152,3 +152,19 @@ def listar_usuarios(
     usuarios = list(db.session.scalars(stmt_page))
 
     return usuarios, total
+
+
+def listar_roles() -> list[Rol]:
+    """Retorna todos los roles ordenados por id."""
+    stmt = select(Rol).order_by(Rol.id)
+    return list(db.session.scalars(stmt))
+
+
+def listar_sectores_activos() -> list[Sector]:
+    """Retorna los sectores activos y no eliminados, ordenados por nombre."""
+    stmt = (
+        select(Sector)
+        .where(Sector.activo.is_(True), Sector.fecha_eliminacion.is_(None))
+        .order_by(Sector.nombre)
+    )
+    return list(db.session.scalars(stmt))

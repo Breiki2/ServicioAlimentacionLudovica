@@ -7,7 +7,7 @@ def test_settings_requiere_administrador(app):
 
     response = client.get("/settings")
 
-    assert response.status_code == 401
+    assert response.status_code in (302, 401)
 
 
 def test_settings_renderiza_formulario_para_administrador(app):

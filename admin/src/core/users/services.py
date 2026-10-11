@@ -24,7 +24,7 @@ from core.users.queries import (
 )
 from core.auth.services import hash_password
 from core.sectores.services import obtener_sector_utilizable
-from core.users.validators import validar_modificacion_usuario
+from core.users.validators import validar_alta_usuario, validar_modificacion_usuario
 
 
 def modificar_user(user_id: int, datos: dict) -> tuple[User | None, dict]:
@@ -55,6 +55,10 @@ def modificar_user(user_id: int, datos: dict) -> tuple[User | None, dict]:
         return None, {"rol": "El rol seleccionado no existe."}
     if rol.nombre not in ROLES_VALIDOS:
         return None, {"rol": "El rol seleccionado no está habilitado para usuarios."}
+
+    # Un administrador no puede ser bloqueado ni desactivado (CRI-12)
+    if (usuario.rol.nombre == ROL_ADMINISTRADOR or rol.nombre == ROL_ADMINISTRADOR) and datos_normalizados["activo"] is False:
+        return None, {"activo": "Los administradores no pueden ser bloqueados ni desactivados."}
 
     if find_user_by_email_excluding(datos_normalizados["email"], user_id):
         return None, {"email": "Ya existe un usuario con ese correo electrónico."}
@@ -98,6 +102,76 @@ def modificar_user(user_id: int, datos: dict) -> tuple[User | None, dict]:
         return None, {"general": "No se pudo guardar el cambio porque los datos cambiaron simultáneamente."}
 
     return usuario, {}
+
+def crear_usuario(datos: dict) -> tuple[User | None, dict]:
+    """Crea un nuevo usuario validando campos, unicidad de correo y DNI, y rol.
+
+    Si el rol es Jefe de Servicio, registra la asociación en `jefes_sector`.
+    Returns:
+        tuple: (usuario_creado, {}) en caso de éxito o (None, errores) ante fallo.
+    """
+    datos_normalizados, errores = validar_alta_usuario(
+        dni=datos.get("dni"),
+        email=datos.get("email"),
+        nombre=datos.get("nombre"),
+        apellido=datos.get("apellido"),
+        rol=datos.get("rol"),
+        sector_id=datos.get("sector_id"),
+        password=datos.get("password", ""),
+        confirm_password=datos.get("confirm_password", ""),
+    )
+    if errores:
+        return None, errores
+
+    rol = find_rol_by_nombre(datos_normalizados["rol"])
+    if rol is None:
+        return None, {"rol": "El rol seleccionado no existe."}
+    if rol.nombre not in ROLES_VALIDOS:
+        return None, {"rol": "El rol seleccionado no está habilitado para usuarios."}
+
+    if find_user_by_email(datos_normalizados["email"]):
+        return None, {"email": "Ya existe un usuario con ese correo electrónico."}
+    if find_user_by_dni(datos_normalizados["dni"], excluding_id=0):
+        return None, {"dni": "Ya existe un usuario con ese DNI."}
+
+    sector_id = None
+    if rol.nombre == ROL_JEFE_SERVICIO:
+        sector_id = datos_normalizados["sector_id"]
+        if sector_id is None:
+            return None, {"sector_id": "El Jefe de Servicio debe estar asociado a un sector activo."}
+        _, error_sector = obtener_sector_utilizable(sector_id)
+        if error_sector:
+            return None, {"sector_id": error_sector}
+
+    nuevo_usuario = User(
+        dni=datos_normalizados["dni"],
+        email=datos_normalizados["email"],
+        password_hash=hash_password(datos_normalizados["password"]),
+        nombre=datos_normalizados["nombre"],
+        apellido=datos_normalizados["apellido"],
+        activo=True,
+        rol_id=rol.id,
+    )
+    db.session.add(nuevo_usuario)
+    db.session.flush()
+
+    if sector_id is not None:
+        db.session.execute(
+            insert(jefes_sector).values(usuario_id=nuevo_usuario.id, sector_id=sector_id)
+        )
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        if find_user_by_email(datos_normalizados["email"]):
+            return None, {"email": "Ya existe un usuario con ese correo electrónico."}
+        if find_user_by_dni(datos_normalizados["dni"], excluding_id=0):
+            return None, {"dni": "Ya existe un usuario con ese DNI."}
+        return None, {"general": "Error al guardar el usuario en la base de datos."}
+
+    return nuevo_usuario, {}
+
 
 def crear_user(dni:int, email:str, password:str, nombre:str, apellido:str, rol_id:int) -> User:
     """Crea un nuevo usuario en la DB.
