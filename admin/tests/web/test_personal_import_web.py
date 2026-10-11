@@ -12,7 +12,7 @@ def _crear_catalogos():
     """Crea catálogos mínimos y devuelve sus IDs."""
     tipo_fijo = TipoPersonal(nombre="Personal Fijo")
     menu = TipoMenu(nombre="General")
-    sector = Sector(nombre="Laboratorio", descripcion="Sector de prueba", estado=True)
+    sector = Sector(nombre="Laboratorio", descripcion="Sector de prueba", activo=True)
     db.session.add_all([tipo_fijo, menu, sector])
     db.session.commit()
     return tipo_fijo.id, menu.id, sector.id

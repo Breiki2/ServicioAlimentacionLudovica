@@ -17,7 +17,7 @@ def _crear_catalogos():
     tipo_fijo = TipoPersonal(nombre="Personal Fijo")
     tipo_residente = TipoPersonal(nombre="Residente")
     menu_general = TipoMenu(nombre="General")
-    sector = Sector(nombre="Laboratorio", descripcion="Sector de prueba", estado=True)
+    sector = Sector(nombre="Laboratorio", descripcion="Sector de prueba", activo=True)
     db.session.add_all([tipo_fijo, tipo_residente, menu_general, sector])
     db.session.commit()
     return tipo_fijo, tipo_residente, menu_general, sector
