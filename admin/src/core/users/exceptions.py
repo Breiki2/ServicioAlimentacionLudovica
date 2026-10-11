@@ -17,3 +17,7 @@ class UserBlockedError(UserError):
 class UserIsNotAdminError(UserError):
     """Excepción lanzada cuando un usuario no posee rol administrador."""
     pass
+
+class AdminCannotUseApiError(UserError):
+    """Excepción lanzada cuando un administrador intenta iniciar sesión por la API."""
+    pass
