@@ -1,13 +1,15 @@
+import uuid
+
 import bcrypt
 from core.auth.exceptions import IncorrectPasswordError
-from core.users.exceptions import UserBlockedError, UserNotFoundError, UserIsNotAdminError
+from core.users.exceptions import AdminCannotUseApiError, UserBlockedError, UserNotFoundError, UserIsNotAdminError
 from core.constants import ROL_ADMINISTRADOR
 from core.models.user import User
 from core.users.queries import find_user_by_email, find_user_by_id
 from datetime import datetime, timezone, timedelta
 import jwt
 
-def autenticar(email: str, password: str) -> User:
+def _autenticar(email: str, password: str) -> User:
     """
     Autentica a un usuario verificando su email y contraseña.
     Args:
@@ -34,6 +36,18 @@ def autenticar(email: str, password: str) -> User:
 
     return user
 
+def autenticar_api(email: str, password: str) -> User:
+    """Autentica a un usuario para la API operativa.
+    Verifica credenciales y que el usuario tenga un rol operativo habilitado
+    para la API (no permite administradores).
+    Raises:
+        AdminCannotUseApiError: Si el usuario tiene rol Administrador.
+    """
+    user = _autenticar(email, password)
+    if user.rol.nombre == ROL_ADMINISTRADOR:
+        raise AdminCannotUseApiError("Los administradores deben acceder desde el panel de administración.")
+    return user
+
 def autenticar_admin(email: str, password: str) -> User:
     """
     Autentica a un usuario verificando su email y contraseña y que tenga rol administrador.
@@ -49,7 +63,7 @@ def autenticar_admin(email: str, password: str) -> User:
         UserIsNotAdminError: Si el usuario no posee rol administrador.
     """
     
-    user = autenticar(email, password)
+    user = _autenticar(email, password)
 
     if user.rol.nombre != ROL_ADMINISTRADOR:
         raise UserIsNotAdminError(f"El usuario ingresado no posee rol administrador.")
@@ -71,12 +85,22 @@ def hash_password(password: str) -> str:
 # TOKEN JWT:
 
 JWT_EXPIRATION_HOURS = 2
+_TOKENS_REVOCADOS = set()
 
 def generar_token_api(user: User, secret_key: str) -> str:
-    """Genera un token JWT firmado con los datos del usuario y expiración."""
+    """Genera un token JWT firmado con los datos del usuario y expiración.
+
+    Args:
+        user (User): Entidad del usuario autenticado.
+        secret_key (str): Clave secreta del sistema para la firma criptográfica.
+
+    Returns:
+        str: Token JWT codificado en Base64.
+    """
     ahora = datetime.now(timezone.utc)
     payload = {
-        "sub": user.id,
+        "jti": str(uuid.uuid4()),
+        "sub": str(user.id),
         "email": user.email,
         "rol": user.rol.nombre,
         "iat": ahora,
@@ -85,20 +109,45 @@ def generar_token_api(user: User, secret_key: str) -> str:
     return jwt.encode(payload, secret_key, algorithm="HS256")
 
 def verificar_token_api(token: str, secret_key: str) -> User | None:
-    """Valida la firma y expiración del JWT. 
-    
-    Devuelve la entidad User si es válido y está activo, o None si expiró o fue adulterado.
+    """Valida la firma y expiración del JWT.
+
+    Args:
+        token (str): Token Bearer proporcionado por el cliente.
+        secret_key (str): Clave secreta con la que fue firmado el token.
+
+    Returns:
+        User | None: Entidad User si el token es válido y el usuario sigue activo;
+        None si expiró, fue adulterado o el usuario está inactivo/eliminado.
     """
     try:
         payload = jwt.decode(token, secret_key, algorithms=["HS256"])
+
+        jti = payload.get("jti")
+        if jti and jti in _TOKENS_REVOCADOS:
+            return None
+        
         user_id = payload.get("sub")
         if not user_id:
             return None
-        user = find_user_by_id(user_id)
-        # Importante: verificar que el usuario exista, no esté eliminado y siga activo
+
+        user = find_user_by_id(int(user_id))
         if not user or not user.activo or user.fecha_eliminacion is not None:
             return None
+
         return user
+
     except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
-        # El token expiró o la firma es inválida
         return None
+
+def revocar_token_api(token: str, secret_key: str) -> bool:
+    """Extrae el jti del token y lo agrega a la lista de revocados."""
+    try:
+        # Se decodifica sin verificar expiración por si justo venció
+        payload = jwt.decode(token, secret_key, algorithms=["HS256"], options={"verify_exp": False})
+        jti = payload.get("jti")
+        if jti:
+            _TOKENS_REVOCADOS.add(jti)
+            return True
+        return False
+    except jwt.InvalidTokenError:
+        return False

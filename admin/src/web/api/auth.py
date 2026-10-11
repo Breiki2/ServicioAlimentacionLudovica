@@ -1,7 +1,7 @@
 from core.auth.exceptions import IncorrectPasswordError
-from core.users.exceptions import UserBlockedError, UserNotFoundError
+from core.users.exceptions import AdminCannotUseApiError, UserBlockedError, UserNotFoundError
 from flask import Blueprint, g, jsonify, request, current_app
-from core.auth.services import autenticar, generar_token_api
+from core.auth.services import autenticar_api, generar_token_api, revocar_token_api
 from web.api_decorators import token_required
 
 bp = Blueprint("api_auth", __name__, url_prefix="/auth")
@@ -24,7 +24,7 @@ def login():
         }), 400
 
     try:
-        user = autenticar(email, password)
+        user = autenticar_api(email, password)
         token = generar_token_api(user, current_app.config["SECRET_KEY"])
 
         return jsonify({
@@ -43,7 +43,13 @@ def login():
             "error": "Credenciales inválidas",
             "description": "Corre electrónico y/o contraseña incorrectos."
         }), 401
-
+    
+    except AdminCannotUseApiError:
+        return jsonify({
+            "error": "Acceso no permitido",
+            "description": "El rol Administrador no tiene acceso a la API operativa. Use el panel web de administración."
+        }), 403
+    
     except UserBlockedError:
         return jsonify({
             "error": "Acceso denegado",
@@ -53,8 +59,12 @@ def login():
 @bp.post("/logout")
 @token_required
 def logout():
-    """Cierra la sesión del usuario autenticado."""
-    # TO-DO: REVOCAR TOKEN
+    """Cierra la sesión del usuario autenticado revocando el token."""
+
+    auth_header = request.headers.get("Authorization", "")
+    _, _, token = auth_header.partition(" ")
+    revocar_token_api(token, current_app.config["SECRET_KEY"])
+    
     return jsonify({
         "message": "Sesión cerrada correctamente."
     }), 200
