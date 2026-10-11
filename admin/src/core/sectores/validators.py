@@ -3,13 +3,13 @@ DESCRIPCION_MAX = 255
 ESTADOS_VALIDOS = {"activo": True, "inactivo": False}
 
 
-def validar_sector(nombre, descripcion, estado):
+def validar_sector(nombre, descripcion, activo):
     """Valida los datos de entrada de un sector.
 
     Args:
         nombre (str | None): Nombre del sector.
         descripcion (str | None): Descripción del sector.
-        estado (str | None): "activo" o "inactivo".
+        activo (str | None): "activo" o "inactivo".
 
     Returns:
         tuple[dict, dict]: (datos, errores). `datos` contiene los valores
@@ -20,7 +20,7 @@ def validar_sector(nombre, descripcion, estado):
     errores = {}
     nombre = (nombre or "").strip()
     descripcion = (descripcion or "").strip()
-    estado = (estado or "").strip().lower()
+    activo = (activo or "").strip().lower()
 
     if not nombre:
         errores["nombre"] = "El nombre es obligatorio."
@@ -32,13 +32,13 @@ def validar_sector(nombre, descripcion, estado):
     elif len(descripcion) > DESCRIPCION_MAX:
         errores["descripcion"] = f"La descripción no puede superar los {DESCRIPCION_MAX} caracteres."
 
-    if estado not in ESTADOS_VALIDOS:
-        errores["estado"] = "El estado debe ser Activo o Inactivo."
+    if activo not in ESTADOS_VALIDOS:
+        errores["activo"] = "El estado debe ser Activo o Inactivo."
 
     datos = {
         "nombre": nombre,
         "descripcion": descripcion,
-        "estado": ESTADOS_VALIDOS.get(estado),
+        "activo": ESTADOS_VALIDOS.get(activo),
     }
     return datos, errores
 
@@ -85,12 +85,12 @@ def validar_filtros_listado(args):
     en `errores`, para que el listado se muestre igual.
 
     Args:
-        args (Mapping[str, str]): Parámetros recibidos (nombre, estado,
+        args (Mapping[str, str]): Parámetros recibidos (nombre, activo,
             jefe_id, orden, dir, page).
 
     Returns:
         tuple[dict, dict]: (filtros, errores). `filtros` contiene nombre
-        (str), estado (bool | None, None = todos), jefe_id (int | None),
+        (str), activo (bool | None, None = todos), jefe_id (int | None),
         orden (str), direccion (str) y pagina (int).
     """
     errores = {}
@@ -100,10 +100,10 @@ def validar_filtros_listado(args):
         errores["nombre"] = f"El nombre no puede superar los {NOMBRE_MAX} caracteres."
         nombre = ""
 
-    estado_txt = (args.get("estado") or "").strip().lower()
-    estado = ESTADOS_VALIDOS.get(estado_txt)
-    if estado_txt and estado is None:
-        errores["estado"] = "El estado debe ser Activo o Inactivo."
+    activo_txt = (args.get("activo") or "").strip().lower()
+    activo = ESTADOS_VALIDOS.get(activo_txt)
+    if activo_txt and activo is None:
+        errores["activo"] = "El estado debe ser Activo o Inactivo."
 
     jefe_txt = (args.get("jefe_id") or "").strip()
     jefe_id = _entero_positivo(jefe_txt) if jefe_txt else None
@@ -128,7 +128,7 @@ def validar_filtros_listado(args):
 
     filtros = {
         "nombre": nombre,
-        "estado": estado,
+        "activo": activo,
         "jefe_id": jefe_id,
         "orden": orden,
         "direccion": direccion,

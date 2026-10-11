@@ -107,6 +107,7 @@ def index_users():
 
 
 @users_bp.post("")
+@api_admin_required
 def create_user():
     """Endpoint para crear un nuevo usuario."""
     data = request.get_json() or {}

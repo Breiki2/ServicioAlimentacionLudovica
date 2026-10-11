@@ -2,8 +2,10 @@ from sqlalchemy import String, asc, cast, desc, func, select
 
 from core.constants import TIPO_PERSONAL_RESIDENTE, PAGE_SIZE_DEFAULT
 from core.database import db
+from core.models.entrega import Entrega
 from core.models.personal import Personal
 from core.models.sector import Sector
+from core.models.solicitud import Solicitud
 from core.models.tipo_menu import TipoMenu
 from core.models.tipo_personal import TipoPersonal
 
@@ -11,6 +13,19 @@ from core.models.tipo_personal import TipoPersonal
 def find_personal_by_id(personal_id: int) -> Personal | None:
     """Busca un personal por su ID en la DB. Devuelve None si no se encuentra."""
     return db.session.get(Personal, personal_id)
+
+
+def tiene_historial_personal(personal_id: int) -> bool:
+    """Indica si la persona tiene solicitudes o retiros, incluidos históricos.
+
+    Las autorizaciones se vinculan a las solicitudes. Se consideran también
+    los pedidos eliminados lógicamente para conservar toda la trazabilidad.
+    """
+    solicitudes = select(Solicitud.id).where(
+        Solicitud.personal_id == personal_id
+    )
+    retiros = select(Entrega.id).where(Entrega.personal_id == personal_id)
+    return db.session.scalar(select(solicitudes.exists() | retiros.exists()))
 
 
 def get_personal_by_dni(dni):

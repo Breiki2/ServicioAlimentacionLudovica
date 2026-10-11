@@ -98,16 +98,16 @@ def index_personal():
 
 
 @personal_bp.delete("/<int:personal_id>")
-def soft_delete_personal_route(personal_id: int):  
-    """Endpoint para eliminar lógicamente un personal por su ID."""
+def soft_delete_personal_route(personal_id: int):
+    """Da de baja personal sin historial o desactiva su ficha si tiene historial."""
     current_user = session.get('user')
     if not current_user:
         return jsonify({"error": "No autenticado"}), 401
     try:
-        success, message = soft_delete_personal(personal_id, current_user)
-        return jsonify({"success": success, "message": message}), 200
-    except ValueError as error:
-        return jsonify({"error": str(error)}), 400
+        success, message, status = soft_delete_personal(personal_id, current_user)
+        if not success:
+            return jsonify({"error": message}), status
+        return jsonify({"success": success, "message": message}), status
     except Exception as e:
         current_app.logger.error("Error en soft_delete_personal_route: %s", e, exc_info=True)
         return jsonify({"error": "Error interno del servidor."}), 500
