@@ -11,6 +11,7 @@ MSG_NOMBRE_DUPLICADO = "Ya existe un sector con ese nombre."
 MSG_JEFE_INEXISTENTE = "Alguno de los responsables seleccionados no existe."
 MSG_DESACTIVAR_CON_JEFES = "No se puede desactivar un sector con usuarios activos asociados."
 MSG_JEFES_EN_SECTOR_INACTIVO = "No se pueden asociar usuarios activos a un sector inactivo."
+MSG_ASIGNAR_EN_SECTOR_INACTIVO = "No se pueden asignar Jefes de Servicio a un sector inactivo."
 MSG_CONFLICTO = "Otro usuario modificó los datos al mismo tiempo. Intentá de nuevo."
 MSG_RETIRO_CON_USUARIOS_ACTIVOS = (
     "No se puede desactivar el sector porque existen usuarios activos vinculados."
@@ -67,6 +68,8 @@ def modificar_sector(sector, nombre, descripcion, activo, jefes_ids):
     Las reglas sobre usuarios activos se evalúan sobre el estado resultante:
     se puede desactivar un sector si en el mismo envío se quitan sus jefes
     activos, pero no puede quedar inactivo con un jefe activo asociado.
+    Tampoco se le pueden asignar jefes nuevos (activos o no) a un sector que
+    queda inactivo; los que ya estaban asociados se conservan.
 
     Args:
         sector (Sector): Sector que se modifica.
@@ -95,6 +98,8 @@ def modificar_sector(sector, nombre, descripcion, activo, jefes_ids):
                 errores["activo"] = MSG_DESACTIVAR_CON_JEFES
             else:
                 errores["jefes"] = MSG_JEFES_EN_SECTOR_INACTIVO
+        elif datos["activo"] is False and _hay_jefes_nuevos(jefes, sector):
+            errores["jefes"] = MSG_ASIGNAR_EN_SECTOR_INACTIVO
 
     if errores:
         return None, errores
@@ -118,6 +123,23 @@ def modificar_sector(sector, nombre, descripcion, activo, jefes_ids):
         return None, {"general": MSG_CONFLICTO}
 
     return sector, {}
+
+
+def _hay_jefes_nuevos(jefes, sector):
+    """Indica si en `jefes` hay usuarios que todavía no son responsables del sector.
+
+    Los jefes ya asociados a un sector inactivo se conservan; solo se
+    consideran nuevos los que se estarían agregando en esta modificación.
+
+    Args:
+        jefes (list[User]): Jefes elegidos para el sector.
+        sector (Sector): Sector que se modifica, con sus jefes actuales.
+
+    Returns:
+        bool: True si al menos uno de los jefes elegidos es una asignación nueva.
+    """
+    actuales = {jefe.id for jefe in sector.jefes}
+    return any(jefe.id not in actuales for jefe in jefes)
 
 
 def _validar_jefes(ids, sector_id):
