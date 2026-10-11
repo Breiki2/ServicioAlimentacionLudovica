@@ -29,7 +29,8 @@
 
             <div class="form__field">
                 <label class="form__option">
-                    <input name="modo_mantenimiento"
+                    <input id="modo_mantenimiento"
+                           name="modo_mantenimiento"
                            type="checkbox"
                            value="1"
                            {% if form.modo_mantenimiento %}checked{% endif %}>
@@ -43,6 +44,7 @@
                           name="mensaje_mantenimiento"
                           maxlength="255"
                           rows="4"
+                          {% if form.modo_mantenimiento %}required{% endif %}
                           {% if errores.mensaje_mantenimiento %}aria-invalid="true" aria-describedby="mensaje_mantenimiento-error mensaje_mantenimiento-hint"{% else %}aria-describedby="mensaje_mantenimiento-hint"{% endif %}>{{ form.mensaje_mantenimiento }}</textarea>
                 <p class="form__hint" id="mensaje_mantenimiento-hint">Se muestra cuando el modo mantenimiento esta activo.</p>
                 {{ field_error("mensaje_mantenimiento") }}
@@ -53,4 +55,27 @@
             </div>
         </form>
     </section>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        (() => {
+            /* El mensaje es obligatorio solo con el modo mantenimiento activo (el servidor también lo valida). */
+            const modo = document.getElementById("modo_mantenimiento");
+            const mensaje = document.getElementById("mensaje_mantenimiento");
+            if (!modo || !mensaje) return;
+
+            const MSG_REQUERIDO = "El mensaje es obligatorio cuando el modo mantenimiento está activo.";
+
+            const validar = () => {
+                mensaje.required = modo.checked;
+                const vacio = modo.checked && mensaje.value.trim() === "";
+                mensaje.setCustomValidity(vacio ? MSG_REQUERIDO : "");
+            };
+
+            modo.addEventListener("change", validar);
+            mensaje.addEventListener("input", validar);
+            validar();
+        })();
+    </script>
 {% endblock %}
