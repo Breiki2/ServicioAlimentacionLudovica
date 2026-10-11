@@ -7,6 +7,7 @@ from flask_session import Session
 from flask_cors import CORS
 from sqlalchemy.exc import OperationalError
 from web.hooks import register_hooks
+from web.mantenimiento import register_mantenimiento
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
 from web.controllers import register_blueprints
@@ -66,6 +67,7 @@ def create_app(env=None, static_folder="../../static"):
     register_blueprints(app)
 
     register_hooks(app)
+    register_mantenimiento(app)
 
     @app.route('/')
     def home():

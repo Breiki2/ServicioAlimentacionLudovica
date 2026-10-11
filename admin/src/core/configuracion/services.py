@@ -99,3 +99,16 @@ def actualizar_configuracion(
         return None, {"general": MSG_CONFLICTO}
 
     return configuracion, {}
+
+
+def estado_mantenimiento() -> tuple[bool, str]:
+    """Indica si el sistema está en modo mantenimiento y con qué mensaje.
+
+    Returns:
+        tuple[bool, str]: (modo activo, mensaje configurado). Si la
+        configuración todavía no existe, el modo se considera inactivo.
+    """
+    configuracion = queries.get_configuracion()
+    if configuracion is None:
+        return MAINTENANCE_MODE_DEFAULT, MAINTENANCE_MESSAGE_DEFAULT
+    return configuracion.modo_mantenimiento, configuracion.mensaje_mantenimiento
