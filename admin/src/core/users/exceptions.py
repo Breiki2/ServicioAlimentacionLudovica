@@ -13,3 +13,7 @@ class UserNotFoundError(UserError):
 class UserBlockedError(UserError):
     """Excepción lanzada cuando un usuario está bloqueado."""
     pass
+
+class UserIsNotAdminError(UserError):
+    """Excepción lanzada cuando un usuario no posee rol administrador."""
+    pass
