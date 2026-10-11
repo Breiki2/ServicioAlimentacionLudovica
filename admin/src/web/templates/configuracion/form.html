@@ -8,6 +8,17 @@
 
 {% block content %}
     <h1>Parametros generales</h1>
+    {#- En el GET `form` refleja la configuración guardada; tras un error muestra lo enviado. -#}
+    {% if not errores and form.modo_mantenimiento %}
+    <div class="flashes">
+        <div class="alert alert--warning" role="status">
+            <div class="alert__body">
+                <p class="alert__title">Modo mantenimiento activo</p>
+                <p class="alert__message">La API responde con el mensaje «{{ form.mensaje_mantenimiento }}» a los usuarios que no son Administradores.</p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
     <section class="card">
         <form class="form" method="post" action="{{ url_for('configuracion.update') }}">
             {{ field_error("general") }}
