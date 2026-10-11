@@ -6,11 +6,12 @@ from flask import Flask, render_template, session
 from flask_session import Session
 from flask_cors import CORS
 from sqlalchemy.exc import OperationalError
+from web.controllers import register_blueprints
+from web.api import register_api_blueprints
 from web.hooks import register_hooks
 from web.mantenimiento import register_mantenimiento
 from .handlers.register_error_handlers import register_error_handlers
 from .config import config
-from web.controllers import register_blueprints
 
 import core.database as db
 
@@ -62,9 +63,17 @@ def create_app(env=None, static_folder="../../static"):
 
     db.init_app(app)
 
+    # crear tablas BD
+    try:
+        with app.app_context():
+            db.ensure_created()
+    except OperationalError as error:
+        raise _error_conexion_bd() from error
+
     register_error_handlers(app)
 
     register_blueprints(app)
+    register_api_blueprints(app)
 
     register_hooks(app)
     register_mantenimiento(app)
