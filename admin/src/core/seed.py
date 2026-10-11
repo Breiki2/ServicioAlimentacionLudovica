@@ -134,49 +134,49 @@ def seed_database() -> int:
             Sector,
             {"nombre": "Quirófano", "fecha_eliminacion": None},
             descripcion="Área quirúrgica central del hospital.",
-            estado=True,
+            activo=True,
         )
         sector_internos = ensure(
             Sector,
             {"nombre": "Médicos Internos", "fecha_eliminacion": None},
             descripcion="Cuerpo de médicos de guardia e internación clínica.",
-            estado=True,
+            activo=True,
         )
         sector_pediatria = ensure(
             Sector,
             {"nombre": "Pediatría", "fecha_eliminacion": None},
             descripcion="Sector de atención e internación pediátrica general.",
-            estado=True,
+            activo=True,
         )
         sector_neurocirugia = ensure(
             Sector,
             {"nombre": "Neurocirugía", "fecha_eliminacion": None},
             descripcion="Servicio especializado de neurocirugía infantil.",
-            estado=True,
+            activo=True,
         )
         sector_laboratorio = ensure(
             Sector,
             {"nombre": "Laboratorio de Guardia", "fecha_eliminacion": None},
             descripcion="Análisis clínicos y laboratorio de emergencias.",
-            estado=True,
+            activo=True,
         )
         sector_intendencia = ensure(
             Sector,
             {"nombre": "Intendencia", "fecha_eliminacion": None},
             descripcion="Mantenimiento general, maestranza e intendencia hospitalaria.",
-            estado=True,
+            activo=True,
         )
         sector_alimentacion = ensure(
             Sector,
             {"nombre": "Alimentación", "fecha_eliminacion": None},
             descripcion="Servicio de Alimentación y Dietética central.",
-            estado=True,
+            activo=True,
         )
         sector_inactivo = ensure(
             Sector,
             {"nombre": "Sector en Refacción", "fecha_eliminacion": None},
             descripcion="Sector cerrado temporalmente para pruebas de validación.",
-            estado=False,
+            activo=False,
         )
 
         # ---------------------------------------------------------

@@ -19,6 +19,7 @@ from core.personal.queries import (
 )
 from core.personal.validators import validar_personal
 from core.sectores.services import obtener_sector_utilizable
+from core.users.queries import find_sector_id_by_user_id
 
 MSG_DNI_DUPLICADO = "Ya existe una persona registrada con ese DNI."
 MSG_TIPO_PERSONAL_INEXISTENTE = "El tipo de personal seleccionado no existe."
@@ -26,24 +27,60 @@ MSG_TIPO_MENU_INEXISTENTE = "El tipo de menú seleccionado no existe."
 MSG_SECTOR_OBLIGATORIO = "El Personal Fijo debe estar asociado a un sector."
 MSG_CONFLICTO = "No se pudo registrar a la persona por un cambio simultáneo en los datos. Intentá de nuevo."
 
-def soft_delete_personal(personal_id:int, current_user: dict) -> tuple[bool,str]:
-    """Elimina lógicamente un personal. Retorna una tupla (exito, mensaje) """
-    personal = find_personal_by_id(personal_id)
-    if not personal:
-        raise ValueError(f"El personal no existe.")
-    if current_user.rol.nombre != ROL_ADMINISTRADOR and current_user.rol.nombre != ROL_JEFE_SERVICIO:
-        raise ValueError(f"Solo un usuario con rol Administrador o el Jefe de servicio puede eliminar personal.")
-    if current_user.rol.nombre == ROL_JEFE_SERVICIO and personal.sector_id != current_user.sector_id:
-        raise ValueError(f"El Jefe de servicio solo puede eliminar personal de su propio sector.")
+def soft_delete_personal(
+    personal_id: int, usuario_actual: dict
+) -> tuple[bool, str, int]:
+    """Retira una persona de uso respetando permisos y su información histórica.
 
-    personal.delete()
+    Sin historial realiza una baja lógica; con solicitudes o retiros solamente
+    la desactiva. El sector del Jefe se consulta en la base de datos.
+
+    Returns:
+        tuple[bool, str, int]: Éxito, mensaje y código del resultado.
+    """
+    if not usuario_actual:
+        return False, "No autenticado.", 401
+    rol = usuario_actual.get("rol")
+    if rol not in (
+        ROL_ADMINISTRADOR, ROL_JEFE_SERVICIO, ROL_SERVICIO_ALIMENTACION
+    ):
+        return False, "No tiene permisos para dar de baja personal.", 403
+
+    personal = find_personal_by_id(personal_id)
+    if personal is None or personal.is_deleted:
+        return False, "La persona no existe.", 404
+
+    if rol == ROL_JEFE_SERVICIO:
+        sector_id = find_sector_id_by_user_id(usuario_actual.get("id"))
+        if (
+            personal.tipo_personal.nombre == TIPO_PERSONAL_RESIDENTE
+            or sector_id is None
+            or personal.sector_id != sector_id
+        ):
+            return False, (
+                "El Jefe de Servicio solo puede dar de baja Personal Fijo "
+                "de su propio sector."
+            ), 403
+
+    tiene_historial = queries.tiene_historial_personal(personal.id)
+    identificacion = (
+        f"{personal.apellido}, {personal.nombre} (DNI {personal.dni})"
+    )
+    personal.estado = False
+    personal.fecha_modificacion = func.now()
+    if not tiene_historial:
+        personal.delete()
     try:
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        return None, {"general": "Error al guardar los cambios en la base de datos."}
+        return False, "No se pudo guardar la baja. Intentá de nuevo.", 409
 
-    return True, f"El personal {personal.email} ha sido eliminado exitosamente."
+    if tiene_historial:
+        return True, (
+            f"{identificacion} se desactivó y se conserva su historial."
+        ), 200
+    return True, f"{identificacion} se dio de baja correctamente.", 200
 
 
 def crear_personal(dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id, sector_id):

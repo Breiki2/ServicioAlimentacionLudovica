@@ -11,12 +11,12 @@ def _form_data():
     """Extrae del request los campos del formulario de sector.
 
     Returns:
-        dict: nombre, descripcion, estado y jefes (lista de ids como string).
+        dict: nombre, descripcion, activo y jefes (lista de ids como string).
     """
     return {
         "nombre": request.form.get("nombre", ""),
         "descripcion": request.form.get("descripcion", ""),
-        "estado": request.form.get("estado", ""),
+        "activo": request.form.get("activo", ""),
         "jefes": request.form.getlist("jefes"),
     }
 
@@ -52,7 +52,7 @@ def _render_form(form, errores, sector=None, status=200):
 @admin_required
 def new():
     """Muestra el formulario de alta de sector."""
-    return _render_form({"estado": "activo"}, {})
+    return _render_form({"activo": "activo"}, {})
 
 
 @bp.post("/new")
@@ -64,7 +64,7 @@ def create():
     si no, vuelve a mostrar el formulario con los errores y lo ingresado.
     """
     form = _form_data()
-    sector, errores = services.crear_sector(form["nombre"], form["descripcion"], form["estado"])
+    sector, errores = services.crear_sector(form["nombre"], form["descripcion"], form["activo"])
 
     if errores:
         flash("No se pudo crear el sector. Revisá los datos ingresados.", "error")
@@ -82,7 +82,7 @@ def edit(sector_id):
     form = {
         "nombre": sector.nombre,
         "descripcion": sector.descripcion,
-        "estado": "activo" if sector.estado else "inactivo",
+        "activo": "activo" if sector.activo else "inactivo",
         "jefes": [str(jefe.id) for jefe in sector.jefes],
     }
     return _render_form(form, {}, sector)
@@ -99,7 +99,7 @@ def update(sector_id):
     sector = _get_sector_or_404(sector_id)
     form = _form_data()
     actualizado, errores = services.modificar_sector(
-        sector, form["nombre"], form["descripcion"], form["estado"], form["jefes"]
+        sector, form["nombre"], form["descripcion"], form["activo"], form["jefes"]
     )
 
     if errores:
@@ -146,7 +146,7 @@ def delete(sector_id):
 def index():
     """Muestra el listado paginado de sectores con filtros combinables y orden.
 
-    Los filtros llegan por query string (nombre, estado, jefe_id, orden, dir,
+    Los filtros llegan por query string (nombre, activo, jefe_id, orden, dir,
     page). Los valores inválidos se ignoran y se informan en el formulario.
     """
     filtros, errores = validar_filtros_listado(request.args)
@@ -154,7 +154,7 @@ def index():
 
     form = {
         "nombre": filtros["nombre"],
-        "estado": {True: "activo", False: "inactivo"}.get(filtros["estado"], ""),
+        "activo": {True: "activo", False: "inactivo"}.get(filtros["activo"], ""),
         "jefe_id": filtros["jefe_id"],
         "orden": filtros["orden"],
         "dir": filtros["direccion"],

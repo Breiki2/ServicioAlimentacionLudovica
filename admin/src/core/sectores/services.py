@@ -26,20 +26,20 @@ RETIRO_ELIMINAR = "eliminar"
 RETIRO_DESACTIVAR = "desactivar"
 
 
-def crear_sector(nombre, descripcion, estado):
+def crear_sector(nombre, descripcion, activo):
     """Crea un sector validando los datos y la unicidad del nombre.
 
     Args:
         nombre (str): Nombre del sector.
         descripcion (str): Descripción del sector.
-        estado (str): "activo" o "inactivo".
+        activo (str): "activo" o "inactivo".
 
     Returns:
         tuple[Sector | None, dict]: (sector, errores). Si la creación fue
         exitosa, `errores` está vacío; si no, `sector` es None y `errores`
         mapea cada campo con su mensaje.
     """
-    datos, errores = validar_sector(nombre, descripcion, estado)
+    datos, errores = validar_sector(nombre, descripcion, activo)
     if "nombre" not in errores and queries.get_sector_by_nombre(datos["nombre"]):
         errores["nombre"] = MSG_NOMBRE_DUPLICADO
     if errores:
@@ -57,7 +57,7 @@ def crear_sector(nombre, descripcion, estado):
     return sector, {}
 
 
-def modificar_sector(sector, nombre, descripcion, estado, jefes_ids):
+def modificar_sector(sector, nombre, descripcion, activo, jefes_ids):
     """Modifica los datos y los responsables de un sector existente.
 
     Solo actualiza la fila del sector y sus asociaciones con Jefes de Servicio:
@@ -72,14 +72,14 @@ def modificar_sector(sector, nombre, descripcion, estado, jefes_ids):
         sector (Sector): Sector que se modifica.
         nombre (str): Nombre del sector.
         descripcion (str): Descripción del sector.
-        estado (str): "activo" o "inactivo".
+        activo (str): "activo" o "inactivo".
         jefes_ids (list[str]): Ids de los usuarios responsables del sector.
 
     Returns:
         tuple[Sector | None, dict]: (sector, errores), igual que `crear_sector`.
     """
     sector_id = sector.id
-    datos, errores = validar_sector(nombre, descripcion, estado)
+    datos, errores = validar_sector(nombre, descripcion, activo)
     ids, errores_jefes = validar_ids_jefes(jefes_ids)
     errores |= errores_jefes
 
@@ -90,9 +90,9 @@ def modificar_sector(sector, nombre, descripcion, estado, jefes_ids):
         jefes, error_jefes = _validar_jefes(ids, sector_id)
         if error_jefes:
             errores["jefes"] = error_jefes
-        elif datos["estado"] is False and any(jefe.estado for jefe in jefes):
-            if sector.estado:
-                errores["estado"] = MSG_DESACTIVAR_CON_JEFES
+        elif datos["activo"] is False and any(jefe.activo for jefe in jefes):
+            if sector.activo:
+                errores["activo"] = MSG_DESACTIVAR_CON_JEFES
             else:
                 errores["jefes"] = MSG_JEFES_EN_SECTOR_INACTIVO
 
@@ -104,7 +104,7 @@ def modificar_sector(sector, nombre, descripcion, estado, jefes_ids):
     with db.session.no_autoflush:
         sector.nombre = datos["nombre"]
         sector.descripcion = datos["descripcion"]
-        sector.estado = datos["estado"]
+        sector.activo = datos["activo"]
         sector.jefes = jefes
         # Se fija explícitamente porque `onupdate` no se dispara si solo cambian los jefes.
         sector.fecha_modificacion = func.now()
@@ -164,7 +164,7 @@ def evaluar_retiro(sector):
         return None, MSG_RETIRO_CON_USUARIOS_ACTIVOS
     if not queries.tiene_asociaciones(sector.id):
         return RETIRO_ELIMINAR, None
-    if not sector.estado:
+    if not sector.activo:
         return None, MSG_YA_INACTIVO
     return RETIRO_DESACTIVAR, None
 
@@ -190,7 +190,7 @@ def retirar_sector(sector):
     if accion == RETIRO_ELIMINAR:
         sector.delete()
     else:
-        sector.estado = False
+        sector.activo = False
         sector.fecha_modificacion = func.now()
     db.session.commit()
     return accion, None
@@ -213,7 +213,7 @@ def obtener_sector_utilizable(sector_id):
     sector = queries.get_sector_by_id(sector_id)
     if sector is None:
         return None, MSG_SECTOR_INEXISTENTE
-    if not sector.estado:
+    if not sector.activo:
         return None, MSG_SECTOR_INACTIVO
     return sector, None
 
@@ -226,7 +226,7 @@ def obtener_listado_sectores(filtros):
 
     Args:
         filtros (dict): Filtros normalizados por `validar_filtros_listado`
-            (nombre, estado, jefe_id, orden, direccion, pagina).
+            (nombre, activo, jefe_id, orden, direccion, pagina).
 
     Returns:
         dict: sectores (list[Sector]), total (int), pagina (int),
@@ -236,7 +236,7 @@ def obtener_listado_sectores(filtros):
     pagina = filtros["pagina"]
     criterios = {
         "nombre": filtros["nombre"],
-        "estado": filtros["estado"],
+        "activo": filtros["activo"],
         "jefe_id": filtros["jefe_id"],
         "orden": filtros["orden"],
         "direccion": filtros["direccion"],

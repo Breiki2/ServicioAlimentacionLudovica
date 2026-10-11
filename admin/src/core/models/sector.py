@@ -11,7 +11,7 @@ class Sector(BaseModel, TimestampMixin, SoftDeleteMixin):
     nombre: Mapped[str] = mapped_column(String(50), nullable=False)
     descripcion: Mapped[str] = mapped_column(String(255), nullable=False)
     # True = Activo, False = Inactivo
-    estado: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # usuarios con rol Jefe de Servicio responsables del sector
     jefes: Mapped[list["User"]] = relationship(secondary=jefes_sector)

@@ -13,7 +13,7 @@
 {% macro page_url(numero) -%}
     {{ url_for('.index',
                nombre=form.nombre or None,
-               estado=form.estado or None,
+               activo=form.activo or None,
                jefe_id=form.jefe_id,
                orden=form.orden,
                dir=form.dir,
@@ -38,14 +38,14 @@
             </div>
 
             <div class="form__field">
-                <label for="estado">Estado</label>
-                <select id="estado" name="estado"
-                        {% if errores.estado %}aria-invalid="true" aria-describedby="estado-error"{% endif %}>
-                    <option value="" {% if not form.estado %}selected{% endif %}>Todos</option>
-                    <option value="activo" {% if form.estado == "activo" %}selected{% endif %}>Activo</option>
-                    <option value="inactivo" {% if form.estado == "inactivo" %}selected{% endif %}>Inactivo</option>
+                <label for="activo">Estado</label>
+                <select id="activo" name="activo"
+                        {% if errores.activo %}aria-invalid="true" aria-describedby="activo-error"{% endif %}>
+                    <option value="" {% if not form.activo %}selected{% endif %}>Todos</option>
+                    <option value="activo" {% if form.activo == "activo" %}selected{% endif %}>Activo</option>
+                    <option value="inactivo" {% if form.activo == "inactivo" %}selected{% endif %}>Inactivo</option>
                 </select>
-                {{ field_error("estado") }}
+                {{ field_error("activo") }}
             </div>
 
             <div class="form__field">
@@ -117,7 +117,7 @@
                             <p class="form__hint">{{ sector.descripcion }}</p>
                         </td>
                         <td>
-                            {% if sector.estado %}
+                            {% if sector.activo %}
                             <span class="badge badge--activo">Activo</span>
                             {% else %}
                             <span class="badge badge--inactivo">Inactivo</span>

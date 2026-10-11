@@ -99,7 +99,7 @@ def tiene_jefes_activos(sector_id):
         .join(User, User.id == jefes_sector.c.usuario_id)
         .where(
             jefes_sector.c.sector_id == sector_id,
-            User.estado.is_(True),
+            User.activo.is_(True),
             User.fecha_eliminacion.is_(None),
         )
     )
@@ -141,7 +141,7 @@ def listar_jefes_servicio():
     return list(db.session.execute(stmt).tuples())
 
 
-def listar_sectores(nombre="", estado=None, jefe_id=None, orden="nombre",
+def listar_sectores(nombre="", activo=None, jefe_id=None, orden="nombre",
                     direccion="asc", pagina=1, por_pagina=25):
     """Lista los sectores no eliminados con filtros combinables, orden y paginación.
 
@@ -150,7 +150,7 @@ def listar_sectores(nombre="", estado=None, jefe_id=None, orden="nombre",
 
     Args:
         nombre (str): Filtro parcial sobre el nombre, sin distinguir mayúsculas.
-        estado (bool | None): True = activos, False = inactivos, None = todos.
+        activo (bool | None): True = activos, False = inactivos, None = todos.
         jefe_id (int | None): Id del Jefe de Servicio asociado.
         orden (str): "nombre" o "fecha_creacion".
         direccion (str): "asc" o "desc".
@@ -164,8 +164,8 @@ def listar_sectores(nombre="", estado=None, jefe_id=None, orden="nombre",
     condiciones = [Sector.fecha_eliminacion.is_(None)]
     if nombre:
         condiciones.append(Sector.nombre.icontains(nombre, autoescape=True))
-    if estado is not None:
-        condiciones.append(Sector.estado.is_(estado))
+    if activo is not None:
+        condiciones.append(Sector.activo.is_(activo))
     if jefe_id is not None:
         condiciones.append(
             select(jefes_sector.c.usuario_id)

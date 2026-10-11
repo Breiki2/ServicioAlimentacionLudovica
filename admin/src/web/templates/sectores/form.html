@@ -33,19 +33,19 @@
                 {{ field_error("descripcion") }}
             </div>
 
-            <fieldset class="form__field" {% if errores.estado %}aria-describedby="estado-error"{% endif %}>
+            <fieldset class="form__field" {% if errores.activo %}aria-describedby="activo-error"{% endif %}>
                 <legend>Estado <span aria-hidden="true">*</span></legend>
                 <label class="form__option">
-                    <input type="radio" name="estado" value="activo" required
-                           {% if errores.estado %}aria-invalid="true"{% endif %}
-                           {% if form.estado == "activo" %}checked{% endif %}> Activo
+                    <input type="radio" name="activo" value="activo" required
+                           {% if errores.activo %}aria-invalid="true"{% endif %}
+                           {% if form.activo == "activo" %}checked{% endif %}> Activo
                 </label>
                 <label class="form__option">
-                    <input type="radio" name="estado" value="inactivo"
-                           {% if errores.estado %}aria-invalid="true"{% endif %}
-                           {% if form.estado == "inactivo" %}checked{% endif %}> Inactivo
+                    <input type="radio" name="activo" value="inactivo"
+                           {% if errores.activo %}aria-invalid="true"{% endif %}
+                           {% if form.activo == "inactivo" %}checked{% endif %}> Inactivo
                 </label>
-                {{ field_error("estado") }}
+                {{ field_error("activo") }}
             </fieldset>
 
             {% if sector %}
