@@ -1,0 +1,222 @@
+{#-
+    Página de inicio de sesión de la aplicación privada de administración.
+    No extiende de layout.html al ser una vista independiente sin navegación interna.
+-#}
+
+{% macro icon(name, class="icon") -%}
+<svg class="{{ class }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    {%- if name == "logo" -%}
+    <circle cx="12" cy="13" r="7"/><circle cx="12" cy="13" r="3.5"/><path d="M12 2v2.5"/>
+    {%- elif name == "log-in" -%}
+    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>
+    {%- elif name == "eye" -%}
+    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+    {%- elif name == "eye-off" -%}
+    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>
+    {%- elif name == "info" -%}
+    <circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>
+    {%- elif name == "check-circle" -%}
+    <circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>
+    {%- elif name == "alert-triangle" -%}
+    <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>
+    {%- elif name == "x-circle" -%}
+    <circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>
+    {%- elif name == "close" -%}
+    <path d="M18 6 6 18M6 6l12 12"/>
+    {%- elif name == "shield" -%}
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+    {%- endif -%}
+</svg>
+{%- endmacro %}
+
+{%- set alert_types = {
+    "info": {"title": "Información", "icon": "info", "role": "status"},
+    "success": {"title": "Operación exitosa", "icon": "check-circle", "role": "status"},
+    "warning": {"title": "Advertencia", "icon": "alert-triangle", "role": "alert"},
+    "error": {"title": "Error", "icon": "x-circle", "role": "alert"},
+} -%}
+
+{% macro field_error(name) -%}
+    {% if errores and errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Iniciar sesión | Servicio de alimentación</title>
+    <script>document.documentElement.classList.add("js");</script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+
+<body>
+    <a class="skip-link" href="#main-content">Saltar al formulario de inicio de sesión</a>
+
+    <div class="login-page">
+        <main id="main-content" class="login-wrapper" tabindex="-1">
+            <header class="login-brand">
+                <div class="login-brand__logo" aria-hidden="true">
+                    {{ icon("logo") }}
+                </div>
+                <h1 class="login-brand__title">Hospital de Niños Sor María Ludovica</h1>
+                <p class="login-brand__subtitle">Servicio de Alimentación</p>
+            </header>
+
+            <section class="login-card" aria-labelledby="login-title">
+                <div class="login-card__header">
+                    <span class="login-card__badge">Panel de Administración</span>
+                    <h2 id="login-title" class="login-card__title">Iniciar sesión</h2>
+                    <p class="login-card__description">Ingresá tus credenciales para acceder al panel de administración del sistema.</p>
+                </div>
+
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                <section class="flashes" aria-label="Mensajes del sistema">
+                    {% for category, message in messages %}
+                        {% set category = "error" if category == "danger" else category %}
+                        {% set alert = alert_types.get(category, alert_types["info"]) %}
+                        {% set category = category if category in alert_types else "info" %}
+                    <div class="alert alert--{{ category }}" role="{{ alert.role }}">
+                        {{ icon(alert.icon, "icon alert__icon") }}
+                        <div class="alert__body">
+                            <p class="alert__title">{{ alert.title }}</p>
+                            <p class="alert__message">{{ message }}</p>
+                        </div>
+                        <button class="alert__close" type="button" aria-label="Cerrar mensaje" data-alert-dismiss hidden>
+                            {{ icon("close") }}
+                        </button>
+                    </div>
+                    {% endfor %}
+                </section>
+                {% endif %}
+                {% endwith %}
+
+                {% if error or (errores and errores.general) %}
+                <div class="flashes" aria-label="Errores de autenticación">
+                    <div class="alert alert--error" role="alert">
+                        {{ icon("x-circle", "icon alert__icon") }}
+                        <div class="alert__body">
+                            <p class="alert__title">Error de acceso</p>
+                            <p class="alert__message">{{ error or errores.general }}</p>
+                        </div>
+                        <button class="alert__close" type="button" aria-label="Cerrar mensaje" data-alert-dismiss hidden>
+                            {{ icon("close") }}
+                        </button>
+                    </div>
+                </div>
+                {% endif %}
+
+                <form id="login-form"
+                      class="form login-card__form"
+                      method="post"
+                      action="{{ action_url or action or '' }}"
+                      novalidate>
+                    <div class="form__field">
+                        <label for="email">Correo electrónico <span aria-hidden="true">*</span></label>
+                        <input id="email"
+                               name="email"
+                               type="email"
+                               autocomplete="username"
+                               inputmode="email"
+                               spellcheck="false"
+                               autocorrect="off"
+                               autocapitalize="off"
+                               required
+                               enterkeyhint="next"
+                               placeholder="usuario@hospital.gob.ar"
+                               value="{{ (form.email if form and form.email else '') or (request.form.email if request.form else '') }}"
+                               {% if errores and errores.email %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
+                        {{ field_error("email") }}
+                    </div>
+
+                    <div class="form__field">
+                        <label for="password">Contraseña <span aria-hidden="true">*</span></label>
+                        <div class="password-input-wrapper">
+                            <input id="password"
+                                   name="password"
+                                   type="password"
+                                   autocomplete="current-password"
+                                   required
+                                   enterkeyhint="done"
+                                   {% if errores and errores.password %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+                            <button type="button"
+                                    class="password-toggle"
+                                    data-password-toggle
+                                    aria-controls="password"
+                                    aria-pressed="false"
+                                    aria-label="Mostrar contraseña"
+                                    title="Mostrar contraseña"
+                                    hidden>
+                                <span class="password-toggle__icon" aria-hidden="true">{{ icon("eye") }}</span>
+                            </button>
+                        </div>
+                        {{ field_error("password") }}
+                    </div>
+
+                    <button class="btn btn--primary login-card__submit" type="submit">
+                        {{ icon("log-in") }}
+                        <span>Iniciar sesión</span>
+                    </button>
+                </form>
+
+                <p class="login-notice">
+                    Acceso restringido a personal de administración.
+                </p>
+            </section>
+        </main>
+
+        <footer class="login-footer">
+            <p>&copy; {{ current_year or 2026 }} Hospital de Niños Sor María Ludovica · Servicio de Alimentación</p>
+        </footer>
+    </div>
+
+    <script>
+        (() => {
+            /* Toggle de visibilidad de contraseña */
+            const passwordInput = document.getElementById("password");
+            const toggleButton = document.querySelector("[data-password-toggle]");
+
+            if (passwordInput && toggleButton) {
+                toggleButton.hidden = false;
+
+                const eyeIcon = `{{ icon("eye") | trim | replace('\n', '') }}`;
+                const eyeOffIcon = `{{ icon("eye-off") | trim | replace('\n', '') }}`;
+
+                toggleButton.addEventListener("click", () => {
+                    const isPassword = passwordInput.getAttribute("type") === "password";
+                    const newType = isPassword ? "text" : "password";
+                    passwordInput.setAttribute("type", newType);
+                    toggleButton.setAttribute("aria-pressed", String(isPassword));
+                    const newLabel = isPassword ? "Ocultar contraseña" : "Mostrar contraseña";
+                    toggleButton.setAttribute("aria-label", newLabel);
+                    toggleButton.setAttribute("title", newLabel);
+
+                    const iconContainer = toggleButton.querySelector(".password-toggle__icon");
+                    if (iconContainer) {
+                        iconContainer.innerHTML = isPassword ? eyeOffIcon : eyeIcon;
+                    }
+                });
+            }
+
+            /* Cierre de mensajes flash */
+            document.querySelectorAll("[data-alert-dismiss]").forEach((button) => {
+                button.hidden = false;
+                button.addEventListener("click", () => {
+                    const alert = button.closest(".alert");
+                    const container = alert.parentElement;
+                    alert.remove();
+                    if (!container.querySelector(".alert")) {
+                        container.remove();
+                    }
+                    const main = document.getElementById("main-content");
+                    if (main) {
+                        main.focus();
+                    }
+                });
+            });
+        })();
+    </script>
+</body>
+</html>
+

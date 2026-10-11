@@ -1,6 +1,6 @@
 from functools import wraps
 
-from flask import abort, jsonify, session
+from flask import abort, jsonify, redirect, session, url_for
 
 from core.constants import ROL_ADMINISTRADOR
 
@@ -52,6 +52,6 @@ def login_required(view):
     def wrapper(*args, **kwargs):
         user = session.get("user")
         if not user:
-            abort(401)
+            return redirect(url_for("auth.login"))
         return view(*args, **kwargs)
     return wrapper

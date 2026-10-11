@@ -1,21 +1,31 @@
 from core.auth.exceptions import IncorrectPasswordError
-from core.users.exceptions import UserBlockedError, UserNotFoundError
-from flask import Blueprint, abort, jsonify, request, session
-from core.auth.services import autenticar
+from core.constants import ROL_ADMINISTRADOR
+from core.users.exceptions import UserBlockedError, UserNotFoundError, UserIsNotAdminError
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from core.auth.services import autenticar, autenticar_admin
 from web.decorators import login_required
 
-auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
+bp = Blueprint("auth", __name__, url_prefix="/auth")
 
-@auth_bp.post("/login")
+@bp.get("/login")
 def login():
-    data = request.get_json() or {}
-    
+    """"""
+    user = session.get("user")
+    if user and user.get("rol") == ROL_ADMINISTRADOR:
+        return redirect(url_for("home"))
+    return render_template("auth/login.html")
+
+
+@bp.post("/login")
+def login_post():
+    data = request.form
     email = data.get("email").strip().lower()
     password = data.get("password")
 
     try:
-        user = autenticar(email, password)
+        user = autenticar_admin(email, password)
         session.clear()
+
         session["user"] = {
             "id": user.id,
             "email": user.email,
@@ -24,27 +34,33 @@ def login():
             "rol": user.rol.nombre
         }
 
-        return jsonify({
-            "message": "Inicio de sesión exitoso."
-        }), 200
+        return redirect(url_for("home"))
     
     except (IncorrectPasswordError, UserNotFoundError):
-        abort(401, description="Correo electrónico o contraseña incorrectos.")
-    
-    except UserBlockedError:
-        abort(403, description="El usuario se encuentra bloqueado.")
+        flash("Correo electrónico o contraseña incorrectos.", "error")
+        return render_template("auth/login.html"), 401
 
-@auth_bp.post("/logout")
+    except UserIsNotAdminError:
+        flash("Este usuario no tiene permisos de administrador.", "error")
+        return render_template("auth/login.html"), 403
+
+    except UserBlockedError:
+        flash("Este usuario se encuentra bloqueado.", "error")
+        return render_template("auth/login.html"), 403
+
+@bp.post("/logout")
 @login_required
 def logout():
     session.clear()
-    return ({"message": "Sesión cerrada exitosamente."}), 200
+    return redirect(url_for("auth.login"))
 
-@auth_bp.get("/me")
+@bp.get("/me")
 @login_required
-def get_current_user():
+def me():
+    """Muestra el perfil del usuario autenticado en HTML."""
+
     user = session.get("user")
-    if user:
-        return jsonify(user), 200
-    else:
-        return jsonify({"error": "No hay usuario autenticado."}), 401
+    if not user:
+        return redirect(url_for("auth.login"))
+
+    return render_template("auth/me.html", user=user)
