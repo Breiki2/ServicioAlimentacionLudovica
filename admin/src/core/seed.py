@@ -118,9 +118,9 @@ def seed_database() -> int:
         tipo_fijo = ensure(TipoPersonal, {"nombre": "Personal Fijo"})
         tipo_residente = ensure(TipoPersonal, {"nombre": "Residente"})
 
-        # Estados de pedido: Pendiente (confirmado), Aprobado (autorizado), Rechazado
-        estado_pendiente = ensure(Estado, {"nombre": "Pendiente"})
-        estado_aprobado = ensure(Estado, {"nombre": "Aprobado"})
+        # Estados de pedido: Confirmado, Autorizado y Rechazado
+        estado_confirmado = ensure(Estado, {"nombre": "Confirmado"})
+        estado_autorizado = ensure(Estado, {"nombre": "Autorizado"})
         estado_rechazado = ensure(Estado, {"nombre": "Rechazado"})
 
         # Tipos de operación para auditoría
@@ -372,7 +372,7 @@ def seed_database() -> int:
         fecha_ayer = datetime(2026, 10, 6, 12, 0)
         fecha_hoy = datetime(2026, 10, 7, 12, 0)
 
-        # CASO 1: Pedido HISTÓRICO y COMPLETADO (Aprobado + Entregado)
+        # CASO 1: Pedido HISTÓRICO y COMPLETADO (Autorizado + Entregado)
         # Quirófano pide Almuerzo para ayer
         pedido_completado = ensure(
             Pedido,
@@ -381,12 +381,12 @@ def seed_database() -> int:
                 "sector_id": sector_quirofano.id,
                 "usuario_id": jefe_quirofano.id,
                 "tipo_comida_id": tipo_almuerzo.id,
-                "estado_id": estado_aprobado.id,
+                "estado_id": estado_autorizado.id,
             },
             Sector=sector_quirofano,
             Usuario=jefe_quirofano,
             tipo_comida=tipo_almuerzo,
-            Estado=estado_aprobado,
+            Estado=estado_autorizado,
         )
 
         # Entrega registrada por el operador del comedor a Mariana López
@@ -425,21 +425,21 @@ def seed_database() -> int:
             user=usuario_alimentacion,
         )
 
-        # CASO 2: Pedido PENDIENTE (Médicos Internos para hoy, sin entrega aún)
-        # Sirve para probar que jefe_internos NO pueda ser eliminado mientras esté pendiente
-        pedido_pendiente = ensure(
+        # CASO 2: Pedido CONFIRMADO (Médicos Internos para hoy, sin entrega aún)
+        # Sirve para probar que jefe_internos no pueda eliminarse con pedidos confirmados.
+        pedido_confirmado = ensure(
             Pedido,
             {
                 "fecha_pedido": fecha_hoy,
                 "sector_id": sector_internos.id,
                 "usuario_id": jefe_internos.id,
                 "tipo_comida_id": tipo_almuerzo.id,
-                "estado_id": estado_pendiente.id,
+                "estado_id": estado_confirmado.id,
             },
             Sector=sector_internos,
             Usuario=jefe_internos,
             tipo_comida=tipo_almuerzo,
-            Estado=estado_pendiente,
+            Estado=estado_confirmado,
         )
 
         # CASO 3: Pedido RECHAZADO (Pediatría, cena)

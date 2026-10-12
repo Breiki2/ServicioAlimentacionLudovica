@@ -7,6 +7,7 @@ from core.pedidos.services import (
     crear_pedido,
     obtener_detalle_pedido,
     obtener_pedidos,
+    delete_pedido,
 )
 from core.pedidos.validators import validar_filtros_pedidos
 from web.api_decorators import roles_required
@@ -41,4 +42,11 @@ def get_pedidos():
 def get_pedido(request_id):
     """Devuelve el detalle de un pedido del sector del Jefe autenticado."""
     resultado, status = obtener_detalle_pedido(request_id, g.current_user)
+    return jsonify(resultado), status
+
+@pedidos_bp.delete("/<int:request_id>")
+@roles_required(ROL_JEFE_SERVICIO)
+def soft_delete_pedido(request_id):
+    """Elimina un pedido del sector del Jefe autenticado."""
+    resultado,status = delete_pedido(request_id, g.current_user)
     return jsonify(resultado), status

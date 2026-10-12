@@ -20,6 +20,35 @@ from core.models.jefe_sector import jefes_sector
 from core.models.pedido import Pedido
 
 
+def obtener_solicitudes_por_pedido(pedido_id):
+	"""Obtiene solicitudes asociadas a un pedido."""
+	consulta = select(Solicitud).where(Solicitud.pedido_id == pedido_id)
+	consulta = consulta.where(Solicitud.fecha_eliminacion.is_(None))
+	return db.session.scalars(consulta).all()
+
+
+def obtener_pedido_por_id(request_id):
+	"""Obtiene un pedido no eliminado por su identificador."""
+	consulta = select(Pedido).where(
+		Pedido.id == request_id,
+		Pedido.fecha_eliminacion.is_(None),
+	)
+	return db.session.scalar(consulta)
+
+
+def pedido_tiene_historial(pedido_id):
+	"""Indica si alguna solicitud del pedido fue autorizada o entregada."""
+	consulta = (
+		select(Solicitud.id)
+		.outerjoin(Autorizacion, Autorizacion.solicitud_id == Solicitud.id)
+		.where(
+			Solicitud.pedido_id == pedido_id,
+			(Autorizacion.id.is_not(None) | Solicitud.entrega_id.is_not(None)),
+		)
+		.limit(1)
+	)
+	return db.session.scalar(consulta) is not None
+
 def listar_pedidos_por_sector(sector_id, filtros, pagina, por_pagina):
 	"""Lista pedidos filtrados y devuelve totales del conjunto coincidente."""
 	condiciones = [
@@ -42,7 +71,8 @@ def listar_pedidos_por_sector(sector_id, filtros, pagina, por_pagina):
 		condiciones.append(Pedido.tipo_comida_id == filtros["tipo_comida_id"])
 	if filtros.get("tipo_menu_id") is not None:
 		pedidos_con_menu = select(Solicitud.pedido_id).where(
-			Solicitud.tipo_menu_id == filtros["tipo_menu_id"]
+			Solicitud.tipo_menu_id == filtros["tipo_menu_id"],
+			Solicitud.fecha_eliminacion.is_(None),
 		)
 		condiciones.append(Pedido.id.in_(pedidos_con_menu))
 	if filtros.get("estado") is not None:
@@ -59,12 +89,18 @@ def listar_pedidos_por_sector(sector_id, filtros, pagina, por_pagina):
 	total_solicitudes = db.session.scalar(
 		select(func.count(Solicitud.id))
 		.join(Pedido, Pedido.id == Solicitud.pedido_id)
-		.where(Pedido.id.in_(ids_filtrados))
+		.where(
+			Pedido.id.in_(ids_filtrados),
+			Solicitud.fecha_eliminacion.is_(None),
+		)
 	) or 0
 
 	solicitudes_por_pedido = (
 		select(func.count(Solicitud.id))
-		.where(Solicitud.pedido_id == Pedido.id)
+		.where(
+			Solicitud.pedido_id == Pedido.id,
+			Solicitud.fecha_eliminacion.is_(None),
+		)
 		.correlate(Pedido)
 		.scalar_subquery()
 	)
@@ -94,8 +130,15 @@ def listar_pedidos_por_sector(sector_id, filtros, pagina, por_pagina):
 		)
 		.select_from(Pedido)
 		.join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
-		.outerjoin(Solicitud, Solicitud.pedido_id == Pedido.id)
-		.where(Pedido.id.in_(ids_filtrados))
+		.outerjoin(
+			Solicitud,
+			(Solicitud.pedido_id == Pedido.id)
+			& Solicitud.fecha_eliminacion.is_(None),
+		)
+		.where(
+			Pedido.id.in_(ids_filtrados),
+			Solicitud.fecha_eliminacion.is_(None),
+		)
 		.group_by(TipoComida.id, TipoComida.nombre)
 		.order_by(TipoComida.nombre)
 	)
@@ -110,7 +153,10 @@ def listar_pedidos_por_sector(sector_id, filtros, pagina, por_pagina):
 		.select_from(Solicitud)
 		.join(Pedido, Pedido.id == Solicitud.pedido_id)
 		.join(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
-		.where(Pedido.id.in_(ids_filtrados))
+		.where(
+			Pedido.id.in_(ids_filtrados),
+			Solicitud.fecha_eliminacion.is_(None),
+		)
 		.group_by(TipoMenu.id, TipoMenu.nombre)
 		.order_by(TipoMenu.nombre)
 	)
@@ -137,7 +183,11 @@ def obtener_pedido_detalle(request_id):
 		.join(Estado, Estado.id == Pedido.estado_id)
 		.join(Sector, Sector.id == Pedido.sector_id)
 		.join(User, User.id == Pedido.usuario_id)
-		.outerjoin(Solicitud, Solicitud.pedido_id == Pedido.id)
+		.outerjoin(
+			Solicitud,
+			(Solicitud.pedido_id == Pedido.id)
+			& Solicitud.fecha_eliminacion.is_(None),
+		)
 		.outerjoin(Personal, Personal.id == Solicitud.personal_id)
 		.outerjoin(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
 		.outerjoin(Autorizacion, Autorizacion.solicitud_id == Solicitud.id)
@@ -195,9 +245,9 @@ def obtener_personal_por_ids(personal_ids):
 	return {persona.id: persona for persona in db.session.scalars(consulta)}
 
 
-def obtener_estado_pendiente():
-	"""Obtiene el estado inicial del pedido."""
-	consulta = select(Estado).where(func.lower(Estado.nombre) == "pendiente")
+def obtener_estado_confirmado():
+	"""Obtiene el estado inicial confirmado del pedido."""
+	consulta = select(Estado).where(func.lower(Estado.nombre) == "confirmado")
 	return db.session.scalar(consulta)
 
 
@@ -218,6 +268,8 @@ def obtener_solicitudes_del_periodo(
 			Pedido.tipo_comida_id == tipo_comida_id,
 			Pedido.fecha_pedido >= inicio,
 			Pedido.fecha_pedido <= fin,
+			Pedido.fecha_eliminacion.is_(None),
+			Solicitud.fecha_eliminacion.is_(None),
 		)
 	)
 	return db.session.execute(consulta).all()

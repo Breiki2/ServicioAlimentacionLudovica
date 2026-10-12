@@ -156,7 +156,7 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 #### P3 — trazabilidad, coherencia y cierre técnico
 
 - [ ] **Historial y logging:** registrar las operaciones reales con usuario y timestamp en servidor dentro de la transacción correspondiente. Existen `Operacion` y `TipoOperacion`, pero los servicios no registran sus cambios allí. Ya hay logging de algunos errores; falta cubrir eventos relevantes y errores de forma consistente, sin datos sensibles.
-- [ ] **Seed y estados:** el seed de sectores ya utiliza el atributo actual `activo`. Continúa pendiente corregir residentes creados con sector y datos de pedidos sin solicitudes. Unificar los estados del circuito con el contrato confirmado/autorizado/rechazado; el seed usa Pendiente/Aprobado/Rechazado y algunas consultas dependen de esos nombres. Asegurar ejemplos válidos para los flujos terminados.
+- [ ] **Seed y estados:** el seed de sectores ya utiliza el atributo actual `activo`. Continúa pendiente corregir residentes creados con sector y datos de pedidos sin solicitudes. El seed y el código del circuito ahora usan `Confirmado`, `Autorizado` y `Rechazado`; resta asegurar ejemplos válidos para los flujos terminados.
 - [ ] **Modelo de referencia:** actualizar o identificar como obsoleto `schema_main.sql`; no coincide con el ORM actual y contiene una FK incorrecta de tipo de personal. Documentar las asociaciones equivalentes elegidas y corregir los nombres de relaciones `Pedido.Sector`, `Usuario` y `Estado` para mantener las convenciones.
 - [ ] **Capas y documentación del código:** completar docstrings y revisar PEP 8. Mover consultas que aún están en servicios/controladores a `queries.py` y separar los endpoints JSON de los controladores de presentación. Compartir las reglas de negocio entre HTML y API.
 - [ ] **Verificación de los requisitos:** ampliar pruebas a altas/ediciones/bajas de usuarios, permisos y tokens, CSV, personal asociado al retirar sectores y circuito completo. Incluir pruebas de integridad y concurrencia en PostgreSQL para restricciones y entregas duplicadas. La suite actual verifica solo una parte del alcance.
@@ -227,6 +227,34 @@ No es una evaluación integral de `CRI-04`, `CRI-32` ni `CRI-35/36`.
 - No se ejecutó la base PostgreSQL ni se aplicó DDL. `schema_main.sql` es una referencia desactualizada: declara `solicitudes.entrega_id NOT NULL` y no incluye `solicitudes.estado` ni `pedidos.programacion_id`. `ensure_created()` no altera tablas existentes; antes de desplegar, hay que comprobar el esquema real y aplicar una migración aditiva si esos cambios todavía no están allí.
 - La revisión independiente encontró el riesgo anterior y no pudo certificar el esquema instalado. El agente local `revisor-codigo` no está registrado en el entorno; se usó una revisión genérica de solo lectura.
 
+### Verificación estática del 12/10/2026 — borrado de pedidos
+
+Alcance: `DELETE /api/requests/{request_id}`, obtención del pedido y sus
+solicitudes, control del sector y estado, y preservación de autorizaciones y
+entregas. No es una evaluación integral de `CRI-32` ni `CRI-35`.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-32 | parcial | Inspección estática: la ruta mantiene `roles_required(ROL_JEFE_SERVICIO)` y devuelve el resultado JSON/status del servicio. Los diagnósticos del editor no reportan errores en `services.py` ni `queries.py`. | No se ejecutaron pruebas HTTP de 401/403/404/409 ni errores de integridad. |
+| CRI-35 | parcial | `delete_pedido` obtiene el sector activo sin acceder a `.id` si no existe, distingue pedido inexistente y sector ajeno, valida `Confirmado`, rechaza solicitudes con autorización o entrega y marca solicitudes y pedido como eliminados lógicamente en una transacción con un solo commit y rollback. El modelo `Solicitud` incorpora `SoftDeleteMixin`; las lecturas operativas de pedidos excluyen solicitudes eliminadas y las consultas de historial las conservan. | Inspección estática solamente; no se agregaron ni ejecutaron tests. Falta migrar `solicitudes.fecha_eliminacion` en bases existentes y verificar concurrencia/integridad en PostgreSQL. |
+
+### Verificación estática del 12/10/2026 — nombres de estados de pedidos
+
+Alcance: nombres de estados en el seed, consultas, servicios, validadores y
+fixture del endpoint de pedidos. Relacionado con `CRI-35` y `CRI-37`; no es una
+evaluación integral de esos criterios.
+
+- Se alinearon los estados usados por el código con `Confirmado`, `Autorizado`
+  y `Rechazado`. Las búsquedas, filtros, serialización y reglas de borrado ya no
+  traducen desde `Pendiente` o `Aprobado`.
+- La fixture de `tests/web/test_pedidos_api.py` ahora crea `Confirmado`.
+- Verificación estática: búsqueda de los literales y referencias antiguas en
+  `src` y `tests`; no quedan usos de nombres de estados `Pendiente` o `Aprobado`.
+- No se ejecutaron pruebas; no se modificó ni reinició la base de datos. Datos
+  previamente sembrados en una base existente no se migraron con este cambio.
+
+- Archivos modificados: `admin/src/core/models/solicitud.py`, `admin/src/core/pedidos/services.py` y `admin/src/core/pedidos/queries.py`. No se agregaron archivos de prueba.
+
 ## Contexto
 
 Trabajo integrador de la cursada 2026 (Proyecto de Software, UNLP). Cliente: **Servicio de Alimentación y Dietética del Hospital de Niños "Sor María Ludovica"**.
@@ -258,7 +286,7 @@ Catálogos predefinidos, cada uno en su propia tabla con FK:
 - **Tipos de comida**: Desayuno, Almuerzo, Merienda, Cena.
 - **Tipos de menú**: General, Vegetariano, Celíaco.
 - **Tipos de personal**: Residente, Personal Fijo.
-- **Estados de pedido**: confirmado (pendiente), autorizado, rechazado.
+- **Estados de pedido**: confirmado, autorizado, rechazado.
 
 ## Estructura del repositorio
 
