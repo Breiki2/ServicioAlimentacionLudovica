@@ -19,6 +19,44 @@ ESTADO_SOLICITUD_REGULAR = False
 ESTADO_SOLICITUD_EXCEPCION = True
 
 
+def delete_pedido(request_id, usuario):
+    """Elimina un pedido si pertenece al sector del Jefe autenticado."""
+    sector = queries.obtener_sector_activo_de_jefe(usuario.id)
+    if sector is None:
+        return {"error": "El Jefe de Servicio no tiene un sector activo."}, 403
+
+    pedido = queries.obtener_pedido_por_id(request_id)
+    if pedido is None:
+        return {"error": "El pedido no existe."}, 404
+    if pedido.sector_id != sector.id:
+        return {"error": "El pedido no pertenece a tu sector."}, 403
+    if pedido.Estado.nombre.strip().casefold() != "confirmado":
+        return {"error": "Solo se pueden eliminar pedidos confirmados."}, 409
+
+    if queries.pedido_tiene_historial(pedido.id):
+        return {
+            "error": "No se puede eliminar un pedido con autorizaciones o entregas."
+        }, 409
+
+    solicitudes = queries.obtener_solicitudes_por_pedido(pedido.id)
+    try:
+        for solicitud in solicitudes:
+            solicitud.delete()
+        db.session.flush()
+        pedido.delete()
+        db.session.commit()
+        return {"message": "Pedido eliminado correctamente."}, 200
+    except IntegrityError:
+        db.session.rollback()
+        _LOGGER.exception("Conflicto de integridad al eliminar el pedido %s", pedido.id)
+        return {
+            "error": "No se puede eliminar el pedido porque tiene registros asociados."
+        }, 409
+    except Exception:
+        db.session.rollback()
+        _LOGGER.exception("Error al eliminar el pedido %s", pedido.id)
+        return {"error": "Ocurrió un error interno al eliminar el pedido."}, 500
+
 def obtener_pedidos(usuario, filtros, pagina=1):
     sector = queries.obtener_sector_activo_de_jefe(usuario.id)
     if sector is None:
@@ -38,13 +76,7 @@ def obtener_pedidos(usuario, filtros, pagina=1):
     pedidos_json = []
     for pedido, comida_id, comida_nombre, estado_id, estado_nombre, cantidad in pedidos:
         estado_normalizado = estado_nombre.strip().lower()
-        estado_api = {
-            "pendiente": "confirmado",
-            "confirmado": "confirmado",
-            "aprobado": "autorizado",
-            "autorizado": "autorizado",
-            "rechazado": "rechazado",
-        }.get(estado_normalizado, estado_normalizado)
+        estado_api = estado_normalizado
         pedidos_json.append(
             {
                 "id": pedido.id,
@@ -170,13 +202,7 @@ def obtener_detalle_pedido(request_id, usuario):
         and detalle["autorizacion"]["autorizada"]
     )
     estado_normalizado = filas[0][2].nombre.strip().lower()
-    estado = {
-        "pendiente": "confirmado",
-        "confirmado": "confirmado",
-        "aprobado": "autorizado",
-        "autorizado": "autorizado",
-        "rechazado": "rechazado",
-    }.get(estado_normalizado, estado_normalizado)
+    estado = estado_normalizado
     cantidad_pedida = len(personas)
     tipo_comida = filas[0][1]
 
@@ -383,9 +409,9 @@ def _obtener_personal_valido(ids_personal, sector):
     return personal_por_id
 
 
-def _obtener_estado_pendiente():
+def _obtener_estado_confirmado():
     """Obtiene el estado inicial de los pedidos o informa su falta."""
-    estado = queries.obtener_estado_pendiente()
+    estado = queries.obtener_estado_confirmado()
     if estado is None:
         _rechazar("No está configurado el estado inicial de los pedidos.", 409)
     return estado
@@ -452,7 +478,7 @@ def _persistir_programacion(
     comidas,
     cupos_por_comida,
     personal_por_id,
-    estado_pendiente,
+    estado_confirmado,
     regulares_existentes,
 ):
     """Persiste la programación y sus pedidos/solicitudes, sin hacer commit."""
@@ -477,7 +503,7 @@ def _persistir_programacion(
                 sector_id=sector.id,
                 usuario_id=usuario.id,
                 tipo_comida_id=comida.id,
-                estado_id=estado_pendiente.id,
+                estado_id=estado_confirmado.id,
             )
             db.session.add(pedido)
             db.session.flush()
@@ -518,7 +544,7 @@ def _persistir_programacion(
                     "id": pedido.id,
                     "fecha": fecha.isoformat(),
                     "tipo_comida": comida.nombre,
-                    "estado": estado_pendiente.nombre,
+                    "estado": estado_confirmado.nombre,
                     "solicitudes": solicitudes_json,
                 }
             )
@@ -564,7 +590,7 @@ def crear_pedido(datos_entrada, usuario):
             for persona_id in personas
         }
         personal_por_id = _obtener_personal_valido(ids_personal, sector)
-        estado_pendiente = _obtener_estado_pendiente()
+        estado_confirmado = _obtener_estado_confirmado()
         regulares_existentes = _obtener_regulares_y_validar_duplicados(
             sector,
             comidas,
@@ -581,7 +607,7 @@ def crear_pedido(datos_entrada, usuario):
             comidas,
             cupos_por_comida,
             personal_por_id,
-            estado_pendiente,
+            estado_confirmado,
             regulares_existentes,
         )
         db.session.commit()

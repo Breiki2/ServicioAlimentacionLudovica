@@ -206,8 +206,8 @@ def validar_filtros_pedidos(args):
 			errores[campo] = "El filtro debe ser un identificador positivo válido."
 
 	estados = {
-		"confirmado": "pendiente",
-		"autorizado": "aprobado",
+		"confirmado": "confirmado",
+		"autorizado": "autorizado",
 		"rechazado": "rechazado",
 	}
 	estado_recibido = args.get("estado")

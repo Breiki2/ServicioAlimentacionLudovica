@@ -29,7 +29,7 @@ def _preparar_pedido(app, usuarios_api, cantidad_cupo=1):
     menu = TipoMenu(nombre="General")
     fijo = TipoPersonal(nombre="Personal Fijo")
     residente = TipoPersonal(nombre="Residente")
-    estado = Estado(nombre="Pendiente")
+    estado = Estado(nombre="Confirmado")
     db.session.add_all([sector, comida, menu, fijo, residente, estado])
     db.session.flush()
 
