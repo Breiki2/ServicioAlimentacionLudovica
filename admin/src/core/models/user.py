@@ -21,15 +21,8 @@ class User(BaseModel, TimestampMixin, SoftDeleteMixin):
     __table_args__ = (
         Index(
             'uq_user_email_activo', 
-            'email', 
-            unique=True, 
-            postgresql_where=text("fecha_eliminacion is NULL"),
-            sqlite_where=text("fecha_eliminacion is NULL")
-        ),
-        Index(
-            'uq_user_email_activo_sin_distinguir_mayusculas',
             text("lower(email)"),
-            unique=True,
+            unique=True, 
             postgresql_where=text("fecha_eliminacion is NULL"),
             sqlite_where=text("fecha_eliminacion is NULL")
         ),
