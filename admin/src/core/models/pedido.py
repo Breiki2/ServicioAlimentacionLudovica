@@ -9,6 +9,13 @@ class Pedido(BaseModel, SoftDeleteMixin, TimestampMixin):
 
     fecha_pedido: Mapped[DateTime] = mapped_column(DateTime)
 
+    programacion_id: Mapped[int | None] = mapped_column(
+        ForeignKey("programaciones_pedidos.id"), nullable=True
+    )
+    programacion: Mapped["ProgramacionPedido | None"] = relationship(
+        back_populates="pedidos"
+    )
+
     sector_id: Mapped[int] = mapped_column(Integer, ForeignKey('sectores.id'), nullable=False)
     Sector: Mapped["Sector"] = relationship()
 
