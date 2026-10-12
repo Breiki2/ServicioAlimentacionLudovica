@@ -135,10 +135,10 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 
 #### P2 — implementar el circuito de comidas y su API de Etapa 1
 
-- [ ] **Cupos (CRI-24 a CRI-27):** crear modelo registrado, consultas, validaciones y servicios. Cantidad positiva, un cupo vigente por sector/comida, sector utilizable, permisos de Alimentación y consultas de los otros roles según consigna. Implementar alta, consulta, modificación y retiro según el diseño elegido, más búsquedas por sector y tipo de comida, paginación y orden por sector.
+- [ ] **Cupos (CRI-24 a CRI-27):** el modelo `Cupo` está registrado y `seed_database` crea idempotentemente cantidad 25 para cada sector activo no eliminado y cada `TipoComida` existente. Siguen pendientes unicidad y cantidad positiva garantizadas en BD, servicios y CRUD, permisos de Alimentación, consultas por rol, filtros, paginación y orden por sector.
 - [ ] **Regular/Excepción (CRI-27, CRI-36):** clasificar automáticamente y persistir la condición de cada solicitud al incorporarla, según cupo por sector/comida; cada persona consume una unidad independientemente del menú. Recalcular la clasificación al modificar un pedido confirmado. Distinguir esa edición del pedido de una modificación posterior del cupo, que no debe alterar retroactivamente pedidos ya registrados, autorizados o entregados.
 - [ ] **Modelo de solicitudes:** permitir solicitudes todavía no entregadas. `Solicitud.entrega_id` es obligatorio hoy, lo que impide representar correctamente una solicitud pendiente de entrega. Conservar el menú copiado de la ficha; agregar restricciones para evitar inclusiones duplicadas y garantizar la cardinalidad del circuito.
-- [ ] **Pedidos (CRI-35):** implementar creación nominada con periodicidad diaria/semanal/mensual, listado, detalle, modificación y retiro. Tomar el sector del Jefe autenticado, validar fecha/comida, personal activo y sector del Personal Fijo, permitir residentes y modificar o retirar únicamente pedidos confirmados. Mantener detalles y cantidades pedidas independientes de la revisión posterior.
+- [ ] **Pedidos (CRI-35):** la creación periódica nominada por `POST /api/requests` ya está implementada y probada en SQLite: expande fechas, toma el sector del Jefe autenticado, valida personal activo/Fijo/Residente, asigna cupo y rechaza duplicados. Sigue pendiente listar, detallar, modificar y retirar pedidos; limitar modificación/retiro al estado confirmado; verificar migración e integridad/concurrencia en PostgreSQL.
 - [ ] **Autorizaciones:** implementar consultas, autorización/rechazo individual y masivo y rechazo de pedido. Registrar fecha, hora y operador en servidor, preservar lo pedido y discriminar cantidades autorizadas. Proteger la relación de una autorización por solicitud; `Autorizacion.solicitud_id` actualmente no es único y fecha/operador permiten NULL.
 - [ ] **Entregas:** implementar consulta de comidas autorizadas y registro de retiro individual o grupal, incluido el responsable que retira por otras personas. Exigir autorización previa, impedir entregas repetidas aun con operaciones concurrentes y registrar fecha/hora/operador en servidor. No modificar autorizaciones ni pedidos históricos.
 - [ ] **Resúmenes:** implementar filtros y agrupamientos de pedidos, autorizaciones y entregas por fecha/período, sector, comida y menú. Separar siempre cantidades pedidas, autorizadas y entregadas, con el alcance de cada rol.
@@ -146,7 +146,7 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 
 | Familia | Faltante actual |
 | --- | --- |
-| Pedidos | `/api/requests`: listado, alta, detalle, modificación y retiro. |
+| Pedidos | `/api/requests`: listado, detalle, modificación y retiro; el POST de alta periódica está implementado, con migración y verificación PostgreSQL pendientes. |
 | Autorizaciones | `/api/authorizations`: listado, detalle, revisión y rechazo. |
 | Cupos | `/api/quotas`: consultas y gestión, con visibilidad por rol. |
 | Comidas autorizadas | `/api/authorized-meals` y consulta por persona. |
@@ -206,6 +206,26 @@ No es una evaluación integral de los 39 criterios ni una calificación.
 - Inspección de `web/api`: no contiene consultas de sesión, renderizado Jinja, flash ni redirecciones. La gestión de usuarios HTML ya estaba migrada en el commit `49c4ef5`; esta tarea conservó ese trabajo.
 - Las rutas HTML antiguas de sectores dentro de `/api` y `/api/personnel/import` devuelven 404 JSON con un token válido; sus acciones administrativas permanecen en `/sectors` y `/staff/import`.
 - La rúbrica original conserva sus 39 filas y sus valores de origen. No se asignaron puntos.
+
+### Verificación del 12/10/2026 — creación periódica de pedidos
+
+Alcance: `POST /api/requests`, validadores del cuerpo, expansión de fechas,
+reglas de sector/personal/cupo, persistencia de solicitudes y registro de ruta.
+No es una evaluación integral de `CRI-04`, `CRI-32` ni `CRI-35/36`.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-04 | parcial | El módulo `core/pedidos/validators.py` valida objeto JSON, periodicidad, fecha o rango, una lista común de personas y una lista de comidas; rechaza IDs/comidas repetidos y el formato anterior por comida. | Falta ampliar cobertura de entradas inválidas y definir/documentar el máximo de 366 fechas en el contrato de API. |
+| CRI-32 | parcial | La ruta exige Bearer y rol Jefe mediante `roles_required`; el test de seguridad recorre las rutas registradas y obtiene 401 sin token. | No se verificó despliegue; errores de esquema en una BD existente dependen de aplicar migración. |
+| CRI-35 | parcial | POST crea programación, pedidos fecha-comida y solicitudes en transacción. Recibe una lista común de personas y la aplica a cada comida indicada. Tests comprueban el contrato, rechazo del formato anterior, repetidos, sector autenticado, personal inactivo/Fijo ajeno, residentes, duplicados y cupo faltante. | GET/listado/detalle/PUT/DELETE siguen pendientes. No se probó concurrencia PostgreSQL. |
+| CRI-36 | parcial | `Solicitud.estado` es booleano según el modelo: `False` = Regular y `True` = Excepción. Test de API verifica estado persistido `[False, True]` para cupo 1 y dos personas, y que solicitudes Regulares anteriores consumen cupo. | La comprobación concurrente se ejecutó solo en SQLite secuencial, no en PostgreSQL. CRUD de cupos pendiente. |
+
+- Pruebas: `poetry run pytest tests/web/test_pedidos_api.py -q` (**12 aprobadas**); `poetry run pytest tests/web/test_api_seguridad.py -q` (**60 aprobadas**); `poetry run pytest tests/core/test_seed_cupos.py -q` (**1 aprobada**); suite completa `poetry run pytest -q -p no:cacheprovider --tb=short` (**166 aprobadas**, 22 avisos preexistentes de `Result.tuples()` en consultas de sectores).
+- Seed de cupos: verifica un cupo de cantidad 25 por sector activo no eliminado y por tipo de comida, incluso catálogos añadidos fuera del seed; excluye sectores inactivos, conserva cantidades existentes y no duplica filas al repetirse. No se ejecutó `reset-db` ni `seed-db` contra la base local.
+- Refactor de `core/pedidos/services.py`: `crear_pedido` quedó como orquestador con helpers separados para sector/cupos, personal, duplicados y persistencia; se conserva el mapeo booleano de `Solicitud.estado`, los errores HTTP y el commit único. La prueba focalizada y la suite se ejecutaron después del refactor con los resultados indicados arriba.
+- La revisión estática confirma que la asignación de `Solicitud.estado` coincide con el tipo/comentario del modelo. No se modificó ese modelo en esta tarea.
+- No se ejecutó la base PostgreSQL ni se aplicó DDL. `schema_main.sql` es una referencia desactualizada: declara `solicitudes.entrega_id NOT NULL` y no incluye `solicitudes.estado` ni `pedidos.programacion_id`. `ensure_created()` no altera tablas existentes; antes de desplegar, hay que comprobar el esquema real y aplicar una migración aditiva si esos cambios todavía no están allí.
+- La revisión independiente encontró el riesgo anterior y no pudo certificar el esquema instalado. El agente local `revisor-codigo` no está registrado en el entorno; se usó una revisión genérica de solo lectura.
 
 ## Contexto
 
