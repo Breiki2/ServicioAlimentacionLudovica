@@ -15,3 +15,4 @@ from core.models.tipo_operacion import TipoOperacion
 from core.models.tipo_personal import TipoPersonal
 from core.models.user import User
 from core.models.configuracion import Configuracion
+from core.models.token_revocado import TokenRevocado

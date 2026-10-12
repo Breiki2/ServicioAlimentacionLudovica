@@ -1,7 +1,7 @@
 """Pruebas de la activación y desactivación del modo mantenimiento."""
 
 import pytest
-from flask import jsonify, session
+from flask import jsonify
 
 from core.configuracion import services
 from core.constants import (
@@ -11,33 +11,43 @@ from core.constants import (
     ROL_SERVICIO_ALIMENTACION,
 )
 from web.mantenimiento import MSG_SISTEMA_EN_MANTENIMIENTO, es_ruta_bloqueable
+from web.api_decorators import ROLES_OPERATIVOS, roles_required
 
 RUTA_PRUEBA = "/api/_prueba"
 MENSAJE = "Volvemos a las 18 h."
 
 
 @pytest.fixture
-def client(app):
-    """Cliente con un endpoint de API de prueba que exige sesión, como los reales.
+def client(app, usuarios_api, bearer_headers):
+    """Cliente con un endpoint de API de prueba que exige Bearer, como los reales.
 
     El endpoint solo existe en los tests: así el hook se prueba sin depender
     de qué blueprints de la API estén registrados.
     """
+
+    @roles_required(*ROLES_OPERATIVOS)
     def endpoint_de_prueba():
-        if not session.get("user"):
-            return jsonify({"error": "No autenticado."}), 401
+        """Permite comprobar el hook con una operación autenticada."""
         return jsonify({"ok": True}), 200
 
     app.add_url_rule(RUTA_PRUEBA, "endpoint_de_prueba", endpoint_de_prueba)
-    return app.test_client()
+    cliente = app.test_client()
+    cliente.api_headers = lambda rol: bearer_headers(usuarios_api[rol])
+    return cliente
 
 
 def _sesion(client, rol):
-    """Simula una sesión iniciada con el rol indicado."""
+    """Envía Bearer a la API y una sesión separada para el panel HTML."""
+    client.environ_base["HTTP_AUTHORIZATION"] = client.api_headers(rol)[
+        "Authorization"
+    ]
     with client.session_transaction() as sesion:
         sesion["user"] = {
-            "id": 1, "email": "usuario@example.com", "nombre": "Usuario",
-            "apellido": "Prueba", "rol": rol,
+            "id": 1,
+            "email": "usuario@example.com",
+            "nombre": "Usuario",
+            "apellido": "Prueba",
+            "rol": rol,
         }
 
 
@@ -55,17 +65,20 @@ def _activar():
     services.actualizar_configuracion(10, True, MENSAJE)
 
 
-@pytest.mark.parametrize("ruta, usuario, esperado", [
-    (RUTA_PRUEBA, {"rol": ROL_JEFE_SERVICIO}, True),
-    ("/api", {"rol": ROL_SECTOR_COMEDOR}, True),
-    (RUTA_PRUEBA, {"rol": ROL_ADMINISTRADOR}, False),
-    (RUTA_PRUEBA, None, False),
-    ("/api/configuration", {"rol": ROL_JEFE_SERVICIO}, False),
-    ("/api/configuration/", {"rol": ROL_JEFE_SERVICIO}, False),
-    ("/api/auth/logout", {"rol": ROL_JEFE_SERVICIO}, False),
-    ("/settings", {"rol": ROL_JEFE_SERVICIO}, False),
-    ("/apiarios", {"rol": ROL_JEFE_SERVICIO}, False),
-])
+@pytest.mark.parametrize(
+    "ruta, usuario, esperado",
+    [
+        (RUTA_PRUEBA, {"rol": ROL_JEFE_SERVICIO}, True),
+        ("/api", {"rol": ROL_SECTOR_COMEDOR}, True),
+        (RUTA_PRUEBA, {"rol": ROL_ADMINISTRADOR}, False),
+        (RUTA_PRUEBA, None, False),
+        ("/api/configuration", {"rol": ROL_JEFE_SERVICIO}, False),
+        ("/api/configuration/", {"rol": ROL_JEFE_SERVICIO}, False),
+        ("/api/auth/logout", {"rol": ROL_JEFE_SERVICIO}, False),
+        ("/settings", {"rol": ROL_JEFE_SERVICIO}, False),
+        ("/apiarios", {"rol": ROL_JEFE_SERVICIO}, False),
+    ],
+)
 def test_rutas_bloqueables(ruta, usuario, esperado):
     """Solo se bloquea la API para usuarios autenticados que no son Administradores."""
     assert es_ruta_bloqueable(ruta, usuario) is esperado
@@ -81,10 +94,15 @@ def test_activar_bloquea_la_api_con_el_mensaje(app, client):
     respuesta = client.get(RUTA_PRUEBA)
 
     assert respuesta.status_code == 503
-    assert respuesta.get_json() == {"error": MSG_SISTEMA_EN_MANTENIMIENTO, "mensaje": MENSAJE}
+    assert respuesta.get_json() == {
+        "error": MSG_SISTEMA_EN_MANTENIMIENTO,
+        "mensaje": MENSAJE,
+    }
 
 
-@pytest.mark.parametrize("rol", [ROL_JEFE_SERVICIO, ROL_SERVICIO_ALIMENTACION, ROL_SECTOR_COMEDOR])
+@pytest.mark.parametrize(
+    "rol", [ROL_JEFE_SERVICIO, ROL_SERVICIO_ALIMENTACION, ROL_SECTOR_COMEDOR]
+)
 def test_mantenimiento_bloquea_a_los_roles_operativos(app, client, rol):
     """Todos los roles que no son Administrador reciben el mensaje de mantenimiento."""
     _activar()
@@ -98,7 +116,7 @@ def test_el_administrador_sigue_operando_en_mantenimiento(app, client):
     _activar()
     _sesion(client, ROL_ADMINISTRADOR)
 
-    assert client.get(RUTA_PRUEBA).status_code == 200
+    assert client.get(RUTA_PRUEBA).status_code == 403
     assert client.get("/settings").status_code == 200
 
 
@@ -145,7 +163,9 @@ def test_sin_configuracion_guardada_no_hay_mantenimiento(app, client):
 def test_settings_avisa_cuando_el_mantenimiento_esta_activo(app, client):
     """La pantalla de parámetros muestra el aviso solo con el modo activo."""
     _guardar_desde_settings(client, modo=False)
-    assert "Modo mantenimiento activo" not in client.get("/settings").get_data(as_text=True)
+    assert "Modo mantenimiento activo" not in client.get("/settings").get_data(
+        as_text=True
+    )
 
     _guardar_desde_settings(client, modo=True)
     html = client.get("/settings").get_data(as_text=True)

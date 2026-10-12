@@ -1,6 +1,6 @@
 from functools import wraps
 
-from flask import abort, jsonify, redirect, session, url_for
+from flask import abort, redirect, session, url_for
 
 from core.constants import ROL_ADMINISTRADOR
 
@@ -17,6 +17,7 @@ def admin_required(view):
     Returns:
         Callable: La vista envuelta con la verificación.
     """
+
     @wraps(view)
     def wrapper(*args, **kwargs):
         user = session.get("user")
@@ -29,24 +30,8 @@ def admin_required(view):
     return wrapper
 
 
-def api_admin_required(view):
-    """Restringe un endpoint de la API a usuarios autenticados con rol Administrador.
-
-    Responde en formato JSON 401 (no autenticado) o 403 (no autorizado).
-    """
-    @wraps(view)
-    def wrapper(*args, **kwargs):
-        user = session.get("user")
-        if not user:
-            return jsonify({"error": "No autenticado."}), 401
-        if user.get("rol") != ROL_ADMINISTRADOR:
-            return jsonify({"error": "No autorizado. Se requiere rol de Administrador."}), 403
-        return view(*args, **kwargs)
-
-    return wrapper
-
-
 def login_required(view):
+    """Exige una sesión HTML; los endpoints JSON usan api_decorators."""
 
     @wraps(view)
     def wrapper(*args, **kwargs):
@@ -54,4 +39,5 @@ def login_required(view):
         if not user:
             return redirect(url_for("auth.login"))
         return view(*args, **kwargs)
+
     return wrapper

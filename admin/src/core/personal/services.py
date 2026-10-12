@@ -10,7 +10,6 @@ from core.constants import (
     ROL_ADMINISTRADOR,
     ROL_SERVICIO_ALIMENTACION,
     TIPO_PERSONAL_RESIDENTE,
-    PAGE_SIZE_DEFAULT,
 )
 from core.models.jefe_sector import jefes_sector
 from core.models.personal import Personal
@@ -20,7 +19,8 @@ from core.personal.queries import (
     listar_personal,
     get_personal_by_dni_excluyendo_id,
 )
-from core.personal.validators import validar_personal
+from core.personal.validators import validar_personal, _validar_id
+from core.configuracion.services import obtener_elementos_por_pagina
 from core.sectores.services import obtener_sector_utilizable
 from core.users.queries import find_sector_id_by_user_id
 
@@ -40,6 +40,7 @@ CSV_COLUMNAS_PERSONAL = (
     "sector_id",
 )
 
+
 def soft_delete_personal(
     personal_id: int, usuario_actual: dict
 ) -> tuple[bool, str, int]:
@@ -55,7 +56,9 @@ def soft_delete_personal(
         return False, "No autenticado.", 401
     rol = usuario_actual.get("rol")
     if rol not in (
-        ROL_ADMINISTRADOR, ROL_JEFE_SERVICIO, ROL_SERVICIO_ALIMENTACION
+        ROL_ADMINISTRADOR,
+        ROL_JEFE_SERVICIO,
+        ROL_SERVICIO_ALIMENTACION,
     ):
         return False, "No tiene permisos para dar de baja personal.", 403
 
@@ -70,10 +73,14 @@ def soft_delete_personal(
             or sector_id is None
             or personal.sector_id != sector_id
         ):
-            return False, (
-                "El Jefe de Servicio solo puede dar de baja Personal Fijo "
-                "de su propio sector."
-            ), 403
+            return (
+                False,
+                (
+                    "El Jefe de Servicio solo puede dar de baja Personal Fijo "
+                    "de su propio sector."
+                ),
+                403,
+            )
 
     tiene_historial = queries.tiene_historial_personal(personal.id)
     identificacion = (
@@ -90,26 +97,41 @@ def soft_delete_personal(
         return False, "No se pudo guardar la baja. Intentá de nuevo.", 409
 
     if tiene_historial:
-        return True, (
-            f"{identificacion} se desactivó y se conserva su historial."
-        ), 200
+        return (
+            True,
+            (f"{identificacion} se desactivó y se conserva su historial."),
+            200,
+        )
     return True, f"{identificacion} se dio de baja correctamente.", 200
 
 
-def crear_personal(dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id, sector_id):
+def crear_personal(
+    dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id, sector_id
+):
     """Registra una persona del hospital para que pueda incorporarse a pedidos nominados.
-    Retorna una tupla (personal, errores) """
+    Retorna una tupla (personal, errores)"""
     datos, errores = validar_personal(
-        dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id, sector_id
+        dni,
+        nombre,
+        apellido,
+        estado,
+        tipo_personal_id,
+        tipo_menu_id,
+        sector_id,
     )
 
     tipo_personal = None
     if "tipo_personal_id" not in errores:
-        tipo_personal = queries.get_tipo_personal_by_id(datos["tipo_personal_id"])
+        tipo_personal = queries.get_tipo_personal_by_id(
+            datos["tipo_personal_id"]
+        )
         if tipo_personal is None:
             errores["tipo_personal_id"] = MSG_TIPO_PERSONAL_INEXISTENTE
 
-    if "tipo_menu_id" not in errores and queries.get_tipo_menu_by_id(datos["tipo_menu_id"]) is None:
+    if (
+        "tipo_menu_id" not in errores
+        and queries.get_tipo_menu_by_id(datos["tipo_menu_id"]) is None
+    ):
         errores["tipo_menu_id"] = MSG_TIPO_MENU_INEXISTENTE
 
     if "dni" not in errores and queries.get_personal_by_dni(datos["dni"]):
@@ -146,20 +168,22 @@ def crear_personal(dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id
     return personal, {}
 
 
-def obtener_listado_personal(filtros: dict, usuario_actual: dict, pagina: int = 1) -> dict:
+def obtener_listado_personal(
+    filtros: dict, usuario_actual: dict, pagina: int = 1
+) -> dict:
     """Obtiene el listado de personal filtrado y paginado.
 
     Aplica la regla de negocio para Jefe de Servicio (forzando su sector + residentes).
 
     Args:
         filtros (dict): Filtros de búsqueda (dni, nombre, sector_id, tipo_personal_id, activo, orden, direccion).
-        usuario_actual (dict): Datos del usuario autenticado (extraídos de la sesión).
+        usuario_actual (dict): Identidad validada por la capa de entrada.
         pagina (int): Número de página (1-indexed).
 
     Returns:
         dict: Diccionario con `personnel` (lista serializada) y `paginacion`.
     """
-    por_pagina = PAGE_SIZE_DEFAULT
+    por_pagina = obtener_elementos_por_pagina()
     pagina = max(1, pagina)
 
     # Determinar si el usuario autenticado es Jefe de Servicio para forzar su sector
@@ -187,33 +211,36 @@ def obtener_listado_personal(filtros: dict, usuario_actual: dict, pagina: int = 
         por_pagina=por_pagina,
     )
 
-
     total_paginas = (total + por_pagina - 1) // por_pagina if total > 0 else 1
 
     personnel_data = []
     for p in personas:
-        personnel_data.append({
-            "id": p.id,
-            "dni": p.dni,
-            "nombre": p.nombre,
-            "apellido": p.apellido,
-            "estado": "activo" if p.estado else "inactivo",
-            "activo": p.estado,
-            "tipo_personal": {
-                "id": p.tipo_personal.id,
-                "nombre": p.tipo_personal.nombre,
-            },
-            "tipo_menu": {
-                "id": p.tipo_menu.id,
-                "nombre": p.tipo_menu.nombre,
-            },
-            "sector": (
-                {"id": p.sector.id, "nombre": p.sector.nombre}
-                if p.sector
-                else None
-            ),
-            "fecha_creacion": p.fecha_creacion.isoformat() if p.fecha_creacion else None,
-        })
+        personnel_data.append(
+            {
+                "id": p.id,
+                "dni": p.dni,
+                "nombre": p.nombre,
+                "apellido": p.apellido,
+                "estado": "activo" if p.estado else "inactivo",
+                "activo": p.estado,
+                "tipo_personal": {
+                    "id": p.tipo_personal.id,
+                    "nombre": p.tipo_personal.nombre,
+                },
+                "tipo_menu": {
+                    "id": p.tipo_menu.id,
+                    "nombre": p.tipo_menu.nombre,
+                },
+                "sector": (
+                    {"id": p.sector.id, "nombre": p.sector.nombre}
+                    if p.sector
+                    else None
+                ),
+                "fecha_creacion": (
+                    p.fecha_creacion.isoformat() if p.fecha_creacion else None
+                ),
+            }
+        )
 
     return {
         "personnel": personnel_data,
@@ -226,13 +253,15 @@ def obtener_listado_personal(filtros: dict, usuario_actual: dict, pagina: int = 
     }
 
 
-def modificar_personal(personal_id: int, datos_raw: dict, current_user: dict) -> tuple[Personal | None, dict, int]:
+def modificar_personal(
+    personal_id: int, datos_raw: dict, current_user: dict
+) -> tuple[Personal | None, dict, int]:
     """Modifica la ficha de una persona registrada del hospital.
 
     Args:
         personal_id (int): ID de la persona a modificar.
         datos_raw (dict): Datos completos recibidos en la solicitud JSON.
-        current_user (dict): Datos del usuario autenticado (extraídos de la sesión).
+        current_user (dict): Identidad validada por la capa de entrada.
 
     Returns:
         tuple: (personal_actualizado, dict_errores, codigo_http_status).
@@ -243,8 +272,18 @@ def modificar_personal(personal_id: int, datos_raw: dict, current_user: dict) ->
 
     # --- Verificación de Permisos por Rol ---
     rol_usuario = current_user.get("rol") if current_user else None
-    if rol_usuario not in (ROL_ADMINISTRADOR, ROL_SERVICIO_ALIMENTACION, ROL_JEFE_SERVICIO):
-        return None, {"general": "Solo un Administrador, Servicio de Alimentación o Jefe de Servicio puede modificar personal."}, 403
+    if rol_usuario not in (
+        ROL_ADMINISTRADOR,
+        ROL_SERVICIO_ALIMENTACION,
+        ROL_JEFE_SERVICIO,
+    ):
+        return (
+            None,
+            {
+                "general": "Solo un Administrador, Servicio de Alimentación o Jefe de Servicio puede modificar personal."
+            },
+            403,
+        )
 
     # --- Reglas específicas para Jefe de Servicio ---
     if rol_usuario == ROL_JEFE_SERVICIO:
@@ -256,24 +295,54 @@ def modificar_personal(personal_id: int, datos_raw: dict, current_user: dict) ->
 
         # Regla 1: Un Jefe de Servicio no puede modificar a una persona de tipo Residente
         if personal.tipo_personal.nombre == TIPO_PERSONAL_RESIDENTE:
-            return None, {"general": "Un Jefe de Servicio no puede modificar personas de tipo Residente."}, 403
+            return (
+                None,
+                {
+                    "general": "Un Jefe de Servicio no puede modificar personas de tipo Residente."
+                },
+                403,
+            )
 
         # Regla 2: Un Jefe de Servicio solo puede modificar personal de su propio sector
         if sector_id_jefe is None or personal.sector_id != sector_id_jefe:
-            return None, {"general": "Un Jefe de Servicio solo puede modificar personal de su propio sector."}, 403
+            return (
+                None,
+                {
+                    "general": "Un Jefe de Servicio solo puede modificar personal de su propio sector."
+                },
+                403,
+            )
 
         # Regla 3: Un Jefe de Servicio no puede convertir a Residente ni trasladar a otro sector
         tipo_personal_destino_id = datos_raw.get("tipo_personal_id")
         if tipo_personal_destino_id is not None:
-            tipo_personal_destino = queries.get_tipo_personal_by_id(tipo_personal_destino_id)
-            if tipo_personal_destino and tipo_personal_destino.nombre == TIPO_PERSONAL_RESIDENTE:
-                return None, {"general": "Un Jefe de Servicio no puede convertir personal a Residente."}, 403
+            tipo_id = _validar_id(tipo_personal_destino_id)
+            tipo_personal_destino = (
+                queries.get_tipo_personal_by_id(tipo_id) if tipo_id else None
+            )
+            if (
+                tipo_personal_destino
+                and tipo_personal_destino.nombre == TIPO_PERSONAL_RESIDENTE
+            ):
+                return (
+                    None,
+                    {
+                        "general": "Un Jefe de Servicio no puede convertir personal a Residente."
+                    },
+                    403,
+                )
 
         nuevo_sector_id = datos_raw.get("sector_id")
         if nuevo_sector_id is not None and str(nuevo_sector_id).strip() != "":
             try:
                 if int(nuevo_sector_id) != sector_id_jefe:
-                    return None, {"general": "Un Jefe de Servicio no puede trasladar personal a otro sector."}, 403
+                    return (
+                        None,
+                        {
+                            "general": "Un Jefe de Servicio no puede trasladar personal a otro sector."
+                        },
+                        403,
+                    )
             except (ValueError, TypeError):
                 pass
 
@@ -291,11 +360,16 @@ def modificar_personal(personal_id: int, datos_raw: dict, current_user: dict) ->
     # --- Validar existencia de TipoPersonal, TipoMenu y Sector ---
     tipo_personal = None
     if "tipo_personal_id" not in errores:
-        tipo_personal = queries.get_tipo_personal_by_id(datos["tipo_personal_id"])
+        tipo_personal = queries.get_tipo_personal_by_id(
+            datos["tipo_personal_id"]
+        )
         if tipo_personal is None:
             errores["tipo_personal_id"] = MSG_TIPO_PERSONAL_INEXISTENTE
 
-    if "tipo_menu_id" not in errores and queries.get_tipo_menu_by_id(datos["tipo_menu_id"]) is None:
+    if (
+        "tipo_menu_id" not in errores
+        and queries.get_tipo_menu_by_id(datos["tipo_menu_id"]) is None
+    ):
         errores["tipo_menu_id"] = MSG_TIPO_MENU_INEXISTENTE
 
     # --- Regla Transición Fijo / Residente ---
@@ -340,8 +414,101 @@ def modificar_personal(personal_id: int, datos_raw: dict, current_user: dict) ->
 
     return personal, {}, 200
 
+
 class ImportacionCsvError(ValueError):
     """Indica que el archivo CSV no cumple el formato estructural esperado."""
+
+
+def crear_personal_operativo(datos, usuario):
+    """Crea personal con el alcance del rol operativo validado en el servidor."""
+    if usuario.get("rol") not in (
+        ROL_JEFE_SERVICIO,
+        ROL_SERVICIO_ALIMENTACION,
+    ):
+        return None, {"general": "No autorizado para registrar personal."}, 403
+    datos = dict(datos)
+    if usuario["rol"] == ROL_JEFE_SERVICIO:
+        tipo_id = _validar_id(datos.get("tipo_personal_id"))
+        tipo = queries.get_tipo_personal_by_id(tipo_id) if tipo_id else None
+        if tipo and tipo.nombre == TIPO_PERSONAL_RESIDENTE:
+            return None, {"general": "Un Jefe no puede crear Residentes."}, 403
+        sector_id = find_sector_id_by_user_id(usuario["id"])
+        if sector_id is None:
+            return (
+                None,
+                {"general": "El Jefe no tiene un sector asignado."},
+                403,
+            )
+        datos["sector_id"] = sector_id
+    persona, errores = crear_personal(
+        datos.get("dni"),
+        datos.get("nombre"),
+        datos.get("apellido"),
+        datos.get("estado", True),
+        datos.get("tipo_personal_id"),
+        datos.get("tipo_menu_id"),
+        datos.get("sector_id"),
+    )
+    if errores:
+        return (
+            None,
+            errores,
+            409 if errores.get("dni") == MSG_DNI_DUPLICADO else 400,
+        )
+    return persona, {}, 201
+
+
+def obtener_personal_visible(personal_id, usuario):
+    """Consulta una ficha sin exponer personal de otro sector a un Jefe."""
+    persona = queries.find_personal_by_id(personal_id)
+    if persona is None or persona.fecha_eliminacion is not None:
+        return None, "La persona no existe.", 404
+    if usuario["rol"] == ROL_JEFE_SERVICIO:
+        sector_id = find_sector_id_by_user_id(usuario["id"])
+        es_residente = persona.tipo_personal.nombre == TIPO_PERSONAL_RESIDENTE
+        if not es_residente and (
+            sector_id is None or persona.sector_id != sector_id
+        ):
+            return (
+                None,
+                "Solo podés consultar personal de tu sector y residentes.",
+                403,
+            )
+    return persona, None, 200
+
+
+def serializar_personal(persona):
+    """Convierte la ficha a datos públicos para la respuesta JSON."""
+    return {
+        "id": persona.id,
+        "dni": persona.dni,
+        "nombre": persona.nombre,
+        "apellido": persona.apellido,
+        "estado": "activo" if persona.estado else "inactivo",
+        "activo": persona.estado,
+        "tipo_personal": {
+            "id": persona.tipo_personal.id,
+            "nombre": persona.tipo_personal.nombre,
+        },
+        "tipo_menu": {
+            "id": persona.tipo_menu.id,
+            "nombre": persona.tipo_menu.nombre,
+        },
+        "sector": (
+            {"id": persona.sector.id, "nombre": persona.sector.nombre}
+            if persona.sector
+            else None
+        ),
+        "fecha_creacion": persona.fecha_creacion.isoformat(),
+        "fecha_modificacion": persona.fecha_modificacion.isoformat(),
+    }
+
+
+def obtener_personal_sector(filtros, pagina=1):
+    """Lista solo personal del sector ya autorizado, sin incluir residentes."""
+    return obtener_listado_personal(
+        filtros, usuario_actual=None, pagina=pagina
+    )
 
 
 def importar_personal_csv(archivo):
@@ -379,7 +546,9 @@ def importar_personal_csv(archivo):
     except StopIteration as error:
         raise ImportacionCsvError("El archivo CSV está vacío.") from error
     except csv.Error as error:
-        raise ImportacionCsvError("El archivo CSV no tiene un formato válido.") from error
+        raise ImportacionCsvError(
+            "El archivo CSV no tiene un formato válido."
+        ) from error
 
     cabecera = [columna.strip() for columna in cabecera]
     if tuple(cabecera) != CSV_COLUMNAS_PERSONAL:
@@ -391,7 +560,9 @@ def importar_personal_csv(archivo):
     try:
         filas = [(lector.line_num, fila) for fila in lector]
     except csv.Error as error:
-        raise ImportacionCsvError("El archivo CSV no tiene un formato válido.") from error
+        raise ImportacionCsvError(
+            "El archivo CSV no tiene un formato válido."
+        ) from error
 
     informe = {
         "procesados": 0,

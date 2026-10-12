@@ -33,6 +33,12 @@ def create_app(env=None, static_folder="../../static"):
     app = Flask(__name__, static_folder=static_folder)
 
     app.config.from_object(config[env])
+    if env == "production":
+        secret = app.config.get("SECRET_KEY")
+        if not isinstance(secret, str) or len(secret.encode("utf-8")) < 32:
+            raise ValueError(
+                "En producción SECRET_KEY debe tener al menos 32 bytes."
+            )
 
     # session de flask_session.
     # reemplaza el motor de sesiones interno de flask por este para guardar los datos en el servidor
@@ -40,12 +46,8 @@ def create_app(env=None, static_folder="../../static"):
 
     CORS(
         app,
-        resources={
-            r"/api/*": {
-                "origins": app.config["CORS_ORIGINS"]
-            }
-        },
-        supports_credentials=app.config["CORS_SUPPORTS_CREDENTIALS"]
+        resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}},
+        supports_credentials=app.config["CORS_SUPPORTS_CREDENTIALS"],
     )
 
     @app.context_processor
@@ -78,9 +80,9 @@ def create_app(env=None, static_folder="../../static"):
     register_hooks(app)
     register_mantenimiento(app)
 
-    @app.route('/')
+    @app.route("/")
     def home():
-        return render_template('home.html')
+        return render_template("home.html")
 
     @app.cli.command("reset-db")
     def reset_db():
@@ -93,6 +95,7 @@ def create_app(env=None, static_folder="../../static"):
     @app.cli.command("seed-db")
     def seed_db():
         from core.seed import seed_database
+
         print("Iniciando carga del seed...", flush=True)
         try:
             created = seed_database()

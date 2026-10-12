@@ -96,7 +96,7 @@ Por pedido del usuario, antes de ejecutar cualquier comando se debe reevaluar el
 
 Esta regla no autoriza cambios ajenos a la tarea ni reinicios de base de datos sin una instrucción del usuario. El informe es una lista de trabajo mantenida con evidencia, no una certificación permanente de cumplimiento.
 
-## Informe del estado actual y pendientes — revisión 10/10/2026
+## Informe del estado actual y pendientes — revisión 10/10/2026, actualizado 11/10/2026
 
 ### Evaluación general
 
@@ -112,28 +112,26 @@ La Etapa 1 incluye tanto la administración privada en Flask/Jinja como la API p
 | --- | --- |
 | Persistencia | PostgreSQL accesible; 17 tablas. Los nombres de tablas y columnas coinciden con el metadata actual de SQLAlchemy después del reinicio y seed realizados en la tarea anterior. Esto no verifica por sí solo todas las restricciones ni las reglas del enunciado. |
 | Autenticación básica | Login manual, hash con bcrypt, rechazo de usuarios bloqueados al iniciar sesión, logout y consulta del usuario mediante sesión. Flask-Session guarda sesiones en el servidor; cookies HttpOnly/SameSite y expiración de una hora configuradas. |
-| Usuarios | El alta exige Administrador en el backend. Listado con filtros, orden y paginación configurable; edición con validaciones separadas, contraseña vacía que conserva la actual y actualización de la asociación Jefe–sector. `User.activo` está incorporado en código y base. El bloqueo específico impide bloquear administradores, aunque falta proteger la edición general. |
-| Sectores | `Sector.activo` consistente en modelo, consultas, servicios, validaciones, vistas y seed. Servicios de alta, edición, listado y retiro; validación de nombre, jefes, asociación exclusiva y rechazo de desactivación con jefes activos. Falta completar su integración web y la comprobación de personal asociado. |
+| Usuarios | Gestión HTML en `/users`, con altas, edición, filtros y bajas; ya migrada antes de los fixes de API del 11/10. La suite comprueba validaciones de alta y que la edición general tampoco desactive administradores. Sigue pendiente completar historial y transacciones de alta/baja. `/api/users` no está registrado. |
+| Sectores | Gestión Jinja en `/sectors`, separada de las consultas JSON `/api/sectors`. Asignación de jefes y formularios cubiertos por pruebas web. La API lista activos por defecto y permite detalle de inactivos; Alimentación/Comedor consultan sectores, y el Jefe solo personal de su sector. Sigue pendiente comprobar personal asociado al retirar sectores. |
 | Personal | DNI, estado, menú y sector presentes; índice único parcial de DNI. Servicios de alta y edición con validaciones, duplicados y reglas Fijo/Residente. Listado filtrado, ordenado y paginado; el Jefe consulta su sector y residentes. |
 | Baja de personal | Permisos de Administrador, Alimentación y Jefe de su propio sector; el Jefe no puede retirar residentes. Con solicitudes o entregas se desactiva y conserva el historial; sin historial se hace baja lógica. Manejo de inexistentes, conflictos y rollback. Corrección cubierta por tests. |
-| Ajustes | Persistencia de elementos por página, mantenimiento y mensaje; formulario administrativo protegido y `GET /api/configuration`. Validación de paginación entre 1 y 25. Falta aplicar algunos parámetros al funcionamiento del sistema. |
-| Catálogos | Existen tablas y datos iniciales de roles, tipos de comida, tipos de menú y tipos de personal. El CRUD administrativo de tipos de menú y tipos de personal es opcional según el DOCX; las consultas de esos catálogos por API sí faltan. |
+| Ajustes | `/settings` usa sesión administrativa; `/api/configuration` exige Bearer. Sectores, personal y usuarios leen la paginación configurable. Mantenimiento bloquea la API operativa con 503 y el mensaje guardado, después de validar el token; autenticación/configuración permanecen disponibles. Comprobado mediante el cliente Flask. |
+| Catálogos | Tablas y datos iniciales existentes. `GET /api/menu-types` y `GET /api/personnel-types` devuelven los catálogos completos en JSON para los tres roles operativos con Bearer. El CRUD administrativo sigue siendo opcional. |
+| API e identidad | Todas las operaciones de la API registrada, salvo login, requieren Bearer; las cookies HTML no autentican la API. Cada endpoint verifica sus roles. Firma, expiración, bloqueo, eliminación y rol vigente se revalidan; `/api/auth/me` incluye sector. Logout persiste la revocación en `tokens_revocados`, probado entre dos instancias con SQLite. Tabla nueva creada al arrancar Flask; no se reinició ni modificó la base de desarrollo en esta tarea. |
 
 ### Pendientes obligatorios, por prioridad
 
 #### P1 — cerrar reglas e integración de los módulos existentes
 
-- [ ] **Autenticación y permisos:** implementar tokens Bearer para la API operativa, con validación, expiración y cierre de sesión. Los endpoints actuales usan `session["user"]`; no procesan tokens. Completar `GET /api/auth/me` con el sector asociado. Mantener las sesiones de servidor para la administración privada.
-- [ ] **Acceso a la administración:** proteger también `/`, que actualmente devuelve 200 sin sesión. Completar el formulario y las rutas HTML de login/logout y verificar Administrador en todas las secciones privadas. Configurar cookies Secure en producción y una clave secreta de entorno sin el valor fijo de respaldo.
-- [ ] **Permisos por acción:** agregar `Permiso.codigo`, la asociación rol–permiso y su verificación en cada acción restringida. Actualmente hay controles por nombre de rol, pero no una implementación de los permisos `modulo_accion`. Revalidar el usuario vigente para que una sesión o token anterior no permita seguir operando después de bloquearlo, eliminarlo o cambiar su rol.
-- [ ] **Entradas y errores:** validar los cuerpos JSON y tipos de campos en un módulo separado, especialmente en login y alta de usuarios. `POST /api/auth/login` con `{}` lanza `AttributeError` antes de validar credenciales. Devolver 400 para entradas inválidas y 409 para duplicados/conflictos, sin excepciones inesperadas ni éxito HTTP ante una operación fallida. En rutas protegidas, comprobar autenticación antes de las reglas de negocio.
-- [ ] **Alta de usuarios:** agregar validación completa, normalización de email, existencia/validez del rol, DNI duplicado, estado inicial y sector obligatorio para Jefe. El servicio actual solo comprueba email y crea la fila con el hash; no recibe ni asigna sector. Controlar `IntegrityError` con rollback en la transacción de alta.
-- [ ] **Edición y baja de usuarios:** impedir que la edición general deje inactivo a un Administrador; actualmente `modificar_user` acepta `activo=False`. Consultar todo el historial del usuario antes de retirarlo y desactivarlo si tiene pedidos, autorizaciones, entregas u operaciones. La baja actual solo contempla pedidos pendientes de un Jefe y luego hace baja lógica. Rechazar operaciones sobre usuarios ya eliminados y corregir los estados HTTP/resultados de los errores de baja.
-- [ ] **Rutas de sectores:** separar el controlador HTML de la API JSON y corregir los nombres de endpoints en `url_for`. Hoy las vistas HTML están registradas dentro de `/api`, como `/api/sectors/list` y `/api/sectors/new`; no reemplazan las consultas JSON requeridas. El formulario de alta falla con `BuildError` porque busca `sectores.create` y el endpoint registrado es `api.sectores.create`.
+- [ ] **Permisos por acción (CRI-13):** agregar `Permiso.codigo`, la asociación rol–permiso y su verificación por `modulo_accion`. Los endpoints disponibles ya verifican roles vigentes mediante Bearer; falta revalidar el usuario vigente de las sesiones HTML para bloqueo, eliminación y cambios de rol, además del modelo de permisos por acción.
+- [ ] **Entradas y errores (CRI-04, CRI-32):** ampliar la revisión a las reglas y transacciones todavía pendientes. Login ya valida objetos y tipos en `core/auth/validators.py`; la API registrada devuelve JSON también en errores HTTP y autentica antes de reglas de negocio. No extrapolar las pruebas a endpoints aún no implementados.
+- [ ] **Alta de usuarios (CRI-09):** incluir el `flush()` y la asociación de sector dentro del manejo de `IntegrityError` de `crear_usuario`, con rollback ante conflictos previos al commit. Validadores, normalización, duplicados, rol y sector ya existen y fueron comprobados por la suite HTML.
+- [ ] **Baja de usuarios (CRI-09, CRI-12):** consultar todo el historial y desactivar cuando haya pedidos, autorizaciones, entregas u operaciones. La baja actual solo contempla pedidos pendientes del Jefe y luego hace baja lógica. Rechazar usuarios ya eliminados y corregir resultados fallidos de baja. La protección de administradores en la edición ya está comprobada; no mantenerla como pendiente.
 - [ ] **Retiro de sectores:** incluir `Personal.sector_id` en `core/sectores/queries.py:tiene_asociaciones`. Hoy solo consulta jefes y pedidos y puede dar de baja lógica un sector con personal asociado. La docstring que afirma que Personal no tiene sector también está desactualizada.
-- [ ] **API de personal:** permitir altas a Servicio de Alimentación y Jefe, con las restricciones del enunciado; actualmente POST solo admite Administrador. Para el Jefe, forzar su sector desde el usuario autenticado y prohibir residentes. Agregar consulta individual y personal de un sector, con controles de rol y pertenencia. Validar filtros inválidos con 400, en lugar de aceptar silenciosamente algunos valores.
-- [ ] **Importación CSV:** el formato documentado, la carga desde la administración, el endpoint `/api/personnel/import`, la pantalla Jinja `/staff/import`, la validación por fila y el informe de procesados/importados/rechazados ya están implementados y cubiertos por pruebas.
-- [ ] **Ajustes aplicados:** hacer que los listados de sectores y personal lean `obtener_elementos_por_pagina()`; actualmente usan `PAGE_SIZE_DEFAULT`, aunque el listado de usuarios ya usa el valor configurado. Aplicar el modo mantenimiento y su mensaje donde corresponda; actualmente se almacenan y exponen, pero no hay control de acceso por mantenimiento.
+- [ ] **API de personal (CRI-34):** completar la comprobación integral de ediciones, integridad e históricos en PostgreSQL. Bearer, alta de Jefe/Alimentación, sector forzado, prohibición de residentes para Jefe, consulta individual, personal por sector y filtros inválidos están cubiertos por tests. El parámetro `fecha` se valida, pero la consulta por sector usa la ficha actual: falta definir/comprobar asignaciones temporales para consultar otras fechas sin simular historial inexistente.
+
+La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/import`, con validación por fila e informe, cubierta por pruebas. `/api/personnel/import` se retiró de la API operativa; no requiere tokens de Administrador. La paginación configurable y el modo mantenimiento ya se aplican a los listados y endpoints disponibles.
 
 #### P2 — implementar el circuito de comidas y su API de Etapa 1
 
@@ -148,9 +146,6 @@ La Etapa 1 incluye tanto la administración privada en Flask/Jinja como la API p
 
 | Familia | Faltante actual |
 | --- | --- |
-| Sectores | `GET /api/sectors`, `GET /api/sectors/{id}`, `GET /api/sectors/{id}/personnel`. |
-| Catálogos | `GET /api/menu-types`, `GET /api/personnel-types`. |
-| Personal | `GET /api/personnel/{id}` y completar permisos de POST; GET de listado, PUT y DELETE ya existen. |
 | Pedidos | `/api/requests`: listado, alta, detalle, modificación y retiro. |
 | Autorizaciones | `/api/authorizations`: listado, detalle, revisión y rechazo. |
 | Cupos | `/api/quotas`: consultas y gestión, con visibilidad por rol. |
@@ -169,19 +164,48 @@ La Etapa 1 incluye tanto la administración privada en Flask/Jinja como la API p
 
 ### Administración HTML y alcance del frontend
 
-- [ ] Completar las pantallas Jinja de login, usuarios y personal, incluida la importación CSV. Ajustes y vistas de sectores ya tienen templates, pero sectores necesita las correcciones de rutas indicadas arriba.
-- [ ] Conectar navegación y acciones reales: `/users`, `/sectors`, `/staff`, `/menu-types`, `/profile` y `/logout` actualmente responden 404. El logout disponible es POST JSON en `/api/auth/logout`. Usar `url_for` y mostrar el rol mediante `current_user.rol`; el layout aún busca `current_user.role`.
+- [ ] Completar las pantallas Jinja de listado, detalle, alta y edición de personal. Login, usuarios, ajustes, sectores e importación CSV ya están registrados y comprobados mediante el cliente Flask; resta la revisión visual responsive de las vistas finales.
+- [ ] Retirar o implementar el enlace `/menu-types` y mostrar el rol mediante `current_user.rol`; el layout aún busca `current_user.role`. `/users`, `/sectors`, `/staff`, `/settings`, perfil `/auth/me` y logout `POST /auth/logout` ya tienen rutas. El panel exige sesión de Administrador.
 - [ ] Verificar validación en cliente, feedback y adaptación a los tres tamaños de pantalla en las vistas finales.
 
 Las interfaces Vue de Jefe, Alimentación y Comedor quedan para Etapa 2. No confundir su ausencia con la falta de su API en Etapa 1. El CRUD de tipos de menú/personal es opcional: la falta de sus pantallas no bloquea por sí sola la entrega; si se ofrecen enlaces, deben funcionar o retirarse de la navegación.
 
-### Evidencia y límites de esta revisión
+### Evidencia histórica de la revisión del 10/10 (no describe los fixes posteriores)
 
 - Se contrastaron el DOCX de Etapa 1, la documentación y las implementaciones actuales de modelos, servicios, consultas, validadores, registro de rutas y templates. No se modificó código de aplicación ni se reinició la base durante esta auditoría.
 - Suite ejecutada: **27 tests aprobados** en SQLite en memoria; tres avisos de deprecación de `Result.tuples()` en consultas de sectores. No implica cobertura completa ni valida concurrencia en PostgreSQL.
 - Inspección de PostgreSQL de solo lectura: **17 tablas**, sin diferencias de nombres de tablas/columnas respecto del metadata de los modelos actuales. No se auditaron exhaustivamente índices, restricciones ni todos los datos históricos.
 - Con el cliente de Flask se comprobó `/` sin sesión = 200, alta de usuario sin sesión = 401, login con `{}` = `AttributeError`, formulario de sector con Administrador = `BuildError`, listado HTML `/api/sectors/list` = 200 y enlaces administrativos indicados = 404.
 - La lista debe actualizarse con cada tarea según la regla inicial. Retirar un pendiente solamente después de comprobar el comportamiento correspondiente.
+
+### Verificación del 11/10/2026 — separación HTML/API y autenticación Bearer
+
+Alcance: controllers registrados, identidad, permisos por rol, formato de
+respuesta, rutas administrativas de sectores y consultas generales/personales.
+Se leyó la consigna DOCX, especialmente la sección API y las reglas de roles.
+No es una evaluación integral de los 39 criterios ni una calificación.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-01, CRI-02 | parcial | Archivos Python modificados revisados con Black, límite de 79 columnas; funciones nuevas de seguridad, consultas y endpoints con docstrings. | No se auditó estilo ni documentación de todo el repositorio. |
+| CRI-04 | parcial | Login y filtros de la API validan estructura/tipos en módulos de core; tests de entradas inválidas, IDs fuera de rango y cuerpos JSON. | Revisar el resto de validadores y transacciones, especialmente alta/baja administrativa de usuarios. |
+| CRI-07, CRI-08 | parcial | Cliente Flask comprueba pantallas administrativas de login, usuarios, ajustes, sectores e importación. Sectores conserva templates y mensajes comunes, ahora fuera de `/api`. | Pantallas restantes de personal, enlaces opcionales, rol en layout y revisión visual responsive. |
+| CRI-13 | parcial | Todas las operaciones registradas de API verifican el rol vigente del usuario del token; tests de Comedor, alcance de Jefe, cookies adulteradas y cambio de rol. Panel restringido a sesión Administrador. | Falta implementar permisos persistidos `modulo_accion` y revalidar sesiones HTML contra el usuario vigente. |
+| CRI-14 | parcial | Se conserva Flask-Session para HTML. Inspección de configuración confirma Secure en producción, secreto aleatorio de desarrollo y secreto de entorno de al menos 32 bytes en producción; test de rechazo de clave débil. | No se ejecutó despliegue HTTPS; resta revalidación de sesiones HTML. |
+| CRI-15 a CRI-18 | parcial | Pantallas de sectores separadas en `/sectors`; suite conserva asignación de jefes, rechazos y conservación de asociaciones. GET del formulario ya no falla por el nombre del Blueprint. | Personal asociado al retirar sectores y revisión integral del módulo, incluida interfaz responsive. |
+| CRI-19 a CRI-23 | parcial | Se conservan servicios/validadores de personal, CSV HTML y pruebas de bajas con históricos. API diferencia permisos de lectura/gestión, residentes y sector del Jefe. | Completar CRUD HTML y comprobación integral de reglas/históricos en PostgreSQL. |
+| CRI-28 | parcial | Sectores y personal usan `obtener_elementos_por_pagina()`; tests verifican página de un elemento. Usuarios ya usaba ese servicio y su suite pasa. | Verificar cada listado futuro del circuito de comidas cuando se implemente. |
+| CRI-29, CRI-30 | cumple en el alcance implementado | Tests de configuración HTML exclusiva de Administrador y de mantenimiento con los tres roles, mensaje configurable y orden 401 antes de 503. | Verificación ejecutada con cliente Flask/SQLite, sin despliegue Vue o PostgreSQL. |
+| CRI-31 | cumple en pruebas SQLite | Login devuelve token usable sin cookies; me incluye sector; firma ajena, claims inválidos, expiración, bloqueo/eliminación y logout se comprueban. Revocación persistente validada entre dos instancias con base SQLite temporal compartida. | No se verificó el arranque ni la tabla nueva en PostgreSQL de desarrollo. |
+| CRI-32 | parcial | Cada operación de API registrada se recorre sin token y con sesión sola: 401 JSON sin redirección. Matriz de respuestas JSON, permisos 403, recursos 404, entradas 400, duplicado 409 y errores 405/413. Preflight CORS no ejecuta negocio. | Familias de comidas todavía no implementadas; no extrapolar esta cobertura a CRI-35 a CRI-39. |
+| CRI-33 | cumple en pruebas SQLite | Sectores activos/todos y detalle inactivo; catálogos completos; configuración, todos con Bearer y roles del DOCX. | Sin verificación del despliegue ni datos actuales de PostgreSQL. |
+| CRI-34 | parcial | Listado/detalle, alta por Jefe y Alimentación, sector forzado, Residentes, bajas históricas, filtros inválidos y prohibiciones de modificación probados. | Revisión integral de ediciones válidas e integridad PostgreSQL; consulta temporal de personal por sector usa la ficha actual, sin historial de asignaciones por fecha. |
+
+- Suite final: **153 pruebas aprobadas**, `poetry run pytest -q -p no:cacheprovider --tb=short`. Permanecen 22 avisos preexistentes de deprecación de `Result.tuples()` en consultas de sectores.
+- Las bases de prueba son SQLite en memoria, más una SQLite temporal aislada para dos instancias. No se ejecutó seed/reset ni se modificó la base de desarrollo. La tabla `tokens_revocados` se agrega mediante `ensure_created()` al próximo arranque normal de Flask.
+- Inspección de `web/api`: no contiene consultas de sesión, renderizado Jinja, flash ni redirecciones. La gestión de usuarios HTML ya estaba migrada en el commit `49c4ef5`; esta tarea conservó ese trabajo.
+- Las rutas HTML antiguas de sectores dentro de `/api` y `/api/personnel/import` devuelven 404 JSON con un token válido; sus acciones administrativas permanecen en `/sectors` y `/staff/import`.
+- La rúbrica original conserva sus 39 filas y sus valores de origen. No se asignaron puntos.
 
 ## Contexto
 
@@ -297,21 +321,19 @@ proyecto/
 │       ├── controllers/              # 🎮 CONTROLADORES HTML / JINJA
 │       │   ├── __init__.py           # Registro central de Blueprints
 │       │   ├── home.py
-│       │   ├── auth.py               # /login, /logout
-│       │   ├── users.py              # /usuarios/...
-│       │   ├── sectores.py            # /sectores/...
-│       │   ├── personal.py            # /personal/...
-│       │   ├── tipos_personal.py
-│       │   └── tipos_menu.py
+│       │   ├── auth.py               # /auth/login, /auth/logout, /auth/me
+│       │   ├── users.py              # /users/...
+│       │   ├── sectores.py           # /sectors/... (HTML administrativo)
+│       │   ├── configuracion.py      # /settings
+│       │   └── personal_admin.py     # /staff y /staff/import
 │       │
 │       ├── api/                      # 🔌 API JSON
 │       │   ├── __init__.py           # Registro de Blueprints de la API
-│       │   ├── users.py
+│       │   ├── auth.py               # Bearer; nunca usa session["user"]
 │       │   ├── sectores.py
 │       │   ├── personal.py
-│       │   ├── tipos_personal.py
-│       │   ├── tipos_menu.py
-│       │   └── ...
+│       │   ├── configuracion.py
+│       │   └── catalogos.py
 │       │
 │       ├── decorators.py             # login_required, permission_required, etc.
 │       │
@@ -606,7 +628,7 @@ Un controlador debe limitarse principalmente a:
 
 No debe contener consultas SQL ni reglas complejas de negocio.
 
-### `src/web/controller`
+### `src/web/api`
 
 Contiene los Blueprints que exponen la API JSON.
 

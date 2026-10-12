@@ -1,168 +1,86 @@
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+"""Consultas JSON de sectores; la gestión HTML está en controllers.sectores."""
 
-from core.sectores import queries, services
-from core.sectores.validators import validar_filtros_listado
-from web.decorators import admin_required
+from flask import Blueprint, g, jsonify, request
+
+from core.auth.services import serializar_usuario_api
+from core.constants import (
+    ROL_JEFE_SERVICIO,
+    ROL_SECTOR_COMEDOR,
+    ROL_SERVICIO_ALIMENTACION,
+)
+from core.personal import services as personal_services
+from core.personal.validators import (
+    validar_filtros_personal,
+    validar_id_recurso,
+)
+from core.sectores import services
+from core.sectores.validators import validar_filtros_api
+from web.api_decorators import ROLES_OPERATIVOS, roles_required
 
 bp = Blueprint("sectores", __name__, url_prefix="/sectors")
 
 
-def _form_data():
-    """Extrae del request los campos del formulario de sector.
-
-    Returns:
-        dict: nombre, descripcion, activo y jefes (lista de ids como string).
-    """
-    return {
-        "nombre": request.form.get("nombre", ""),
-        "descripcion": request.form.get("descripcion", ""),
-        "activo": request.form.get("activo", ""),
-        "jefes": request.form.getlist("jefes"),
-    }
-
-
-def _get_sector_or_404(sector_id):
-    """Obtiene el sector o corta la petición con 404 si no existe."""
-    sector = queries.get_sector_by_id(sector_id)
-    if sector is None:
-        abort(404)
-    return sector
-
-
-def _render_form(form, errores, sector=None, status=200):
-    """Renderiza el formulario de alta (sin `sector`) o de edición.
-
-    Args:
-        form (dict): Valores a mostrar en los campos.
-        errores (dict): Mensajes de error por campo.
-        sector (Sector | None): Sector en edición.
-        status (int): Código HTTP de la respuesta.
-    """
-    jefes_disponibles = queries.listar_jefes_servicio() if sector else []
-    return render_template(
-        "sectores/form.html",
-        form=form,
-        errores=errores,
-        sector=sector,
-        jefes_disponibles=jefes_disponibles,
-    ), status
-
-
-@bp.get("/new")
-@admin_required
-def new():
-    """Muestra el formulario de alta de sector."""
-    return _render_form({"activo": "activo"}, {})
-
-
-@bp.post("/new")
-@admin_required
-def create():
-    """Procesa el alta de un sector.
-
-    Si los datos son válidos crea el sector y redirige con un mensaje de éxito;
-    si no, vuelve a mostrar el formulario con los errores y lo ingresado.
-    """
-    form = _form_data()
-    sector, errores = services.crear_sector(form["nombre"], form["descripcion"], form["activo"])
-
-    if errores:
-        flash("No se pudo crear el sector. Revisá los datos ingresados.", "error")
-        return _render_form(form, errores, status=400)
-
-    flash(f"El sector \"{sector.nombre}\" se creó correctamente.", "success")
-    return redirect(url_for(".new"))
-
-
-@bp.get("/<int:sector_id>/edit")
-@admin_required
-def edit(sector_id):
-    """Muestra el formulario de edición con los datos actuales del sector."""
-    sector = _get_sector_or_404(sector_id)
-    form = {
-        "nombre": sector.nombre,
-        "descripcion": sector.descripcion,
-        "activo": "activo" if sector.activo else "inactivo",
-        "jefes": [str(jefe.id) for jefe in sector.jefes],
-    }
-    return _render_form(form, {}, sector)
-
-
-@bp.post("/<int:sector_id>/edit")
-@admin_required
-def update(sector_id):
-    """Procesa la modificación de un sector.
-
-    Si los datos son válidos guarda los cambios y redirige a la edición con un
-    mensaje de éxito; si no, vuelve a mostrar el formulario con los errores.
-    """
-    sector = _get_sector_or_404(sector_id)
-    form = _form_data()
-    actualizado, errores = services.modificar_sector(
-        sector, form["nombre"], form["descripcion"], form["activo"], form["jefes"]
-    )
-
-    if errores:
-        flash("No se pudo modificar el sector. Revisá los datos ingresados.", "error")
-        return _render_form(form, errores, sector, status=400)
-
-    flash(f"El sector \"{actualizado.nombre}\" se modificó correctamente.", "success")
-    return redirect(url_for(".edit", sector_id=sector_id))
-
-
-@bp.get("/<int:sector_id>/delete")
-@admin_required
-def confirm_delete(sector_id):
-    """Muestra la confirmación para retirar un sector, indicando si se eliminará o desactivará."""
-    sector = _get_sector_or_404(sector_id)
-    accion, error = services.evaluar_retiro(sector)
-    return render_template("sectores/delete.html", sector=sector, accion=accion, error=error)
-
-
-@bp.post("/<int:sector_id>/delete")
-@admin_required
-def delete(sector_id):
-    """Elimina (baja lógica) o desactiva el sector según sus asociaciones.
-
-    Si no se puede retirar, vuelve a mostrar la confirmación con el motivo.
-    """
-    sector = _get_sector_or_404(sector_id)
-    nombre = sector.nombre
-    accion, error = services.retirar_sector(sector)
-
-    if error:
-        return render_template("sectores/delete.html", sector=sector, accion=None, error=error), 409
-
-    if accion == services.RETIRO_ELIMINAR:
-        flash(f"El sector \"{nombre}\" se eliminó correctamente.", "success")
-        return redirect(url_for("home"))
-
-    flash(f"El sector \"{nombre}\" tiene información asociada: se desactivó y se conserva su historial.", "success")
-    return redirect(url_for(".edit", sector_id=sector_id))
-
-
-@bp.get("/list")
-@admin_required
+@bp.get("")
+@roles_required(ROL_SERVICIO_ALIMENTACION, ROL_SECTOR_COMEDOR)
 def index():
-    """Muestra el listado paginado de sectores con filtros combinables y orden.
-
-    Los filtros llegan por query string (nombre, activo, jefe_id, orden, dir,
-    page). Los valores inválidos se ignoran y se informan en el formulario.
-    """
-    filtros, errores = validar_filtros_listado(request.args)
+    """Lista sectores activos por defecto con paginación configurada."""
+    filtros, errores = validar_filtros_api(request.args)
+    if errores:
+        return (
+            jsonify({"error": "Filtros inválidos.", "errores": errores}),
+            400,
+        )
     resultado = services.obtener_listado_sectores(filtros)
+    resultado["sectores"] = [
+        services.serializar_sector(s) for s in resultado["sectores"]
+    ]
+    return jsonify(resultado), 200
 
-    form = {
-        "nombre": filtros["nombre"],
-        "activo": {True: "activo", False: "inactivo"}.get(filtros["activo"], ""),
-        "jefe_id": filtros["jefe_id"],
-        "orden": filtros["orden"],
-        "dir": filtros["direccion"],
-    }
-    return render_template(
-        "sectores/index.html",
-        form=form,
-        errores=errores,
-        jefes_disponibles=queries.listar_jefes_servicio(),
-        **resultado,
+
+@bp.get("/<int:sector_id>")
+@roles_required(ROL_SERVICIO_ALIMENTACION, ROL_SECTOR_COMEDOR)
+def show(sector_id):
+    """Consulta un sector incluso si está inactivo, conservando su trazabilidad."""
+    if not validar_id_recurso(sector_id):
+        return (
+            jsonify({"error": "El identificador de sector no es válido."}),
+            400,
+        )
+    sector = services.obtener_sector(sector_id)
+    if sector is None:
+        return jsonify({"error": "El sector no existe."}), 404
+    return jsonify(services.serializar_sector(sector)), 200
+
+
+@bp.get("/<int:sector_id>/personnel")
+@roles_required(*ROLES_OPERATIVOS)
+def personnel(sector_id):
+    """Consulta personal activo del sector; el Jefe solo accede al propio."""
+    if not validar_id_recurso(sector_id):
+        return (
+            jsonify({"error": "El identificador de sector no es válido."}),
+            400,
+        )
+    usuario = g.current_user
+    if (
+        usuario.rol.nombre == ROL_JEFE_SERVICIO
+        and serializar_usuario_api(usuario)["sector_id"] != sector_id
+    ):
+        return (
+            jsonify({"error": "Solo podés consultar tu propio sector."}),
+            403,
+        )
+    if services.obtener_sector(sector_id) is None:
+        return jsonify({"error": "El sector no existe."}), 404
+    filtros, errores = validar_filtros_personal(request.args)
+    if errores:
+        return (
+            jsonify({"error": "Filtros inválidos.", "errores": errores}),
+            400,
+        )
+    filtros.update(sector_id=sector_id, activo=True)
+    pagina = filtros.pop("pagina")
+    resultado = personal_services.obtener_personal_sector(
+        filtros, pagina=pagina
     )
+    return jsonify(resultado), 200

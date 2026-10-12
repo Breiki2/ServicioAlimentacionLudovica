@@ -1,10 +1,21 @@
 from core.auth.exceptions import IncorrectPasswordError
-from core.users.exceptions import AdminCannotUseApiError, UserBlockedError, UserNotFoundError
+from core.users.exceptions import (
+    AdminCannotUseApiError,
+    UserBlockedError,
+    UserNotFoundError,
+)
 from flask import Blueprint, g, jsonify, request, current_app
-from core.auth.services import autenticar_api, generar_token_api, revocar_token_api
-from web.api_decorators import token_required
+from core.auth.services import (
+    autenticar_api,
+    generar_token_api,
+    revocar_token_api,
+    serializar_usuario_api,
+)
+from core.auth.validators import validar_credenciales
+from web.api_decorators import ROLES_OPERATIVOS, roles_required
 
 bp = Blueprint("api_auth", __name__, url_prefix="/auth")
+
 
 @bp.post("/login")
 def login():
@@ -13,72 +24,81 @@ def login():
     Valida el email y la contraseña, y en caso de error muestra el
     mensaje correspondiente según la excepción levantada.
     """
-    data = request.get_json(silent=True) or {}
-    email = data.get("email", "").strip().lower()
-    password = data.get("password")
-
-    if not email or not password:
-        return jsonify({
-            "error": "Datos inválidos",
-            "description": "El correo electrónico y la contraseña son obligatorios."
-        }), 400
+    data, errores = validar_credenciales(request.get_json(silent=True))
+    if errores:
+        return (
+            jsonify(
+                {
+                    "error": "Datos inválidos",
+                    "errores": errores,
+                }
+            ),
+            400,
+        )
 
     try:
-        user = autenticar_api(email, password)
+        user = autenticar_api(data["email"], data["password"])
         token = generar_token_api(user, current_app.config["SECRET_KEY"])
 
-        return jsonify({
-            "token": token,
-            "user": {
-                "id": user.id,
-                "email": user.email,
-                "nombre": user.nombre,
-                "apellido": user.apellido,
-                "rol": user.rol.nombre
-            }
-        }), 200
-    
+        return (
+            jsonify(
+                {
+                    "token": token,
+                    "user": serializar_usuario_api(user),
+                }
+            ),
+            200,
+        )
+
     except (IncorrectPasswordError, UserNotFoundError):
-        return jsonify({
-            "error": "Credenciales inválidas",
-            "description": "Corre electrónico y/o contraseña incorrectos."
-        }), 401
-    
+        return (
+            jsonify(
+                {
+                    "error": "Credenciales inválidas",
+                    "description": "Corre electrónico y/o contraseña incorrectos.",
+                }
+            ),
+            401,
+        )
+
     except AdminCannotUseApiError:
-        return jsonify({
-            "error": "Acceso no permitido",
-            "description": "El rol Administrador no tiene acceso a la API operativa. Use el panel web de administración."
-        }), 403
-    
+        return (
+            jsonify(
+                {
+                    "error": "Acceso no permitido",
+                    "description": "El rol Administrador no tiene acceso a la API operativa. Use el panel web de administración.",
+                }
+            ),
+            403,
+        )
+
     except UserBlockedError:
-        return jsonify({
-            "error": "Acceso denegado",
-            "description": "El usuario se encuentra bloqueado."
-        }), 403
+        return (
+            jsonify(
+                {
+                    "error": "Acceso denegado",
+                    "description": "El usuario se encuentra bloqueado.",
+                }
+            ),
+            403,
+        )
+
 
 @bp.post("/logout")
-@token_required
+@roles_required(*ROLES_OPERATIVOS)
 def logout():
     """Cierra la sesión del usuario autenticado revocando el token."""
 
-    auth_header = request.headers.get("Authorization", "")
-    _, _, token = auth_header.partition(" ")
-    revocar_token_api(token, current_app.config["SECRET_KEY"])
-    
-    return jsonify({
-        "message": "Sesión cerrada correctamente."
-    }), 200
+    if not revocar_token_api(g.api_token, current_app.config["SECRET_KEY"]):
+        return jsonify({"error": "No se pudo revocar el token."}), 401
+
+    return jsonify({"message": "Sesión cerrada correctamente."}), 200
+
 
 @bp.get("/me")
-@token_required
+@roles_required(*ROLES_OPERATIVOS)
 def me():
     """Retorna los datos del usuario autenticado a partir del token."""
     user = g.current_user
 
-    return jsonify({
-        "id": user.id,
-        "email": user.email,
-        "nombre": user.nombre,
-        "apellido": user.apellido,
-        "rol": user.rol.nombre
-        }), 200
+    return jsonify(serializar_usuario_api(user)), 200
