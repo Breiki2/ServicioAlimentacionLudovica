@@ -25,12 +25,16 @@ def validar_sector(nombre, descripcion, activo):
     if not nombre:
         errores["nombre"] = "El nombre es obligatorio."
     elif len(nombre) > NOMBRE_MAX:
-        errores["nombre"] = f"El nombre no puede superar los {NOMBRE_MAX} caracteres."
+        errores["nombre"] = (
+            f"El nombre no puede superar los {NOMBRE_MAX} caracteres."
+        )
 
     if not descripcion:
         errores["descripcion"] = "La descripción es obligatoria."
     elif len(descripcion) > DESCRIPCION_MAX:
-        errores["descripcion"] = f"La descripción no puede superar los {DESCRIPCION_MAX} caracteres."
+        errores["descripcion"] = (
+            f"La descripción no puede superar los {DESCRIPCION_MAX} caracteres."
+        )
 
     if activo not in ESTADOS_VALIDOS:
         errores["activo"] = "El estado debe ser Activo o Inactivo."
@@ -97,7 +101,9 @@ def validar_filtros_listado(args):
 
     nombre = (args.get("nombre") or "").strip()
     if len(nombre) > NOMBRE_MAX:
-        errores["nombre"] = f"El nombre no puede superar los {NOMBRE_MAX} caracteres."
+        errores["nombre"] = (
+            f"El nombre no puede superar los {NOMBRE_MAX} caracteres."
+        )
         nombre = ""
 
     activo_txt = (args.get("activo") or "").strip().lower()
@@ -134,4 +140,15 @@ def validar_filtros_listado(args):
         "direccion": direccion,
         "pagina": pagina,
     }
+    return filtros, errores
+
+
+def validar_filtros_api(args):
+    """Valida el listado JSON; incluye solo activos salvo estado=todos."""
+    parametros = dict(args)
+    estado = parametros.pop("estado", "activo")
+    filtros, errores = validar_filtros_listado(parametros)
+    if estado not in ("activo", "todos"):
+        errores["estado"] = "El estado debe ser activo o todos."
+    filtros["activo"] = True if estado == "activo" else None
     return filtros, errores

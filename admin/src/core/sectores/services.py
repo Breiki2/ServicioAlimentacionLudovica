@@ -1,7 +1,8 @@
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from core.constants import PAGE_SIZE_DEFAULT, ROL_JEFE_SERVICIO
+from core.constants import ROL_JEFE_SERVICIO
+from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.models.sector import Sector
 from core.sectores import queries
@@ -9,18 +10,24 @@ from core.sectores.validators import validar_ids_jefes, validar_sector
 
 MSG_NOMBRE_DUPLICADO = "Ya existe un sector con ese nombre."
 MSG_JEFE_INEXISTENTE = "Alguno de los responsables seleccionados no existe."
-MSG_DESACTIVAR_CON_JEFES = "No se puede desactivar un sector con usuarios activos asociados."
-MSG_JEFES_EN_SECTOR_INACTIVO = "No se pueden asociar usuarios activos a un sector inactivo."
-MSG_ASIGNAR_EN_SECTOR_INACTIVO = "No se pueden asignar Jefes de Servicio a un sector inactivo."
-MSG_CONFLICTO = "Otro usuario modificó los datos al mismo tiempo. Intentá de nuevo."
-MSG_RETIRO_CON_USUARIOS_ACTIVOS = (
-    "No se puede desactivar el sector porque existen usuarios activos vinculados."
+MSG_DESACTIVAR_CON_JEFES = (
+    "No se puede desactivar un sector con usuarios activos asociados."
 )
-MSG_YA_INACTIVO = (
-    "El sector ya está inactivo y tiene información asociada, por lo que no puede eliminarse."
+MSG_JEFES_EN_SECTOR_INACTIVO = (
+    "No se pueden asociar usuarios activos a un sector inactivo."
 )
+MSG_ASIGNAR_EN_SECTOR_INACTIVO = (
+    "No se pueden asignar Jefes de Servicio a un sector inactivo."
+)
+MSG_CONFLICTO = (
+    "Otro usuario modificó los datos al mismo tiempo. Intentá de nuevo."
+)
+MSG_RETIRO_CON_USUARIOS_ACTIVOS = "No se puede desactivar el sector porque existen usuarios activos vinculados."
+MSG_YA_INACTIVO = "El sector ya está inactivo y tiene información asociada, por lo que no puede eliminarse."
 MSG_SECTOR_INEXISTENTE = "El sector no existe."
-MSG_SECTOR_INACTIVO = "El sector está inactivo y no puede utilizarse para nuevas operaciones."
+MSG_SECTOR_INACTIVO = (
+    "El sector está inactivo y no puede utilizarse para nuevas operaciones."
+)
 
 # Acciones posibles al retirar de uso un sector.
 RETIRO_ELIMINAR = "eliminar"
@@ -41,7 +48,9 @@ def crear_sector(nombre, descripcion, activo):
         mapea cada campo con su mensaje.
     """
     datos, errores = validar_sector(nombre, descripcion, activo)
-    if "nombre" not in errores and queries.get_sector_by_nombre(datos["nombre"]):
+    if "nombre" not in errores and queries.get_sector_by_nombre(
+        datos["nombre"]
+    ):
         errores["nombre"] = MSG_NOMBRE_DUPLICADO
     if errores:
         return None, errores
@@ -86,7 +95,9 @@ def modificar_sector(sector, nombre, descripcion, activo, jefes_ids):
     ids, errores_jefes = validar_ids_jefes(jefes_ids)
     errores |= errores_jefes
 
-    if "nombre" not in errores and queries.get_sector_by_nombre(datos["nombre"], excluir_id=sector_id):
+    if "nombre" not in errores and queries.get_sector_by_nombre(
+        datos["nombre"], excluir_id=sector_id
+    ):
         errores["nombre"] = MSG_NOMBRE_DUPLICADO
 
     if "jefes" not in errores:
@@ -158,7 +169,8 @@ def _validar_jefes(ids, sector_id):
 
     mensajes = [
         f"{u.nombre} {u.apellido} no tiene rol {ROL_JEFE_SERVICIO}."
-        for u in usuarios if u.rol.nombre != ROL_JEFE_SERVICIO
+        for u in usuarios
+        if u.rol.nombre != ROL_JEFE_SERVICIO
     ]
     mensajes += [
         f"{u.nombre} {u.apellido} ya es responsable del sector {s.nombre}."
@@ -243,8 +255,8 @@ def obtener_sector_utilizable(sector_id):
 def obtener_listado_sectores(filtros):
     """Obtiene una página del listado de sectores con su información de paginación.
 
-    Usa `PAGE_SIZE_DEFAULT` como tamaño de página hasta que exista el módulo
-    de Ajustes. Si la página pedida supera la última, devuelve la última.
+    Respeta el tamaño de página configurado. Si la página pedida supera
+    la última, devuelve la última.
 
     Args:
         filtros (dict): Filtros normalizados por `validar_filtros_listado`
@@ -254,7 +266,7 @@ def obtener_listado_sectores(filtros):
         dict: sectores (list[Sector]), total (int), pagina (int),
         total_paginas (int) y por_pagina (int).
     """
-    por_pagina = PAGE_SIZE_DEFAULT
+    por_pagina = obtener_elementos_por_pagina()
     pagina = filtros["pagina"]
     criterios = {
         "nombre": filtros["nombre"],
@@ -277,4 +289,22 @@ def obtener_listado_sectores(filtros):
         "pagina": pagina,
         "total_paginas": total_paginas,
         "por_pagina": por_pagina,
+    }
+
+
+def obtener_sector(sector_id):
+    """Obtiene un sector vigente, incluyendo los desactivados para históricos."""
+    return queries.get_sector_by_id(sector_id)
+
+
+def serializar_sector(sector):
+    """Devuelve los datos públicos de un sector, sin usuarios ni credenciales."""
+    return {
+        "id": sector.id,
+        "nombre": sector.nombre,
+        "descripcion": sector.descripcion,
+        "activo": sector.activo,
+        "estado": "activo" if sector.activo else "inactivo",
+        "fecha_creacion": sector.fecha_creacion.isoformat(),
+        "fecha_modificacion": sector.fecha_modificacion.isoformat(),
     }

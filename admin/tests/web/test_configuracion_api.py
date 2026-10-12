@@ -1,7 +1,7 @@
 """Tests de la API JSON de configuracion."""
 
 
-def test_api_configuracion_requiere_sesion(app):
+def test_api_configuracion_requiere_token(app):
     """Responde 401 si no hay usuario autenticado."""
     client = app.test_client()
 
@@ -11,19 +11,15 @@ def test_api_configuracion_requiere_sesion(app):
     assert response.get_json()["error"] == "No autenticado."
 
 
-def test_api_configuracion_devuelve_defaults_con_sesion(app):
+def test_api_configuracion_devuelve_defaults_con_token(
+    app, usuarios_api, bearer_headers
+):
     """Devuelve la configuracion general para usuarios autenticados."""
     client = app.test_client()
-    with client.session_transaction() as session:
-        session["user"] = {
-            "id": 1,
-            "email": "admin@example.com",
-            "nombre": "Admin",
-            "apellido": "Demo",
-            "rol": "Administrador",
-        }
-
-    response = client.get("/api/configuration")
+    response = client.get(
+        "/api/configuration",
+        headers=bearer_headers(usuarios_api["Servicio de Alimentación"]),
+    )
 
     assert response.status_code == 200
     assert response.get_json() == {

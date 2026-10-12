@@ -1,6 +1,6 @@
 """Bloqueo de la API mientras el sistema está en modo mantenimiento."""
 
-from flask import jsonify, request, session
+from flask import g, jsonify, request
 
 from core.configuracion import services
 from core.constants import ROL_ADMINISTRADOR
@@ -17,12 +17,12 @@ def es_ruta_bloqueable(ruta: str, usuario: dict | None) -> bool:
     """Indica si una ruta debe bloquearse cuando el modo mantenimiento está activo.
 
     Solo se bloquea la API para usuarios autenticados que no son
-    Administradores. Sin sesión no se bloquea, para que el endpoint responda
+    Administradores. Sin token válido no se bloquea, para responder
     401 antes que cualquier otra regla.
 
     Args:
         ruta (str): Path del request.
-        usuario (dict | None): Usuario guardado en la sesión.
+        usuario (dict | None): Identidad validada a partir del token Bearer.
 
     Returns:
         bool: True si corresponde responder con el mensaje de mantenimiento.
@@ -47,12 +47,18 @@ def register_mantenimiento(app):
     @app.before_request
     def bloquear_api_en_mantenimiento():
         """Responde 503 con el mensaje configurado si el sistema está en mantenimiento."""
-        # La API hoy autentica por sesión; si pasa a token Bearer, obtener el usuario igual que ella.
-        if not es_ruta_bloqueable(request.path, session.get("user")):
+        usuario = getattr(g, "current_user", None)
+        identidad = {"rol": usuario.rol.nombre} if usuario else None
+        if not es_ruta_bloqueable(request.path, identidad):
             return None
 
         activo, mensaje = services.estado_mantenimiento()
         if not activo:
             return None
 
-        return jsonify({"error": MSG_SISTEMA_EN_MANTENIMIENTO, "mensaje": mensaje}), 503
+        return (
+            jsonify(
+                {"error": MSG_SISTEMA_EN_MANTENIMIENTO, "mensaje": mensaje}
+            ),
+            503,
+        )

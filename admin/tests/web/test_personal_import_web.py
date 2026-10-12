@@ -12,7 +12,9 @@ def _crear_catalogos():
     """Crea catálogos mínimos y devuelve sus IDs."""
     tipo_fijo = TipoPersonal(nombre="Personal Fijo")
     menu = TipoMenu(nombre="General")
-    sector = Sector(nombre="Laboratorio", descripcion="Sector de prueba", activo=True)
+    sector = Sector(
+        nombre="Laboratorio", descripcion="Sector de prueba", activo=True
+    )
     db.session.add_all([tipo_fijo, menu, sector])
     db.session.commit()
     return tipo_fijo.id, menu.id, sector.id
@@ -40,22 +42,23 @@ def _sesion_admin(client):
         }
 
 
-def test_api_importa_csv_y_devuelve_informe(app):
-    """El endpoint multipart devuelve el informe de la importación."""
+def test_importacion_administrativa_no_se_expone_en_api(
+    app, usuarios_api, bearer_headers
+):
+    """La importación del Administrador queda exclusivamente en HTML."""
     with app.app_context():
         tipo_id, menu_id, sector_id = _crear_catalogos()
 
     client = app.test_client()
-    _sesion_admin(client)
     respuesta = client.post(
         "/api/personnel/import",
+        headers=bearer_headers(usuarios_api["Servicio de Alimentación"]),
         data={"archivo": (_csv(tipo_id, menu_id, sector_id), "personal.csv")},
         content_type="multipart/form-data",
     )
 
-    assert respuesta.status_code == 200
-    assert respuesta.json["procesados"] == 1
-    assert respuesta.json["importados"] == 1
+    assert respuesta.status_code == 404
+    assert respuesta.is_json
 
 
 def test_pantalla_html_muestra_informe(app):

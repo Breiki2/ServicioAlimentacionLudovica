@@ -12,9 +12,21 @@ from core.constants import (
     ROL_SERVICIO_ALIMENTACION,
 )
 from core.database import db
+from core.auth.services import generar_token_api
+from core.users.queries import find_rol_by_nombre
 from core.models import (
-    Autorizacion, Entrega, Estado, Pedido, Personal, Rol, Sector, Solicitud,
-    TipoComida, TipoMenu, TipoPersonal, User,
+    Autorizacion,
+    Entrega,
+    Estado,
+    Pedido,
+    Personal,
+    Rol,
+    Sector,
+    Solicitud,
+    TipoComida,
+    TipoMenu,
+    TipoPersonal,
+    User,
 )
 from core.models.jefe_sector import jefes_sector
 
@@ -32,43 +44,75 @@ def datos_baja(app):
         menu = TipoMenu(nombre="General")
         rol = Rol(nombre=ROL_JEFE_SERVICIO)
         jefe = User(
-            dni=40000000, email="jefe@example.com", nombre="Ana",
-            apellido="Pérez", password_hash="hash-de-prueba", rol=rol,
+            dni=40000000,
+            email="jefe@example.com",
+            nombre="Ana",
+            apellido="Pérez",
+            password_hash="hash-de-prueba",
+            rol=rol,
             activo=True,
         )
         persona = Personal(
-            dni=30000000, nombre="María", apellido="Gómez", estado=True,
-            tipo_personal=tipo_fijo, tipo_menu=menu, sector=sector,
+            dni=30000000,
+            nombre="María",
+            apellido="Gómez",
+            estado=True,
+            tipo_personal=tipo_fijo,
+            tipo_menu=menu,
+            sector=sector,
         )
         otra_persona = Personal(
-            dni=30000001, nombre="Juan", apellido="López", estado=True,
-            tipo_personal=tipo_fijo, tipo_menu=menu, sector=otro_sector,
+            dni=30000001,
+            nombre="Juan",
+            apellido="López",
+            estado=True,
+            tipo_personal=tipo_fijo,
+            tipo_menu=menu,
+            sector=otro_sector,
         )
         residente = Personal(
-            dni=30000002, nombre="Julia", apellido="Ruiz", estado=True,
-            tipo_personal=tipo_residente, tipo_menu=menu,
+            dni=30000002,
+            nombre="Julia",
+            apellido="Ruiz",
+            estado=True,
+            tipo_personal=tipo_residente,
+            tipo_menu=menu,
         )
-        db.session.add_all([
-            sector, otro_sector, jefe, persona, otra_persona, residente
-        ])
+        db.session.add_all(
+            [sector, otro_sector, jefe, persona, otra_persona, residente]
+        )
         db.session.flush()
-        db.session.execute(jefes_sector.insert().values(
-            usuario_id=jefe.id, sector_id=sector.id
-        ))
+        db.session.execute(
+            jefes_sector.insert().values(
+                usuario_id=jefe.id, sector_id=sector.id
+            )
+        )
         db.session.commit()
         return {
-            "persona": persona.id, "otra_persona": otra_persona.id,
-            "residente": residente.id, "jefe": jefe.id,
-            "sector": sector.id, "otro_sector": otro_sector.id,
+            "persona": persona.id,
+            "otra_persona": otra_persona.id,
+            "residente": residente.id,
+            "jefe": jefe.id,
+            "sector": sector.id,
+            "otro_sector": otro_sector.id,
         }
 
 
 def _cliente_autenticado(app, rol, datos):
-    """Guarda el formato real de la sesión, con un sector adulterado."""
+    """Emite Bearer para un usuario real y agrega una sesión adulterada."""
     client = app.test_client()
+    usuario = db.session.get(User, datos["jefe"])
+    rol_modelo = find_rol_by_nombre(rol)
+    if rol_modelo is None:
+        rol_modelo = Rol(nombre=rol)
+    usuario.rol = rol_modelo
+    db.session.commit()
+    token = generar_token_api(usuario, app.config["SECRET_KEY"])
+    client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
     with client.session_transaction() as sesion:
         sesion["user"] = {
-            "id": datos["jefe"], "rol": rol,
+            "id": datos["jefe"],
+            "rol": rol,
             "sector_id": datos["otro_sector"],
         }
     return client
@@ -87,19 +131,25 @@ def _crear_historial(app, datos, con_solicitud):
         if con_solicitud:
             pedido = Pedido(
                 fecha_pedido=datetime(2026, 10, 10),
-                sector_id=datos["sector"], usuario_id=datos["jefe"],
+                sector_id=datos["sector"],
+                usuario_id=datos["jefe"],
                 tipo_comida=TipoComida(nombre="Almuerzo"),
                 Estado=Estado(nombre="autorizado"),
             )
             solicitud = Solicitud(
-                pedido=pedido, personal_id=datos["persona"], entrega=entrega,
+                pedido=pedido,
+                personal_id=datos["persona"],
+                entrega=entrega,
                 tipo_menu=db.session.get(Personal, datos["persona"]).tipo_menu,
             )
-            db.session.add(Autorizacion(
-                solicitud=solicitud, autorizada=True,
-                fecha_autorizacion=datetime(2026, 10, 10),
-                user_id=datos["jefe"],
-            ))
+            db.session.add(
+                Autorizacion(
+                    solicitud=solicitud,
+                    autorizada=True,
+                    fecha_autorizacion=datetime(2026, 10, 10),
+                    user_id=datos["jefe"],
+                )
+            )
         db.session.commit()
 
 
@@ -109,9 +159,7 @@ def test_baja_sin_sesion_responde_401_antes_de_buscar(app):
     assert response.status_code == 401
 
 
-@pytest.mark.parametrize("rol", [
-    ROL_ADMINISTRADOR, ROL_SERVICIO_ALIMENTACION, ROL_JEFE_SERVICIO
-])
+@pytest.mark.parametrize("rol", [ROL_SERVICIO_ALIMENTACION, ROL_JEFE_SERVICIO])
 def test_baja_sin_historial_es_logica(app, datos_baja, rol):
     """Los roles habilitados dan de baja sin el atributo inexistente email."""
     client = _cliente_autenticado(app, rol, datos_baja)
@@ -123,9 +171,10 @@ def test_baja_sin_historial_es_logica(app, datos_baja, rol):
         persona = db.session.get(Personal, datos_baja["persona"])
         assert persona.is_deleted
         assert persona.estado is False
-    assert client.delete(
-        f"/api/personnel/{datos_baja['persona']}"
-    ).status_code == 404
+    assert (
+        client.delete(f"/api/personnel/{datos_baja['persona']}").status_code
+        == 404
+    )
 
 
 @pytest.mark.parametrize("con_solicitud", [False, True])
@@ -134,7 +183,7 @@ def test_baja_con_historial_desactiva_sin_ocultar(
 ):
     """Conserva retiros, solicitudes y autorizaciones existentes."""
     _crear_historial(app, datos_baja, con_solicitud)
-    client = _cliente_autenticado(app, ROL_ADMINISTRADOR, datos_baja)
+    client = _cliente_autenticado(app, ROL_SERVICIO_ALIMENTACION, datos_baja)
     response = client.delete(f"/api/personnel/{datos_baja['persona']}")
     assert response.status_code == 200
     assert "se desactivó" in response.get_json()["message"]
@@ -150,9 +199,7 @@ def test_baja_con_historial_desactiva_sin_ocultar(
             assert db.session.get(Solicitud, 1).personal_id == persona.id
             assert db.session.get(Autorizacion, 1).autorizada is True
     listado = client.get("/api/personnel?activo=false").get_json()
-    assert datos_baja["persona"] in [
-        p["id"] for p in listado["personnel"]
-    ]
+    assert datos_baja["persona"] in [p["id"] for p in listado["personnel"]]
 
 
 @pytest.mark.parametrize("persona", ["otra_persona", "residente"])
@@ -175,23 +222,25 @@ def test_jefe_sin_sector_no_puede_dar_de_baja(app, datos_baja):
         db.session.execute(jefes_sector.delete())
         db.session.commit()
     client = _cliente_autenticado(app, ROL_JEFE_SERVICIO, datos_baja)
-    assert client.delete(
-        f"/api/personnel/{datos_baja['persona']}"
-    ).status_code == 403
+    assert (
+        client.delete(f"/api/personnel/{datos_baja['persona']}").status_code
+        == 403
+    )
 
 
 def test_comedor_no_puede_dar_de_baja(app, datos_baja):
     """El rol Comedor recibe 403 incluso si la persona no existe."""
     client = _cliente_autenticado(app, ROL_SECTOR_COMEDOR, datos_baja)
     assert client.delete("/api/personnel/999").status_code == 403
-    assert client.delete(
-        f"/api/personnel/{datos_baja['persona']}"
-    ).status_code == 403
+    assert (
+        client.delete(f"/api/personnel/{datos_baja['persona']}").status_code
+        == 403
+    )
 
 
 def test_persona_inexistente_responde_404(app, datos_baja):
     """Un usuario habilitado recibe 404 ante una ficha inexistente."""
-    client = _cliente_autenticado(app, ROL_ADMINISTRADOR, datos_baja)
+    client = _cliente_autenticado(app, ROL_SERVICIO_ALIMENTACION, datos_baja)
     assert client.delete("/api/personnel/999").status_code == 404
 
 

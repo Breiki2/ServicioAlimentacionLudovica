@@ -1,34 +1,78 @@
+"""Autenticación Bearer y permisos de la API operativa, sin sesiones HTML."""
+
 from functools import wraps
-from flask import g, jsonify, request, current_app
-from core.auth.services import verificar_token_api  # Función que decodifica y valida expiración
+
+from flask import current_app, g, jsonify, request
+
+from core.auth.services import verificar_token_api
+from core.constants import (
+    ROL_JEFE_SERVICIO,
+    ROL_SECTOR_COMEDOR,
+    ROL_SERVICIO_ALIMENTACION,
+)
+
+ROLES_OPERATIVOS = (
+    ROL_JEFE_SERVICIO,
+    ROL_SERVICIO_ALIMENTACION,
+    ROL_SECTOR_COMEDOR,
+)
+
+
+def autenticar_peticion_api():
+    """Valida el token una vez por petición y carga el usuario vigente en g."""
+    if getattr(g, "current_user", None) is not None:
+        return None
+    partes = request.headers.get("Authorization", "").split()
+    if len(partes) != 2 or partes[0].lower() != "bearer":
+        return (
+            jsonify(
+                {
+                    "error": "No autenticado.",
+                    "description": "Se requiere un token Bearer.",
+                }
+            ),
+            401,
+        )
+    usuario = verificar_token_api(partes[1], current_app.config["SECRET_KEY"])
+    if usuario is None:
+        return jsonify({"error": "Token inválido o expirado."}), 401
+    if usuario.rol.nombre not in ROLES_OPERATIVOS:
+        return (
+            jsonify({"error": "El rol no tiene acceso a la API operativa."}),
+            403,
+        )
+    g.current_user = usuario
+    g.api_token = partes[1]
+    return None
 
 
 def token_required(view):
-    """Protege un endpoint verificando el token Bearer del usuario."""
+    """Exige Bearer; una cookie de sesión nunca sustituye al token."""
 
     @wraps(view)
     def wrapped(*args, **kwargs):
-        auth_header = request.headers.get("Authorization", "")
-        scheme, _, token = auth_header.partition(" ")
-
-        if scheme.lower() != "bearer" or not token:
-            return jsonify({
-                "error": "No autenticado",
-                "description": "Se requiere un token Bearer en la cabecera Authorization."
-            }), 401
-
-        # Valida firma, vigencia y expiración
-        user = verificar_token_api(token, current_app.config["SECRET_KEY"])
-        if not user:
-            return jsonify({
-                "error": "Token inválido o expirado",
-                "description": "El token proporcionado no es válido o ha expirado."
-            }), 401
-
-        # Guarda el usuario autenticado en el contexto global de la petición (g)
-        # para que el endpoint pueda consultar su rol, id y sector:
-        g.current_user = user
-
+        error = autenticar_peticion_api()
+        if error is not None:
+            return error
         return view(*args, **kwargs)
 
     return wrapped
+
+
+def roles_required(*roles):
+    """Verifica autenticación y rol vigente antes de ejecutar el endpoint."""
+
+    def decorate(view):
+        @wraps(view)
+        @token_required
+        def wrapped(*args, **kwargs):
+            if g.current_user.rol.nombre not in roles:
+                return (
+                    jsonify({"error": "No autorizado para esta operación."}),
+                    403,
+                )
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    return decorate
