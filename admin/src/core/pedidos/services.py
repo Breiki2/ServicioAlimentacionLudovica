@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 from sqlalchemy.exc import IntegrityError
 
+from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.models import Pedido, ProgramacionPedido, Solicitud
 from core.pedidos import queries
@@ -16,6 +17,69 @@ _LOGGER = logging.getLogger(__name__)
 MAX_FECHAS_PROGRAMACION = 366
 ESTADO_SOLICITUD_REGULAR = False
 ESTADO_SOLICITUD_EXCEPCION = True
+
+
+def obtener_pedidos(usuario, filtros, pagina=1):
+    sector = queries.obtener_sector_activo_de_jefe(usuario.id)
+    if sector is None:
+        return (
+            {"error": "El Jefe de Servicio no tiene un sector activo asociado."},
+            403,
+        )
+    por_pagina = obtener_elementos_por_pagina()
+    pedidos, total, total_solicitudes, por_comida, por_menu = (
+        queries.listar_pedidos_por_sector(
+            sector.id,
+            filtros,
+            pagina,
+            por_pagina,
+        )
+    )
+    pedidos_json = []
+    for pedido, comida_id, comida_nombre, estado_id, estado_nombre, cantidad in pedidos:
+        estado_normalizado = estado_nombre.strip().lower()
+        estado_api = {
+            "pendiente": "confirmado",
+            "confirmado": "confirmado",
+            "aprobado": "autorizado",
+            "autorizado": "autorizado",
+            "rechazado": "rechazado",
+        }.get(estado_normalizado, estado_normalizado)
+        pedidos_json.append(
+            {
+                "id": pedido.id,
+                "fecha_pedido": pedido.fecha_pedido.isoformat(),
+                "programacion_id": pedido.programacion_id,
+                "sector_id": pedido.sector_id,
+                "usuario_id": pedido.usuario_id,
+                "tipo_comida": {"id": comida_id, "nombre": comida_nombre},
+                "estado": {"id": estado_id, "nombre": estado_api},
+                "total_solicitudes": cantidad,
+            }
+        )
+
+    total_paginas = max(1, (total + por_pagina - 1) // por_pagina)
+    return {
+        "pedidos": pedidos_json,
+        "totales": {
+            "pedidos": total,
+            "solicitudes": total_solicitudes,
+            "por_comida": [
+                {"id": comida_id, "nombre": nombre, "solicitudes": cantidad}
+                for comida_id, nombre, cantidad in por_comida
+            ],
+            "por_tipo_menu": [
+                {"id": menu_id, "nombre": nombre, "solicitudes": cantidad}
+                for menu_id, nombre, cantidad in por_menu
+            ],
+        },
+        "paginacion": {
+            "total": total,
+            "pagina": pagina,
+            "por_pagina": por_pagina,
+            "total_paginas": total_paginas,
+        },
+    }, 200
 
 
 def generar_fechas(periodicidad: str, fecha_inicio: date, fecha_fin: date):

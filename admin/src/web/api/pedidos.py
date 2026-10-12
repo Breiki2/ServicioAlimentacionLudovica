@@ -3,7 +3,8 @@
 from flask import Blueprint, g, jsonify, request
 
 from core.constants import ROL_JEFE_SERVICIO
-from core.pedidos.services import crear_pedido
+from core.pedidos.services import crear_pedido, obtener_pedidos
+from core.pedidos.validators import validar_filtros_pedidos
 from web.api_decorators import roles_required
 
 
@@ -18,3 +19,14 @@ def create_pedido():
     resultado, status = crear_pedido(datos, g.current_user)
     return jsonify(resultado), status
 
+
+@pedidos_bp.get("")
+@roles_required(ROL_JEFE_SERVICIO)
+def get_pedidos():
+    """Lista pedidos filtrados del sector asociado al Jefe autenticado."""
+    filtros, errores = validar_filtros_pedidos(request.args)
+    if errores:
+        return jsonify({"error": "Filtros inválidos.", "errores": errores}), 400
+    pagina = filtros.pop("pagina")
+    resultado, status = obtener_pedidos(g.current_user, filtros, pagina)
+    return jsonify(resultado), status
