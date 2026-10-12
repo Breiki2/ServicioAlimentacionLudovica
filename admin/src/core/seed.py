@@ -13,6 +13,8 @@ from core.constants import (
 )
 from core.database import BaseModel, db
 
+CANTIDAD_CUPO_SEED = 25
+
 
 def _get_or_create(session, model, lookup, **values):
     """Obtiene un registro por sus campos estables o lo crea si falta."""
@@ -49,6 +51,7 @@ def seed_database() -> int:
     try:
         from core.models import (
             Autorizacion,
+            Cupo,
             Entrega,
             Estado,
             Operacion,
@@ -178,6 +181,24 @@ def seed_database() -> int:
             descripcion="Sector cerrado temporalmente para pruebas de validación.",
             activo=False,
         )
+
+        sectores_activos = session.scalars(
+            select(Sector).where(
+                Sector.activo.is_(True),
+                Sector.fecha_eliminacion.is_(None),
+            )
+        ).all()
+        tipos_comida = session.scalars(select(TipoComida)).all()
+        for sector in sectores_activos:
+            for tipo_comida in tipos_comida:
+                ensure(
+                    Cupo,
+                    {
+                        "sector_id": sector.id,
+                        "tipo_comida_id": tipo_comida.id,
+                    },
+                    cantidad=CANTIDAD_CUPO_SEED,
+                )
 
         # ---------------------------------------------------------
         # 5. USUARIOS REPRESENTATIVOS DE CADA ROL
