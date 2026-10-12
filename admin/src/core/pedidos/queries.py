@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from core.database import db
 from core.models import (
+	Autorizacion,
 	Cupo,
 	Estado,
 	Personal,
@@ -13,6 +14,7 @@ from core.models import (
 	Solicitud,
 	TipoComida,
 	TipoMenu,
+	User,
 )
 from core.models.jefe_sector import jefes_sector
 from core.models.pedido import Pedido
@@ -115,6 +117,37 @@ def listar_pedidos_por_sector(sector_id, filtros, pagina, por_pagina):
 	por_menu = db.session.execute(consulta_por_menu).all()
 
 	return pedidos, total_pedidos, total_solicitudes, por_comida, por_menu
+
+
+def obtener_pedido_detalle(request_id):
+	"""Obtiene un pedido con personas, menús y autorizaciones asociadas."""
+	consulta = (
+		select(
+			Pedido,
+			TipoComida,
+			Estado,
+			Sector,
+			User,
+			Solicitud,
+			Personal,
+			TipoMenu,
+			Autorizacion,
+		)
+		.join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+		.join(Estado, Estado.id == Pedido.estado_id)
+		.join(Sector, Sector.id == Pedido.sector_id)
+		.join(User, User.id == Pedido.usuario_id)
+		.outerjoin(Solicitud, Solicitud.pedido_id == Pedido.id)
+		.outerjoin(Personal, Personal.id == Solicitud.personal_id)
+		.outerjoin(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
+		.outerjoin(Autorizacion, Autorizacion.solicitud_id == Solicitud.id)
+		.where(
+			Pedido.id == request_id,
+			Pedido.fecha_eliminacion.is_(None),
+		)
+		.order_by(Solicitud.id, Autorizacion.id)
+	)
+	return db.session.execute(consulta).all()
 
 
 def obtener_sector_activo_de_jefe(usuario_id):
