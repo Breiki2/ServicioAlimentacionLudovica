@@ -164,8 +164,8 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 
 ### Administración HTML y alcance del frontend
 
-- [ ] Completar las pantallas Jinja de listado, detalle, alta y edición de personal. Login, usuarios, ajustes, sectores e importación CSV ya están registrados y comprobados mediante el cliente Flask; resta la revisión visual responsive de las vistas finales.
-- [ ] Retirar o implementar el enlace `/menu-types` y mostrar el rol mediante `current_user.rol`; el layout aún busca `current_user.role`. `/users`, `/sectors`, `/staff`, `/settings`, perfil `/auth/me` y logout `POST /auth/logout` ya tienen rutas. El panel exige sesión de Administrador.
+- [ ] Completar las pantallas Jinja de listado, detalle, alta y edición de personal. Login, usuarios, ajustes, sectores, tipos de menú e importación CSV ya están registrados y comprobados mediante el cliente Flask; resta la revisión visual responsive de las vistas finales.
+- [x] Implementado el enlace `/menu-types` (CRUD completo de tipos de menú con estado activo/inactivo y protección de historial) y corregida la visualización del rol mediante `current_user.rol or current_user.role` en `layout.html`.
 - [ ] Verificar validación en cliente, feedback y adaptación a los tres tamaños de pantalla en las vistas finales.
 
 Las interfaces Vue de Jefe, Alimentación y Comedor quedan para Etapa 2. No confundir su ausencia con la falta de su API en Etapa 1. El CRUD de tipos de menú/personal es opcional: la falta de sus pantallas no bloquea por sí sola la entrega; si se ofrecen enlaces, deben funcionar o retirarse de la navegación.
@@ -254,6 +254,27 @@ evaluación integral de esos criterios.
   previamente sembrados en una base existente no se migraron con este cambio.
 
 - Archivos modificados: `admin/src/core/models/solicitud.py`, `admin/src/core/pedidos/services.py` y `admin/src/core/pedidos/queries.py`. No se agregaron archivos de prueba.
+
+### Verificación del 13/10/2026 — CRUD administrativo de tipos de menú y rol en layout
+
+Alcance: CRUD completo de tipos de menú (`/menu-types`), validadores del lado del
+servidor, modelo con estado activo/inactivo, templates Jinja HTML5 accesibles,
+protección de integridad referencial con desactivación vs eliminación física,
+decorador `@admin_required` y soporte de `current_user.rol` en `layout.html`.
+Criterios contrastados: `CRI-01`, `CRI-02`, `CRI-03`, `CRI-04`, `CRI-05`,
+`CRI-06`, `CRI-07`, `CRI-08`, `CRI-13`, `CRI-14`, `CRI-20` y `CRI-28`.
+
+- Suite ejecutada: **190 pruebas aprobadas** (0 fallas, 22 advertencias preexistentes de `Result.tuples()` en sectores):
+  `poetry run pytest -q -p no:cacheprovider --tb=short`.
+- Se incorporaron 24 pruebas automatizadas nuevas en `tests/core/test_tipos_menu.py`
+  (validadores, normalización, colisión de nombres activos/inactivos, retiro con
+  y sin asociaciones) y `tests/web/test_tipos_menu_controller.py` (control de
+  acceso 401/302 para no autenticados, 403 para roles operativos, listado con
+  búsqueda y filtros de estado activo/inactivo, altas, ediciones y confirmación
+  de retiro/eliminación).
+- Se garantizó en `ensure_created()` la creación aditiva de la columna `activo`
+  en `tipos_menu` para PostgreSQL sin requerir reinicios destructivos.
+
 
 ## Contexto
 
