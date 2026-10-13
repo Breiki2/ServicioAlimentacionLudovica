@@ -139,7 +139,7 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 - [ ] **Regular/Excepción (CRI-27, CRI-36):** clasificar automáticamente y persistir la condición de cada solicitud al incorporarla, según cupo por sector/comida; cada persona consume una unidad independientemente del menú. Recalcular la clasificación al modificar un pedido confirmado. Distinguir esa edición del pedido de una modificación posterior del cupo, que no debe alterar retroactivamente pedidos ya registrados, autorizados o entregados.
 - [ ] **Modelo de solicitudes:** permitir solicitudes todavía no entregadas. `Solicitud.entrega_id` es obligatorio hoy, lo que impide representar correctamente una solicitud pendiente de entrega. Conservar el menú copiado de la ficha; agregar restricciones para evitar inclusiones duplicadas y garantizar la cardinalidad del circuito.
 - [ ] **Pedidos (CRI-35):** la creación periódica nominada por `POST /api/requests` ya está implementada y probada en SQLite: expande fechas, toma el sector del Jefe autenticado, valida personal activo/Fijo/Residente, asigna cupo y rechaza duplicados. Sigue pendiente listar, detallar, modificar y retirar pedidos; limitar modificación/retiro al estado confirmado; verificar migración e integridad/concurrencia en PostgreSQL.
-- [ ] **Autorizaciones (CRI-37):** están implementadas la autorización nominada en `PUT /api/authorizations/<request_id>` y el rechazo total en `POST /api/authorizations/<request_id>/reject`. El PUT exige una decisión por solicitud activa del pedido, persiste persona/menú/decisión/operador/fecha y calcula cantidades sin alterar las solicitudes originales; ambos cambios actualizan el estado del pedido. Siguen pendientes consultas, unicidad por solicitud y verificación integral/concurrente en PostgreSQL; `Autorizacion.solicitud_id` no es único y fecha/operador permiten NULL. El modelo tampoco tiene un campo para persistir el motivo opcional de rechazo.
+- [ ] **Autorizaciones (CRI-37):** están implementados el detalle en `GET /api/authorizations/<request_id>`, la autorización nominada en `PUT /api/authorizations/<request_id>` y el rechazo total en `POST /api/authorizations/<request_id>/reject`. El PUT exige una decisión por solicitud activa del pedido, persiste decisión/operador/fecha y calcula cantidades sin alterar las solicitudes originales. El GET devuelve cantidades pedidas, autorizadas, no autorizadas y pendientes, discriminadas por comida y menú. Siguen pendientes el listado, unicidad por solicitud y verificación integral/concurrente en PostgreSQL; `Autorizacion.solicitud_id` no es único y fecha/operador permiten NULL. El modelo tampoco tiene un campo para persistir el motivo opcional de rechazo.
 - [ ] **Entregas:** implementar consulta de comidas autorizadas y registro de retiro individual o grupal, incluido el responsable que retira por otras personas. Exigir autorización previa, impedir entregas repetidas aun con operaciones concurrentes y registrar fecha/hora/operador en servidor. No modificar autorizaciones ni pedidos históricos.
 - [ ] **Resúmenes:** implementar filtros y agrupamientos de pedidos, autorizaciones y entregas por fecha/período, sector, comida y menú. Separar siempre cantidades pedidas, autorizadas y entregadas, con el alcance de cada rol.
 - [ ] **API pendiente:** implementar las familias de rutas indicadas a continuación con JSON, paginación y controles de acceso. Los modelos o los datos del seed no sustituyen estos endpoints.
@@ -147,7 +147,7 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 | Familia | Faltante actual |
 | --- | --- |
 | Pedidos | `/api/requests`: listado, detalle, modificación y retiro; el POST de alta periódica está implementado, con migración y verificación PostgreSQL pendientes. |
-| Autorizaciones | `/api/authorizations`: autorización nominada de pedido y rechazo total implementados; faltan listado y detalle. |
+| Autorizaciones | `/api/authorizations`: detalle, autorización nominada de pedido y rechazo total implementados; falta el listado. |
 | Cupos | `/api/quotas`: consultas y gestión, con visibilidad por rol. |
 | Comidas autorizadas | `/api/authorized-meals` y consulta por persona. |
 | Entregas | `/api/deliveries`: listado, registro, detalle y resumen. |
@@ -174,9 +174,20 @@ CRI-32, CRI-35, CRI-37 y la trazabilidad de CRI-06; no es evaluación integral.
 | Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
 | --- | --- | --- | --- |
 | CRI-32 | parcial | Ruta protegida con Bearer y rol Servicio de Alimentación. El servicio define 404, 409 y errores de entrada/pertenencia 400 en JSON. Revisión estática del controller, validador y servicio. | No se ejecutaron pruebas de integración para roles, estados ni contratos JSON. |
-| CRI-37 | parcial | Acepta decisiones nominadas por `solicitud_id`, exige pertenencia al pedido y una decisión para cada solicitud activa, guarda usuario/fecha y devuelve solicitudes/personas autorizadas y totales calculados. Actualiza el pedido a `Autorizado`. | No se ejecutaron tests ni se comprobó PostgreSQL/concurrencia; siguen pendientes GET de listado/detalle y unicidad en base de datos. |
+| CRI-37 | parcial | Acepta decisiones nominadas por `solicitud_id`, exige pertenencia al pedido y una decisión para cada solicitud activa, guarda usuario/fecha y devuelve solicitudes/personas autorizadas y totales calculados. Actualiza el pedido a `Autorizado`. | No se ejecutaron tests ni se comprobó PostgreSQL/concurrencia; siguen pendientes GET de listado y unicidad en base de datos. |
 | CRI-35 | parcial | La respuesta de autorización deriva las decisiones de las solicitudes existentes y conserva sus datos originales. | No implementa modificación del pedido ni cubre todo el ciclo de pedidos. |
 | CRI-06 | parcial | Registra usuario y fecha por decisión nominada; los errores se envían a logging. | No registra el evento exitoso en `Operacion`. |
+
+### Verificación del 13/10/2026 — detalle del pedido para autorización
+
+Alcance: `GET /api/authorizations/<request_id>`, acceso por rol y serialización
+de personas/solicitudes con cantidades por comida y menú. Contraste estático con
+CRI-32 y CRI-37; no es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-32 | parcial | Ruta protegida por Bearer y Servicio de Alimentación; servicio devuelve 404 JSON para pedidos inexistentes. Inspección estática del controller y servicio. | No se ejecutaron pruebas de rol, códigos HTTP ni serialización. |
+| CRI-37 | parcial | Serializador común entrega personas y solicitudes, cantidades pedidas/autorizadas por comida y menú, y diferencia autorizadas, no autorizadas y pendientes. | No se ejecutaron tests ni se verificó el resultado contra PostgreSQL; sigue pendiente GET de listado. |
 
 #### P3 — trazabilidad, coherencia y cierre técnico
 

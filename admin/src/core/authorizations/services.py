@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 
 from core.authorizations import queries
-from core.authorizations.serializers import serializar_pedido_autorizado
+from core.authorizations.serializers import serializar_detalle_autorizacion
 from core.authorizations.validators import validar_decisiones_autorizacion
 from core.database import db
 from core.models import Autorizacion
@@ -59,6 +59,14 @@ def rechazar_pedido(request_id, usuario):
         db.session.rollback()
         _LOGGER.exception("Error al rechazar el pedido %s", request_id)
         return {"error": "Ocurrió un error interno al rechazar el pedido."}, 500
+
+
+def obtener_detalle_pedido_autorizacion(request_id):
+    """Devuelve el detalle de autorización o 404 si el pedido no existe."""
+    pedido = queries.obtener_pedido_activo(request_id)
+    if pedido is None:
+        return {"error": "El pedido no existe."}, 404
+    return serializar_detalle_autorizacion(pedido.id), 200
 
 
 def autorizar_pedido(request_id, datos, usuario):
@@ -122,9 +130,12 @@ def autorizar_pedido(request_id, datos, usuario):
             )
         pedido.estado_id = estado_autorizado.id
         db.session.flush()
-        resultado = serializar_pedido_autorizado(pedido.id)
+        detalle = serializar_detalle_autorizacion(pedido.id)
         db.session.commit()
-        return resultado, 200
+        return {
+            "message": "Pedido autorizado correctamente.",
+            **detalle,
+        }, 200
     except Exception:
         db.session.rollback()
         _LOGGER.exception("Error al autorizar el pedido %s", request_id)

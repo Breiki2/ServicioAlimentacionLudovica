@@ -3,8 +3,8 @@
 from core.authorizations import queries
 
 
-def serializar_pedido_autorizado(pedido_id):
-    """Construye el pedido actualizado con decisiones y cantidades."""
+def serializar_detalle_autorizacion(pedido_id):
+    """Construye el detalle del pedido y sus cantidades por menú."""
     datos_pedido = queries.obtener_datos_generales_pedido(pedido_id)
     pedido, sector, tipo_comida, estado = datos_pedido
 
@@ -35,6 +35,9 @@ def serializar_pedido_autorizado(pedido_id):
                 detalle["autorizacion"] = {
                     "id": autorizacion.id,
                     "autorizada": autorizacion.autorizada,
+                    "estado": (
+                        "autorizada" if autorizacion.autorizada else "no_autorizada"
+                    ),
                     "fecha": (
                         autorizacion.fecha_autorizacion.isoformat()
                         if autorizacion.fecha_autorizacion
@@ -54,26 +57,33 @@ def serializar_pedido_autorizado(pedido_id):
                 "nombre": menu["nombre"],
                 "pedidas": 0,
                 "autorizadas": 0,
+                "no_autorizadas": 0,
+                "pendientes": 0,
             },
         )
         conteo["pedidas"] += 1
-        if solicitud["autorizacion"]["autorizada"]:
+        autorizacion = solicitud["autorizacion"]
+        if autorizacion is None:
+            conteo["pendientes"] += 1
+        elif autorizacion["autorizada"]:
             conteo["autorizadas"] += 1
+        else:
+            conteo["no_autorizadas"] += 1
 
-    total_autorizado = sum(
-        1
-        for solicitud in solicitudes
-        if solicitud["autorizacion"]["autorizada"]
+    total_autorizado = sum(item["autorizadas"] for item in conteos_menu.values())
+    total_no_autorizado = sum(
+        item["no_autorizadas"] for item in conteos_menu.values()
     )
+    total_pendiente = sum(item["pendientes"] for item in conteos_menu.values())
     por_menu = sorted(conteos_menu.values(), key=lambda item: item["nombre"])
     personas_autorizadas = [
         solicitud
         for solicitud in solicitudes
-        if solicitud["autorizacion"]["autorizada"]
+        if solicitud["autorizacion"] is not None
+        and solicitud["autorizacion"]["autorizada"]
     ]
 
     return {
-        "message": "Pedido autorizado correctamente.",
         "pedido": {
             "id": pedido.id,
             "fecha_pedido": pedido.fecha_pedido.isoformat(),
@@ -102,7 +112,8 @@ def serializar_pedido_autorizado(pedido_id):
             },
             "cantidades_autorizadas": {
                 "total": total_autorizado,
-                "no_autorizadas": len(solicitudes) - total_autorizado,
+                "no_autorizadas": total_no_autorizado,
+                "pendientes": total_pendiente,
                 "por_comida": [
                     {
                         "id": tipo_comida.id,
@@ -115,9 +126,11 @@ def serializar_pedido_autorizado(pedido_id):
                         "id": item["id"],
                         "nombre": item["nombre"],
                         "cantidad": item["autorizadas"],
+                        "no_autorizadas": item["no_autorizadas"],
+                        "pendientes": item["pendientes"],
                     }
                     for item in por_menu
                 ],
             },
-        },
+        }
     }
