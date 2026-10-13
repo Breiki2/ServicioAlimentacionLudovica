@@ -356,6 +356,12 @@ Criterios contrastados: `CRI-01`, `CRI-02`, `CRI-03`, `CRI-04`, `CRI-05`,
 - Se garantizó en `ensure_created()` la creación aditiva de la columna `activo`
   en `tipos_menu` para PostgreSQL sin requerir reinicios destructivos.
 
+## Actualizacion verificada - CRUD cupos en /api 13/10/2026
+
+- CRI-24 y CRI-25: parcialmente implementados. `POST /api/quotas` crea cupos para Servicio de Alimentacion, valida cantidad positiva, sector activo y tipo de comida existente.
+- CRI-32: la nueva ruta usa Bearer, rol vigente y respuestas JSON; las pruebas focalizadas y la suite completa pasaron.
+- La restriccion `uq_cupo_sector_comida` impide duplicar cupos vigentes para el mismo sector y tipo de comida. El seed existente ya es idempotente y no duplica filas.
+- Sigue pendiente el resto del CRUD, busqueda, paginacion y la verificacion de historiales al modificar cupos.
 
 ## Contexto
 
