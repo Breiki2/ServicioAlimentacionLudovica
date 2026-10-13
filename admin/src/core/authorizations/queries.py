@@ -1,22 +1,27 @@
 """Consultas de persistencia para el flujo de autorizaciones."""
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import joinedload
-
 from core.database import db
-from core.models import Autorizacion, Estado, Pedido, Solicitud
+from core.models import (
+    Autorizacion,
+    Estado,
+    Pedido,
+    Personal,
+    Sector,
+    Solicitud,
+    TipoComida,
+    TipoMenu,
+)
 
 
-def obtener_pedido_activo(request_id):
-    """Obtiene un pedido no eliminado junto con su estado actual."""
-    consulta = (
-        select(Pedido)
-        .options(joinedload(Pedido.Estado))
-        .where(
-            Pedido.id == request_id,
-            Pedido.fecha_eliminacion.is_(None),
-        )
+def obtener_pedido_activo(request_id, bloquear=False):
+    """Obtiene un pedido no eliminado y opcionalmente bloquea su fila."""
+    consulta = select(Pedido).where(
+        Pedido.id == request_id,
+        Pedido.fecha_eliminacion.is_(None),
     )
+    if bloquear:
+        consulta = consulta.with_for_update()
     return db.session.scalar(consulta)
 
 
@@ -62,3 +67,31 @@ def obtener_ultima_autorizacion(solicitud_id):
         .limit(1)
     )
     return db.session.scalar(consulta)
+
+
+def obtener_detalle_para_autorizacion(pedido_id):
+    """Obtiene los datos nominados y las autorizaciones de un pedido."""
+    consulta = (
+        select(Solicitud, Personal, TipoMenu, Autorizacion)
+        .join(Personal, Personal.id == Solicitud.personal_id)
+        .join(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
+        .outerjoin(Autorizacion, Autorizacion.solicitud_id == Solicitud.id)
+        .where(
+            Solicitud.pedido_id == pedido_id,
+            Solicitud.fecha_eliminacion.is_(None),
+        )
+        .order_by(Solicitud.id, Autorizacion.id)
+    )
+    return db.session.execute(consulta).all()
+
+
+def obtener_datos_generales_pedido(pedido_id):
+    """Obtiene sector, comida y estado para la respuesta del pedido."""
+    consulta = (
+        select(Pedido, Sector, TipoComida, Estado)
+        .join(Sector, Sector.id == Pedido.sector_id)
+        .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+        .join(Estado, Estado.id == Pedido.estado_id)
+        .where(Pedido.id == pedido_id)
+    )
+    return db.session.execute(consulta).one_or_none()

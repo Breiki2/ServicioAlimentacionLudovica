@@ -3,8 +3,10 @@
 import logging
 from datetime import datetime
 
-from core.database import db
 from core.authorizations import queries
+from core.authorizations.serializers import serializar_pedido_autorizado
+from core.authorizations.validators import validar_decisiones_autorizacion
+from core.database import db
 from core.models import Autorizacion
 
 
@@ -17,7 +19,7 @@ def rechazar_pedido(request_id, usuario):
     Devuelve 404 cuando el pedido no existe, 409 si ya fue autorizado o no
     está confirmado, y 200 al registrar el rechazo.
     """
-    pedido = queries.obtener_pedido_activo(request_id)
+    pedido = queries.obtener_pedido_activo(request_id, bloquear=True)
     if pedido is None:
         return {"error": "El pedido no existe."}, 404
 
@@ -57,3 +59,73 @@ def rechazar_pedido(request_id, usuario):
         db.session.rollback()
         _LOGGER.exception("Error al rechazar el pedido %s", request_id)
         return {"error": "Ocurrió un error interno al rechazar el pedido."}, 500
+
+
+def autorizar_pedido(request_id, datos, usuario):
+    """Registra una decisión nominada para cada solicitud de un pedido."""
+    pedido = queries.obtener_pedido_activo(request_id, bloquear=True)
+    if pedido is None:
+        return {"error": "El pedido no existe."}, 404
+
+    estado_actual = (pedido.Estado.nombre or "").strip().casefold()
+    if estado_actual in {"autorizado", "rechazado"} or (
+        queries.pedido_tiene_autorizaciones_positivas(pedido.id)
+    ):
+        return {"error": "El pedido ya fue autorizado o rechazado."}, 409
+    if estado_actual != "confirmado":
+        return {"error": "Solo se pueden autorizar pedidos confirmados."}, 409
+
+    decisiones, errores = validar_decisiones_autorizacion(datos)
+    if errores:
+        return {
+            "error": "Las decisiones de autorización son inválidas.",
+            "errores": errores,
+        }, 400
+
+    solicitudes = queries.listar_solicitudes_activas(pedido.id)
+    ids_pedido = {solicitud.id for solicitud in solicitudes}
+    ids_recibidos = {decision["solicitud_id"] for decision in decisiones}
+    ids_ajenos = sorted(ids_recibidos - ids_pedido)
+    if ids_ajenos:
+        return {
+            "error": "Hay solicitudes que no pertenecen al pedido.",
+            "solicitudes": ids_ajenos,
+        }, 400
+
+    ids_faltantes = sorted(ids_pedido - ids_recibidos)
+    if ids_faltantes:
+        return {
+            "error": "Debe indicarse una decisión para cada solicitud del pedido.",
+            "solicitudes": ids_faltantes,
+        }, 400
+    if not solicitudes:
+        return {"error": "El pedido no tiene solicitudes para autorizar."}, 409
+
+    estado_autorizado = queries.obtener_estado_por_nombre("autorizado")
+    if estado_autorizado is None:
+        return {"error": "No está configurado el estado Autorizado."}, 500
+
+    try:
+        fecha_autorizacion = datetime.now()
+        decisiones_por_id = {
+            decision["solicitud_id"]: decision["autorizada"]
+            for decision in decisiones
+        }
+        for solicitud in solicitudes:
+            db.session.add(
+                Autorizacion(
+                    solicitud_id=solicitud.id,
+                    autorizada=decisiones_por_id[solicitud.id],
+                    fecha_autorizacion=fecha_autorizacion,
+                    user_id=usuario.id,
+                )
+            )
+        pedido.estado_id = estado_autorizado.id
+        db.session.flush()
+        resultado = serializar_pedido_autorizado(pedido.id)
+        db.session.commit()
+        return resultado, 200
+    except Exception:
+        db.session.rollback()
+        _LOGGER.exception("Error al autorizar el pedido %s", request_id)
+        return {"error": "Ocurrió un error interno al autorizar el pedido."}, 500
