@@ -360,6 +360,7 @@ Criterios contrastados: `CRI-01`, `CRI-02`, `CRI-03`, `CRI-04`, `CRI-05`,
 
 - CRI-24 y CRI-25: parcialmente implementados. `POST /api/quotas` crea cupos para Servicio de Alimentacion, valida cantidad positiva, sector activo y tipo de comida existente.
 - CRI-32: la nueva ruta usa Bearer, rol vigente y respuestas JSON; las pruebas focalizadas y la suite completa pasaron.
+- `GET /api/quotas/<cupo_id>` implementado para Servicio de Alimentacion, Jefe de Servicio y Sector Comedor. Devuelve 404 si no existe y limita al Jefe a su sector, con 403 para cupos ajenos. La cobertura focalizada de cupos queda en 14 pruebas aprobadas.
 - La restriccion `uq_cupo_sector_comida` impide duplicar cupos vigentes para el mismo sector y tipo de comida. El seed existente ya es idempotente y no duplica filas.
 - Sigue pendiente el resto del CRUD, busqueda, paginacion y la verificacion de historiales al modificar cupos.
 
