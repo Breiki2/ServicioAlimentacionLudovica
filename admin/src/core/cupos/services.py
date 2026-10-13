@@ -1,0 +1,69 @@
+"""Servicios de negocio para cupos."""
+
+from sqlalchemy.exc import IntegrityError
+
+from core.constants import ROL_JEFE_SERVICIO
+from core.database import db
+from core.models import Cupo
+from core.cupos import queries
+from core.cupos.validators import validar_cupo
+from core.sectores.services import obtener_sector_utilizable
+
+
+def crear_cupo(datos):
+    """Crea un cupo para un sector activo y un tipo de comida existente."""
+    datos, errores = validar_cupo(datos)
+    if errores:
+        return None, errores, 400
+
+    sector, error_sector = obtener_sector_utilizable(datos["sector_id"])
+    if error_sector:
+        return None, {"sector": error_sector}, 400
+
+    comida = queries.obtener_tipo_comida(datos["tipo_comida_id"])
+    if comida is None:
+        return None, {"comida": "El tipo de comida no existe."}, 400
+
+    if queries.obtener_cupo(datos["sector_id"], datos["tipo_comida_id"]):
+        return None, {"general": "Ya existe un cupo para ese sector y comida."}, 409
+
+    cupo = Cupo(
+        sector_id=sector.id,
+        tipo_comida_id=comida.id,
+        cantidad=datos["cantidad"],
+    )
+    db.session.add(cupo)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return None, {"general": "Ya existe un cupo para ese sector y comida."}, 409
+
+    return cupo, {}, 201
+
+
+def serializar_cupo(cupo):
+    """Convierte un cupo persistido a la representación JSON de la API."""
+    return {
+        "id": cupo.id,
+        "sector": {"id": cupo.Sector.id, "nombre": cupo.Sector.nombre},
+        "comida": {
+            "id": cupo.tipo_comida.id,
+            "nombre": cupo.tipo_comida.nombre,
+        },
+        "cantidad": cupo.cantidad,
+    }
+
+
+def obtener_cupo_visible(quota_id, usuario):
+    """Obtiene un cupo respetando el alcance del rol autenticado."""
+    cupo = queries.obtener_cupo_por_id(quota_id)
+    if cupo is None:
+        return None, "El cupo no existe.", 404
+
+    if usuario.rol.nombre == ROL_JEFE_SERVICIO:
+        sector_id = queries.obtener_sector_activo_de_jefe(usuario.id)
+        if sector_id is None or cupo.sector_id != sector_id:
+            return None, "El cupo no pertenece a tu sector.", 403
+
+    return cupo, None, 200

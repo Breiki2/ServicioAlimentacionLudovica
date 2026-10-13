@@ -127,8 +127,8 @@
                         {% if current_user and current_user.email %}
                         <p class="account__meta">{{ current_user.email }}</p>
                         {% endif %}
-                        {% if current_user and current_user.role %}
-                        <p class="account__role">{{ current_user.role }}</p>
+                        {% if current_user and current_user.rol %}
+                        <p class="account__role">{{ current_user.rol }}</p>
                         {% endif %}
                     </div>
                     <ul class="account__list">
@@ -208,7 +208,7 @@
 
             <footer class="app-footer">
                 {% block footer %}
-                <p>&copy; {{ current_year }} Hospital de Niños Sor María Ludovica · Servicio de Alimentación y Dietética</p>
+                <p>&copy; {{ current_year }} Hospital de Niños Sor María Ludovica · Servicio de Alimentación</p>
                 {% endblock %}
             </footer>
         </div>

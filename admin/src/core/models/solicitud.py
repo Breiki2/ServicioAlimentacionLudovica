@@ -1,8 +1,15 @@
-from core.database import BaseModel
+from core.database import BaseModel, SoftDeleteMixin
 from sqlalchemy import ForeignKey, Integer, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from typing import TYPE_CHECKING
 
-class Solicitud(BaseModel):
+if TYPE_CHECKING:
+    from core.models.entrega import Entrega
+    from core.models.pedido import Pedido
+    from core.models.personal import Personal
+    from core.models.tipo_menu import TipoMenu
+
+class Solicitud(BaseModel, SoftDeleteMixin):
     __tablename__ = 'solicitudes'
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

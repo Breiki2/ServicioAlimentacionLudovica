@@ -163,3 +163,73 @@ def validar_datos_pedido(entrada):
 		"personas": personas,
 	}
 	return datos, errores
+
+
+def validar_filtros_pedidos(args):
+	"""Valida filtros y paginación recibidos para consultar pedidos."""
+	errores = {}
+	campos_permitidos = {
+		"fecha_desde",
+		"fecha_hasta",
+		"tipo_comida_id",
+		"tipo_menu_id",
+		"estado",
+		"page",
+	}
+	for campo in args:
+		if campo not in campos_permitidos:
+			if campo == "sector_id":
+				errores[campo] = "El sector se obtiene del usuario autenticado."
+			else:
+				errores[campo] = "El filtro no está permitido."
+
+	fechas = {}
+	for campo in ("fecha_desde", "fecha_hasta"):
+		valor = args.get(campo)
+		fechas[campo] = _validar_fecha_iso(valor) if valor is not None else None
+		if valor is not None and fechas[campo] is None:
+			errores[campo] = "La fecha debe tener formato AAAA-MM-DD."
+	if (
+		fechas["fecha_desde"] is not None
+		and fechas["fecha_hasta"] is not None
+		and fechas["fecha_desde"] > fechas["fecha_hasta"]
+	):
+		errores["fecha_hasta"] = (
+			"La fecha hasta no puede ser anterior a la fecha desde."
+		)
+
+	ids = {}
+	for campo in ("tipo_comida_id", "tipo_menu_id"):
+		valor = args.get(campo)
+		ids[campo] = _validar_id_persona(valor) if valor is not None else None
+		if valor is not None and ids[campo] is None:
+			errores[campo] = "El filtro debe ser un identificador positivo válido."
+
+	estados = {
+		"confirmado": "confirmado",
+		"autorizado": "autorizado",
+		"rechazado": "rechazado",
+	}
+	estado_recibido = args.get("estado")
+	estado = (
+		estados.get(estado_recibido.strip().lower())
+		if isinstance(estado_recibido, str)
+		else None
+	)
+	if estado_recibido is not None and estado is None:
+		errores["estado"] = (
+			"El estado debe ser confirmado, autorizado o rechazado."
+		)
+
+	pagina_raw = args.get("page", "1")
+	pagina = _validar_id_persona(pagina_raw)
+	if pagina is None:
+		errores["page"] = "La página debe ser un entero positivo."
+
+	filtros = {
+		**fechas,
+		**ids,
+		"estado": estado,
+		"pagina": pagina,
+	}
+	return filtros, errores

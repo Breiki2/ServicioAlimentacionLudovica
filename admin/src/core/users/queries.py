@@ -54,14 +54,14 @@ def find_sector_id_by_user_id(user_id: int) -> int | None:
     return db.session.scalar(stmt)
 
 
-def tiene_pedidos_pendientes(user_id: int) -> bool:
-    """Verifica si el usuario tiene pedidos no eliminados en estado pendiente."""
+def tiene_pedidos_confirmados(user_id: int) -> bool:
+    """Verifica si el usuario tiene pedidos confirmados no eliminados."""
     stmt = (
         select(Pedido.id)
         .join(Estado, Estado.id == Pedido.estado_id)
         .where(
             Pedido.usuario_id == user_id,
-            func.lower(Estado.nombre).in_(["pendiente", "confirmado"]),
+            func.lower(Estado.nombre) == "confirmado",
             Pedido.fecha_eliminacion.is_(None),
         )
     )

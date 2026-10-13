@@ -20,7 +20,7 @@ from core.users.queries import (
     find_user_by_email_excluding,
     find_user_by_id,
     listar_usuarios,
-    tiene_pedidos_pendientes,
+    tiene_pedidos_confirmados,
 )
 from core.auth.services import hash_password
 from core.sectores.services import obtener_sector_utilizable
@@ -236,9 +236,11 @@ def soft_delete_user(user_id:int) -> tuple[bool,str]:
     # Los usuarios con rol Administrador no pueden ser eliminados
     if user.rol.nombre == ROL_ADMINISTRADOR:
         raise ValueError(f"El usuario {user.email} tiene rol Administrador y no puede ser eliminado.")
-    # si tiene rol jefe de servicio y tiene pedidos pendientes, no puede ser eliminado
-    if user.rol.nombre == ROL_JEFE_SERVICIO and tiene_pedidos_pendientes(user_id):
-        raise ValueError(f"El jefe de servicio {user.email} tiene pedidos con estado pendiente y no puede ser eliminado.")
+    # Si es Jefe de Servicio con pedidos confirmados, no puede ser eliminado.
+    if user.rol.nombre == ROL_JEFE_SERVICIO and tiene_pedidos_confirmados(user_id):
+        raise ValueError(
+            f"El jefe de servicio {user.email} tiene pedidos confirmados y no puede ser eliminado."
+        )
 
     user.delete()
     try:
