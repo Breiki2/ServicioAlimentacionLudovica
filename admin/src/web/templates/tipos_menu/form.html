@@ -1,0 +1,53 @@
+{#-
+    Formulario de tipo de menú compartido por el alta y la edición.
+-#}
+{% extends "layout.html" %}
+{% set active_page = "menu_types" %}
+{% set titulo = "Editar tipo de menú" if tipo_menu else "Nuevo tipo de menú" %}
+{% block title %}{{ titulo }} | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+    <h1>{{ titulo }}</h1>
+    <section class="card">
+        <form class="form" method="post"
+              action="{{ url_for('.update', tipo_menu_id=tipo_menu.id) if tipo_menu else url_for('.create') }}">
+            {{ field_error("general") }}
+
+            <div class="form__field">
+                <label for="nombre">Nombre <span aria-hidden="true">*</span></label>
+                <input id="nombre" name="nombre" type="text" required maxlength="50"
+                       value="{{ form.nombre or '' }}"
+                       {% if errores.nombre %}aria-invalid="true" aria-describedby="nombre-error"{% endif %}>
+                {{ field_error("nombre") }}
+            </div>
+
+            <fieldset class="form__field" {% if errores.activo %}aria-describedby="activo-error"{% endif %}>
+                <legend>Estado <span aria-hidden="true">*</span></legend>
+                <label class="form__option">
+                    <input type="radio" name="activo" value="activo" required
+                           {% if errores.activo %}aria-invalid="true"{% endif %}
+                           {% if form.activo == "activo" %}checked{% endif %}> Activo
+                </label>
+                <label class="form__option">
+                    <input type="radio" name="activo" value="inactivo"
+                           {% if errores.activo %}aria-invalid="true"{% endif %}
+                           {% if form.activo == "inactivo" %}checked{% endif %}> Inactivo
+                </label>
+                {{ field_error("activo") }}
+            </fieldset>
+
+            <div class="form__actions">
+                <a class="btn btn--secondary" href="{{ url_for('.index') }}">Volver al listado</a>
+                {% if tipo_menu %}
+                <a class="btn btn--danger" href="{{ url_for('.confirm_delete', tipo_menu_id=tipo_menu.id) }}">Eliminar o desactivar</a>
+                {% endif %}
+                <button class="btn" type="submit">{{ "Guardar cambios" if tipo_menu else "Crear tipo de menú" }}</button>
+            </div>
+        </form>
+    </section>
+{% endblock %}
+
