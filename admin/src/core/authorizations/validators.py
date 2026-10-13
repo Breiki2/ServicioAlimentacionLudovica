@@ -1,0 +1,161 @@
+"""Validadores de entradas de la API de autorizaciones."""
+
+from datetime import date
+
+
+ID_MAX = 2_147_483_647
+ESTADOS_PEDIDO = {"confirmado", "autorizado", "rechazado"}
+
+
+def _validar_fecha(valor):
+    """Convierte una fecha ISO estricta o devuelve None."""
+    if (
+        not isinstance(valor, str)
+        or len(valor) != 10
+        or valor[4] != "-"
+        or valor[7] != "-"
+    ):
+        return None
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        return None
+
+
+def _validar_id(valor):
+    """Convierte un entero positivo dentro del rango de la base."""
+    if not isinstance(valor, str):
+        return None
+    texto = valor.strip()
+    if not texto.isascii() or not texto.isdigit():
+        return None
+    numero = int(texto)
+    return numero if 0 < numero <= ID_MAX else None
+
+
+def validar_filtros_autorizacion(args):
+    """Valida filtros de consulta, fecha puntual y paginación."""
+    errores = {}
+    campos_permitidos = {
+        "fecha",
+        "fecha_desde",
+        "fecha_hasta",
+        "sector_id",
+        "tipo_comida_id",
+        "tipo_menu_id",
+        "estado",
+        "page",
+    }
+    for campo in args:
+        if campo not in campos_permitidos:
+            errores[campo] = "El filtro no está permitido."
+
+    fecha = args.get("fecha")
+    fecha_desde = args.get("fecha_desde")
+    fecha_hasta = args.get("fecha_hasta")
+    if fecha is not None and (
+        fecha_desde is not None or fecha_hasta is not None
+    ):
+        errores["fecha"] = "Usá fecha o rango, pero no ambos."
+
+    fechas = {}
+    for campo, valor in (
+        ("fecha", fecha),
+        ("fecha_desde", fecha_desde),
+        ("fecha_hasta", fecha_hasta),
+    ):
+        fechas[campo] = _validar_fecha(valor) if valor is not None else None
+        if valor is not None and fechas[campo] is None:
+            errores[campo] = "La fecha debe tener formato AAAA-MM-DD."
+
+    inicio = fechas["fecha"] or fechas["fecha_desde"]
+    fin = fechas["fecha"] or fechas["fecha_hasta"]
+    if inicio is not None and fin is not None and inicio > fin:
+        errores["fecha_hasta"] = (
+            "La fecha hasta no puede ser anterior a la fecha desde."
+        )
+
+    ids = {}
+    for campo in ("sector_id", "tipo_comida_id", "tipo_menu_id"):
+        valor = args.get(campo)
+        ids[campo] = _validar_id(valor) if valor is not None else None
+        if valor is not None and ids[campo] is None:
+            errores[campo] = (
+                "Debe ser un identificador entero positivo válido."
+            )
+
+    estado = args.get("estado")
+    if estado is not None:
+        estado = estado.strip().casefold() if isinstance(estado, str) else ""
+        if estado not in ESTADOS_PEDIDO:
+            errores["estado"] = (
+                "El estado debe ser confirmado, autorizado o rechazado."
+            )
+
+    pagina = _validar_id(args.get("page", "1"))
+    if pagina is None:
+        errores["page"] = "La página debe ser un entero positivo."
+
+    filtros = {
+        **fechas,
+        **ids,
+        "estado": estado,
+        "pagina": pagina,
+    }
+    return filtros, errores
+
+
+def validar_decisiones_autorizacion(datos):
+    """Valida decisiones nominadas y devuelve IDs junto a su decisión."""
+    errores = {}
+    if not isinstance(datos, dict):
+        return [], {"general": "El cuerpo debe ser un objeto JSON."}
+
+    solicitudes = datos.get("solicitudes")
+    if not isinstance(solicitudes, list) or not solicitudes:
+        return [], {
+            "solicitudes": "Debe enviarse una lista no vacía de solicitudes."
+        }
+
+    decisiones = []
+    ids_vistos = set()
+    for indice, elemento in enumerate(solicitudes):
+        if not isinstance(elemento, dict):
+            errores[f"solicitudes[{indice}]"] = "Debe ser un objeto JSON."
+            continue
+
+        solicitud_id = elemento.get("solicitud_id")
+        autorizada = elemento.get("autorizada")
+        if (
+            isinstance(solicitud_id, bool)
+            or not isinstance(solicitud_id, int)
+            or solicitud_id < 1
+        ):
+            errores[f"solicitudes[{indice}].solicitud_id"] = (
+                "Debe ser un entero positivo."
+            )
+        elif solicitud_id in ids_vistos:
+            errores[f"solicitudes[{indice}].solicitud_id"] = (
+                "La solicitud está repetida."
+            )
+        else:
+            ids_vistos.add(solicitud_id)
+
+        if not isinstance(autorizada, bool):
+            errores[f"solicitudes[{indice}].autorizada"] = (
+                "Debe ser un valor booleano."
+            )
+
+        if (
+            isinstance(solicitud_id, int)
+            and not isinstance(solicitud_id, bool)
+            and solicitud_id > 0
+            and isinstance(autorizada, bool)
+        ):
+            decisiones.append(
+                {"solicitud_id": solicitud_id, "autorizada": autorizada}
+            )
+
+    if errores:
+        return [], errores
+    return decisiones, {}
