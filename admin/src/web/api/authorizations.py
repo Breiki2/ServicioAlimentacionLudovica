@@ -5,13 +5,32 @@ from flask import Blueprint, g, jsonify, request
 from core.authorizations.services import (
     autorizar_pedido,
     obtener_detalle_pedido_autorizacion,
+    listar_pedidos_autorizacion,
     rechazar_pedido,
 )
+from core.authorizations.validators import validar_filtros_autorizacion
 from core.constants import ROL_SERVICIO_ALIMENTACION
 from web.api_decorators import roles_required
 
 
-authorization_bp = Blueprint("authorizations", __name__, url_prefix="/authorizations")
+authorization_bp = Blueprint(
+    "authorizations", __name__, url_prefix="/authorizations"
+)
+
+
+@authorization_bp.get("")
+@roles_required(ROL_SERVICIO_ALIMENTACION)
+def list_authorizations():
+    """Lista pedidos visibles para el Servicio de Alimentación."""
+    filtros, errores = validar_filtros_autorizacion(request.args)
+    if errores:
+        return (
+            jsonify({"error": "Filtros inválidos.", "errores": errores}),
+            400,
+        )
+    pagina = filtros.pop("pagina")
+    resultado, status = listar_pedidos_autorizacion(filtros, pagina)
+    return jsonify(resultado), status
 
 
 @authorization_bp.get("/<int:request_id>")

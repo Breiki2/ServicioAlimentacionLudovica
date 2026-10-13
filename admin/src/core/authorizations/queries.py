@@ -1,6 +1,9 @@
 """Consultas de persistencia para el flujo de autorizaciones."""
 
-from sqlalchemy import func, select
+from datetime import datetime, time
+
+from sqlalchemy import case, func, select
+
 from core.database import db
 from core.models import (
     Autorizacion,
@@ -95,3 +98,139 @@ def obtener_datos_generales_pedido(pedido_id):
         .where(Pedido.id == pedido_id)
     )
     return db.session.execute(consulta).one_or_none()
+
+
+def listar_pedidos_para_autorizacion(filtros, pagina, por_pagina):
+    """Lista pedidos autorizables según filtros y paginación."""
+    condiciones = _condiciones_pedidos_autorizacion(filtros)
+    total = db.session.scalar(
+        select(func.count(Pedido.id)).where(*condiciones)
+    ) or 0
+    consulta = (
+        select(Pedido, Sector, TipoComida, Estado)
+        .join(Sector, Sector.id == Pedido.sector_id)
+        .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+        .join(Estado, Estado.id == Pedido.estado_id)
+        .where(*condiciones)
+        .order_by(Pedido.fecha_pedido.desc(), Pedido.id.desc())
+        .offset((pagina - 1) * por_pagina)
+        .limit(por_pagina)
+    )
+    pedidos = db.session.execute(consulta).all()
+    return pedidos, total
+
+
+def resumir_solicitudes_por_pedido(pedido_ids):
+    """Calcula cantidades pedidas y última decisión por pedido y menú."""
+    if not pedido_ids:
+        return []
+
+    ultima_autorizacion = (
+        select(
+            Autorizacion.solicitud_id.label("solicitud_id"),
+            func.max(Autorizacion.id).label("autorizacion_id"),
+        )
+        .group_by(Autorizacion.solicitud_id)
+        .subquery()
+    )
+    consulta = (
+        select(
+            Pedido.id,
+            TipoComida.id,
+            TipoComida.nombre,
+            TipoMenu.id,
+            TipoMenu.nombre,
+            func.count(Solicitud.id),
+            func.sum(case((Autorizacion.autorizada.is_(True), 1), else_=0)),
+            func.sum(
+                case(
+                    (
+                        Autorizacion.autorizada.is_(False),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ),
+            func.count(Autorizacion.id),
+        )
+        .select_from(Pedido)
+        .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+        .join(Solicitud, Solicitud.pedido_id == Pedido.id)
+        .join(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
+        .outerjoin(
+            ultima_autorizacion,
+            ultima_autorizacion.c.solicitud_id == Solicitud.id,
+        )
+        .outerjoin(
+            Autorizacion,
+            Autorizacion.id == ultima_autorizacion.c.autorizacion_id,
+        )
+        .where(
+            Pedido.id.in_(pedido_ids),
+            Solicitud.fecha_eliminacion.is_(None),
+        )
+        .group_by(
+            Pedido.id,
+            TipoComida.id,
+            TipoComida.nombre,
+            TipoMenu.id,
+            TipoMenu.nombre,
+        )
+        .order_by(Pedido.id, TipoMenu.nombre)
+    )
+    return db.session.execute(consulta).all()
+
+
+def listar_fechas_con_pedidos(filtros):
+    """Devuelve las fechas con pedidos que cumplen los filtros actuales."""
+    consulta = (
+        select(Pedido.fecha_pedido)
+        .where(*_condiciones_pedidos_autorizacion(filtros))
+        .distinct()
+        .order_by(Pedido.fecha_pedido)
+    )
+    fechas = db.session.scalars(consulta).all()
+    return sorted({fecha.date() for fecha in fechas})
+
+
+def _condiciones_pedidos_autorizacion(filtros):
+    """Construye condiciones comunes para listado y fechas disponibles."""
+    solicitudes_activas = select(Solicitud.pedido_id).where(
+        Solicitud.fecha_eliminacion.is_(None)
+    )
+    condiciones = [
+        Pedido.fecha_eliminacion.is_(None),
+        Pedido.id.in_(solicitudes_activas),
+    ]
+
+    fecha = filtros.get("fecha")
+    desde = fecha or filtros.get("fecha_desde")
+    hasta = fecha or filtros.get("fecha_hasta")
+    if desde is not None:
+        condiciones.append(
+            Pedido.fecha_pedido >= datetime.combine(desde, time.min)
+        )
+    if hasta is not None:
+        condiciones.append(
+            Pedido.fecha_pedido <= datetime.combine(hasta, time.max)
+        )
+    if filtros.get("sector_id") is not None:
+        condiciones.append(Pedido.sector_id == filtros["sector_id"])
+    if filtros.get("tipo_comida_id") is not None:
+        condiciones.append(Pedido.tipo_comida_id == filtros["tipo_comida_id"])
+    if filtros.get("tipo_menu_id") is not None:
+        pedidos_con_menu = select(Solicitud.pedido_id).where(
+            Solicitud.tipo_menu_id == filtros["tipo_menu_id"],
+            Solicitud.fecha_eliminacion.is_(None),
+        )
+        condiciones.append(Pedido.id.in_(pedidos_con_menu))
+
+    if filtros.get("estado"):
+        estados = [filtros["estado"]]
+    else:
+        estados = ["confirmado", "autorizado"]
+    estados_ids = select(Estado.id).where(
+        func.lower(Estado.nombre).in_(estados)
+    )
+    condiciones.append(Pedido.estado_id.in_(estados_ids))
+    return condiciones

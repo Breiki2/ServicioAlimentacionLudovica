@@ -4,13 +4,39 @@ import logging
 from datetime import datetime
 
 from core.authorizations import queries
-from core.authorizations.serializers import serializar_detalle_autorizacion
+from core.authorizations.serializers import (
+    serializar_detalle_autorizacion,
+    serializar_listado_autorizaciones,
+)
 from core.authorizations.validators import validar_decisiones_autorizacion
+from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.models import Autorizacion
 
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def listar_pedidos_autorizacion(filtros, pagina):
+    """Devuelve pedidos pendientes/revisados con filtros y paginación."""
+    por_pagina = obtener_elementos_por_pagina()
+    pedidos, total = queries.listar_pedidos_para_autorizacion(
+        filtros,
+        pagina,
+        por_pagina,
+    )
+    pedido_ids = [pedido.id for pedido, _, _, _ in pedidos]
+    resumenes = queries.resumir_solicitudes_por_pedido(pedido_ids)
+    fechas = queries.listar_fechas_con_pedidos(filtros)
+    resultado = serializar_listado_autorizaciones(
+        pedidos,
+        resumenes,
+        fechas,
+        pagina,
+        por_pagina,
+        total,
+    )
+    return resultado, 200
 
 
 def rechazar_pedido(request_id, usuario):
@@ -24,9 +50,10 @@ def rechazar_pedido(request_id, usuario):
         return {"error": "El pedido no existe."}, 404
 
     estado_actual = (pedido.Estado.nombre or "").strip().casefold()
-    if estado_actual == "autorizado" or queries.pedido_tiene_autorizaciones_positivas(
+    tiene_aprobaciones = queries.pedido_tiene_autorizaciones_positivas(
         pedido.id
-    ):
+    )
+    if estado_actual == "autorizado" or tiene_aprobaciones:
         return {"error": "No se puede rechazar un pedido ya autorizado."}, 409
     if estado_actual == "rechazado":
         return {"error": "El pedido ya fue rechazado."}, 409
@@ -58,7 +85,9 @@ def rechazar_pedido(request_id, usuario):
     except Exception:
         db.session.rollback()
         _LOGGER.exception("Error al rechazar el pedido %s", request_id)
-        return {"error": "Ocurrió un error interno al rechazar el pedido."}, 500
+        return {
+            "error": "Ocurrió un error interno al rechazar el pedido."
+        }, 500
 
 
 def obtener_detalle_pedido_autorizacion(request_id):
@@ -103,7 +132,9 @@ def autorizar_pedido(request_id, datos, usuario):
     ids_faltantes = sorted(ids_pedido - ids_recibidos)
     if ids_faltantes:
         return {
-            "error": "Debe indicarse una decisión para cada solicitud del pedido.",
+            "error": (
+                "Debe indicarse una decisión para cada solicitud del pedido."
+            ),
             "solicitudes": ids_faltantes,
         }, 400
     if not solicitudes:
@@ -139,4 +170,6 @@ def autorizar_pedido(request_id, datos, usuario):
     except Exception:
         db.session.rollback()
         _LOGGER.exception("Error al autorizar el pedido %s", request_id)
-        return {"error": "Ocurrió un error interno al autorizar el pedido."}, 500
+        return {
+            "error": "Ocurrió un error interno al autorizar el pedido."
+        }, 500
