@@ -2,6 +2,7 @@
 
 from sqlalchemy.exc import IntegrityError
 
+from core.constants import ROL_JEFE_SERVICIO
 from core.database import db
 from core.models import Cupo
 from core.cupos import queries
@@ -52,3 +53,17 @@ def serializar_cupo(cupo):
         },
         "cantidad": cupo.cantidad,
     }
+
+
+def obtener_cupo_visible(quota_id, usuario):
+    """Obtiene un cupo respetando el alcance del rol autenticado."""
+    cupo = queries.obtener_cupo_por_id(quota_id)
+    if cupo is None:
+        return None, "El cupo no existe.", 404
+
+    if usuario.rol.nombre == ROL_JEFE_SERVICIO:
+        sector_id = queries.obtener_sector_activo_de_jefe(usuario.id)
+        if sector_id is None or cupo.sector_id != sector_id:
+            return None, "El cupo no pertenece a tu sector.", 403
+
+    return cupo, None, 200
