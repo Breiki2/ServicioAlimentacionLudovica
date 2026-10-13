@@ -1,9 +1,15 @@
 from core.database import BaseModel
-from sqlalchemy import ForeignKey, Integer
+from sqlalchemy import ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 class Cupo(BaseModel):
     __tablename__ = 'cupos'
+
+    __table_args__ = (
+        UniqueConstraint(
+            'sector_id', 'tipo_comida_id', name='uq_cupo_sector_comida'
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
