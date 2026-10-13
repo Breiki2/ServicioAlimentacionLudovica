@@ -136,7 +136,8 @@
                         </td>
                         <td>{{ sector.fecha_creacion.strftime("%d/%m/%Y") }}</td>
                         <td>
-                            <a href="{{ url_for('.edit', sector_id=sector.id) }}">Editar<span class="visually-hidden"> {{ sector.nombre }}</span></a>
+                            <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                               href="{{ url_for('.edit', sector_id=sector.id) }}">Editar<span class="visually-hidden"> {{ sector.nombre }}</span></a>
                         </td>
                     </tr>
                     {% endfor %}
