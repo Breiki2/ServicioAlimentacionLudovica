@@ -178,3 +178,54 @@ def test_cupo_inexistente_responde_404(app, usuarios_api, bearer_headers, rol):
     )
     assert respuesta.status_code == 404
     assert respuesta.is_json
+
+
+def test_listado_de_cupos_aplica_filtros_y_paginacion(
+    app, usuarios_api, bearer_headers, datos_cupo
+):
+    client = app.test_client()
+    headers = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    _crear_cupo(client, headers, datos_cupo)
+    _crear_cupo(client, headers, datos_cupo, "ajeno")
+
+    respuesta = client.get(
+        f"/api/quotas?sector_id={datos_cupo['sector']}&tipo_comida_id={datos_cupo['comida']}&page=1",
+        headers=headers,
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json["total"] == 1
+    assert len(respuesta.json["cupos"]) == 1
+    assert respuesta.json["cupos"][0]["sector"]["id"] == datos_cupo["sector"]
+
+
+def test_jefe_lista_solo_su_sector_y_rechaza_filtro_ajeno(
+    app, usuarios_api, bearer_headers, datos_cupo
+):
+    client = app.test_client()
+    alimentacion = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    _crear_cupo(client, alimentacion, datos_cupo)
+    _crear_cupo(client, alimentacion, datos_cupo, "ajeno")
+    jefe = bearer_headers(usuarios_api[ROL_JEFE_SERVICIO])
+
+    propio = client.get("/api/quotas", headers=jefe)
+    ajeno = client.get(
+        f"/api/quotas?sector_id={datos_cupo['ajeno']}", headers=jefe
+    )
+
+    assert propio.status_code == 200
+    assert propio.json["total"] == 1
+    assert propio.json["cupos"][0]["sector"]["id"] == datos_cupo["sector"]
+    assert ajeno.status_code == 403
+
+
+@pytest.mark.parametrize("filtro", ["sector_id=no", "tipo_comida_id=0", "page=0"])
+def test_listado_de_cupos_rechaza_filtros_invalidos(
+    app, usuarios_api, bearer_headers, datos_cupo, filtro
+):
+    respuesta = app.test_client().get(
+        f"/api/quotas?{filtro}",
+        headers=bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR]),
+    )
+    assert respuesta.status_code == 400
+    assert respuesta.is_json

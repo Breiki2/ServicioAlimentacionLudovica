@@ -362,7 +362,21 @@ Criterios contrastados: `CRI-01`, `CRI-02`, `CRI-03`, `CRI-04`, `CRI-05`,
 - CRI-32: la nueva ruta usa Bearer, rol vigente y respuestas JSON; las pruebas focalizadas y la suite completa pasaron.
 - `GET /api/quotas/<cupo_id>` implementado para Servicio de Alimentacion, Jefe de Servicio y Sector Comedor. Devuelve 404 si no existe y limita al Jefe a su sector, con 403 para cupos ajenos. La cobertura focalizada de cupos queda en 14 pruebas aprobadas.
 - La restriccion `uq_cupo_sector_comida` impide duplicar cupos vigentes para el mismo sector y tipo de comida. El seed existente ya es idempotente y no duplica filas.
-- Sigue pendiente el resto del CRUD, busqueda, paginacion y la verificacion de historiales al modificar cupos.
+- `GET /api/quotas` implementado para los tres roles operativos. Acepta filtros por `sector_id`, `tipo_comida_id` y `page`, respeta la paginacion configurada y limita al Jefe de Servicio a su propio sector; un filtro de otro sector devuelve 403.
+- Sigue pendiente el resto del CRUD, orden configurable y la verificacion de historiales al modificar cupos.
+
+## Verificacion del 13/10/2026 — listado de cupos
+
+Alcance: `GET /api/quotas` y el uso de `ROLES_OPERATIVOS` en las consultas de cupos. Contraste con CRI-24, CRI-25, CRI-26, CRI-28 y CRI-32; no es una evaluacion integral.
+
+| Criterio | Estado | Evidencia y comprobacion | Pendiente o limite |
+| --- | --- | --- | --- |
+| CRI-24 | parcial | El listado devuelve sector, comida y cantidad mediante la serializacion existente de `Cupo`. Pruebas focalizadas aprobadas. | El CRUD completo sigue pendiente. |
+| CRI-26 | parcial | `GET /api/quotas` filtra por sector y comida y pagina con el valor de configuracion. Pruebas de filtros y paginacion aprobadas. | Falta orden configurable; actualmente ordena por sector. |
+| CRI-28 | parcial | El servicio reutiliza `obtener_elementos_por_pagina`; la pagina fuera de rango se ajusta a la ultima. | No se ejecuto la suite completa del sistema. |
+| CRI-32 | cumple para este endpoint | Bearer y rol operativo se validan antes de filtros; filtros invalidos devuelven 400 y el alcance ajeno del Jefe devuelve 403 en JSON. `test_cupos_api.py`: 19 aprobadas; `test_api_seguridad.py`: 60 aprobadas. | No certifica otros endpoints ni despliegue PostgreSQL. |
+
+La inspeccion estatica no informo errores en los cinco archivos modificados. La prueba de seguridad mantiene un warning preexistente de `Result.tuples()` en consultas de sectores.
 
 ## Contexto
 
