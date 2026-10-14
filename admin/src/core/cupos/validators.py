@@ -27,3 +27,30 @@ def validar_cupo(datos):
         "tipo_comida_id": comida_id,
         "cantidad": cantidad,
     }, errores
+
+
+def _filtro_id(valor):
+    try:
+        valor = int(str(valor).strip())
+    except (TypeError, ValueError):
+        return None
+    return valor if valor > 0 else None
+
+
+def validar_filtros_api(args):
+    """Valida los filtros de listado de cupos."""
+    errores = {}
+    filtros = {}
+    for campo, alias in (
+        ("sector_id", "sector"),
+        ("tipo_comida_id", "tipo_comida"),
+    ):
+        valor = args.get(campo, args.get(alias))
+        filtros[campo] = _filtro_id(valor) if valor else None
+        if valor and filtros[campo] is None:
+            errores[campo] = "El filtro debe ser un identificador positivo válido."
+
+    filtros["pagina"] = _filtro_id(args.get("page", "1"))
+    if filtros["pagina"] is None:
+        errores["page"] = "La página debe ser un entero positivo."
+    return filtros, errores

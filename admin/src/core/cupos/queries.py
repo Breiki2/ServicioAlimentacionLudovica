@@ -1,6 +1,7 @@
 """Consultas necesarias para la gestión de cupos."""
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
 from core.database import db
 from core.models import Cupo, Sector, TipoComida
@@ -38,3 +39,26 @@ def obtener_sector_activo_de_jefe(usuario_id):
             Sector.fecha_eliminacion.is_(None),
         )
     )
+
+
+def listar_cupos(filtros, pagina, por_pagina):
+    """Lista cupos filtrados y devuelve también el total de coincidencias."""
+    condiciones = [Sector.fecha_eliminacion.is_(None)]
+    if filtros.get("sector_id") is not None:
+        condiciones.append(Cupo.sector_id == filtros["sector_id"])
+    if filtros.get("tipo_comida_id") is not None:
+        condiciones.append(Cupo.tipo_comida_id == filtros["tipo_comida_id"])
+
+    total = db.session.scalar(
+        select(func.count(Cupo.id)).join(Cupo.Sector).where(*condiciones)
+    )
+    stmt = (
+        select(Cupo)
+        .join(Cupo.Sector)
+        .options(selectinload(Cupo.Sector), selectinload(Cupo.tipo_comida))
+        .where(*condiciones)
+        .order_by(func.lower(Sector.nombre), Sector.id, Sector.activo, Cupo.tipo_comida_id, Cupo.id)
+        .offset((pagina - 1) * por_pagina)
+        .limit(por_pagina)
+    )
+    return list(db.session.scalars(stmt)), total
