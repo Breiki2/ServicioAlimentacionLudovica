@@ -3,16 +3,30 @@
 from flask import Blueprint, g, jsonify, request
 
 from core.constants import (
-    ROL_JEFE_SERVICIO,
-    ROL_SECTOR_COMEDOR,
     ROL_SERVICIO_ALIMENTACION,
 )
 from core.cupos import services
+from core.cupos.validators import validar_filtros_api
 from core.personal.validators import validar_id_recurso
-from web.api_decorators import roles_required
+from web.api_decorators import ROLES_OPERATIVOS, roles_required
 
 
 bp = Blueprint("cupos", __name__, url_prefix="/quotas")
+
+
+@bp.get("")
+@roles_required(*ROLES_OPERATIVOS)
+def index():
+    """Lista cupos respetando el alcance del Jefe de Servicio."""
+    filtros, errores = validar_filtros_api(request.args)
+    if errores:
+        return jsonify({"error": "Filtros inválidos.", "errores": errores}), 400
+    resultado, error, status = services.obtener_listado_cupos(
+        filtros, g.current_user
+    )
+    if error:
+        return jsonify({"error": error}), status
+    return jsonify(resultado), status
 
 
 @bp.post("")
@@ -26,11 +40,7 @@ def create_quota():
 
 
 @bp.get("/<int:cupo_id>")
-@roles_required(
-    ROL_SERVICIO_ALIMENTACION,
-    ROL_JEFE_SERVICIO,
-    ROL_SECTOR_COMEDOR,
-)
+@roles_required(*ROLES_OPERATIVOS)
 def show_cupo(cupo_id):
     """Devuelve un cupo respetando el alcance del Jefe de Servicio."""
     if not validar_id_recurso(cupo_id):
