@@ -172,20 +172,55 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 - [ ] **Cupos (CRI-24 a CRI-27):** el modelo `Cupo` está registrado y `seed_database` crea idempotentemente cantidad 25 para cada sector activo no eliminado y cada `TipoComida` existente. Siguen pendientes unicidad y cantidad positiva garantizadas en BD, servicios y CRUD, permisos de Alimentación, consultas por rol, filtros, paginación y orden por sector.
 - [ ] **Regular/Excepción (CRI-27, CRI-36):** clasificar automáticamente y persistir la condición de cada solicitud al incorporarla, según cupo por sector/comida; cada persona consume una unidad independientemente del menú. Recalcular la clasificación al modificar un pedido confirmado. Distinguir esa edición del pedido de una modificación posterior del cupo, que no debe alterar retroactivamente pedidos ya registrados, autorizados o entregados.
 - [ ] **Modelo de solicitudes:** permitir solicitudes todavía no entregadas. `Solicitud.entrega_id` es obligatorio hoy, lo que impide representar correctamente una solicitud pendiente de entrega. Conservar el menú copiado de la ficha; agregar restricciones para evitar inclusiones duplicadas y garantizar la cardinalidad del circuito.
-- [ ] **Pedidos (CRI-35):** la creación periódica nominada por `POST /api/requests` ya está implementada y probada en SQLite: expande fechas, toma el sector del Jefe autenticado, valida personal activo/Fijo/Residente, asigna cupo y rechaza duplicados. Sigue pendiente listar, detallar, modificar y retirar pedidos; limitar modificación/retiro al estado confirmado; verificar migración e integridad/concurrencia en PostgreSQL.
+- [ ] **Pedidos (CRI-35):** la creación periódica nominada por `POST /api/requests` ya está implementada y probada en SQLite: expande fechas, toma el sector del Jefe autenticado, valida personal activo/Fijo/Residente, asigna cupo y rechaza duplicados. `GET /api/requests/{id}` tiene detalle implementado y probado el 14/10: personas, cantidades pedidas/autorizadas separadas, comida, menú, estado, 403 para sector ajeno y 404. Listado y retiro existen por inspección estática. Sigue pendiente implementar la modificación (la HU recibida como PUT solo describe consulta de detalle y no define el cuerpo), comprobar integralmente listado/retiro y verificar migración e integridad/concurrencia en PostgreSQL.
 - [ ] **Autorizaciones (CRI-37):** están implementados el listado paginado y filtrable en `GET /api/authorizations`, el detalle en `GET /api/authorizations/<request_id>`, la autorización nominada en `PUT /api/authorizations/<request_id>` y el rechazo total en `POST /api/authorizations/<request_id>/reject`. El listado expone solo fechas/semanas con pedidos que cumplen los filtros y deriva cantidades de las solicitudes nominadas. El PUT exige una decisión por solicitud activa y conserva los datos originales. Siguen pendientes unicidad por solicitud y verificación integral/concurrente en PostgreSQL; `Autorizacion.solicitud_id` no es único y fecha/operador permiten NULL. El modelo tampoco tiene un campo para persistir el motivo opcional de rechazo.
 - [ ] **Entregas:** implementar consulta de comidas autorizadas y registro de retiro individual o grupal, incluido el responsable que retira por otras personas. Exigir autorización previa, impedir entregas repetidas aun con operaciones concurrentes y registrar fecha/hora/operador en servidor. No modificar autorizaciones ni pedidos históricos.
-- [ ] **Resúmenes:** implementar filtros y agrupamientos de pedidos, autorizaciones y entregas por fecha/período, sector, comida y menú. Separar siempre cantidades pedidas, autorizadas y entregadas, con el alcance de cada rol.
+- [ ] **Resúmenes (CRI-39):** implementados `GET /api/summaries/requests`, `/api/summaries/authorizations` y `/api/summaries/deliveries`, con rango de fechas, sector, comida, menú y agrupamientos día/semana/mes/sector/comida/menú según las HU recibidas. Pedidos admite Alimentación y Jefe con sector forzado; los otros dos solo Alimentación. Tests SQLite verifican totales, diferencias, filtros, agrupamientos e históricos. Sigue pendiente PostgreSQL y el endpoint independiente `/api/deliveries/summary` de la rúbrica.
 - [ ] **API pendiente:** implementar las familias de rutas indicadas a continuación con JSON, paginación y controles de acceso. Los modelos o los datos del seed no sustituyen estos endpoints.
 
 | Familia | Faltante actual |
 | --- | --- |
-| Pedidos | `/api/requests`: listado, detalle, modificación y retiro; el POST de alta periódica está implementado, con migración y verificación PostgreSQL pendientes. |
+| Pedidos | Modificación pendiente de aclarar contrato del PUT; POST y GET detalle probados en SQLite, listado y retiro existentes por inspección; falta comprobación integral y PostgreSQL. |
 | Autorizaciones | `/api/authorizations`: listado paginado, detalle, autorización nominada y rechazo total implementados; faltan pruebas de integración y restricciones de unicidad en base de datos. |
 | Cupos | `/api/quotas`: consultas y gestión, con visibilidad por rol. |
 | Comidas autorizadas | `/api/authorized-meals` y consulta por persona. |
 | Entregas | `/api/deliveries`: listado, registro, detalle y resumen. |
-| Resúmenes | `/api/summaries/requests`, `/authorizations`, `/deliveries`. |
+| Resúmenes | Las tres rutas `/api/summaries/{requests,authorizations,deliveries}` implementadas y probadas en SQLite; falta PostgreSQL y `/api/deliveries/summary`. |
+
+### Verificación del 14/10/2026 — resúmenes de pedidos y autorizaciones, agrupamientos
+
+Alcance: HU de `GET /api/summaries/requests` y
+`GET /api/summaries/authorizations`, filtros compartidos con entregas y
+agrupamientos. La HU recibida como `PUT /api/requests/{request_id}` solo
+describe consulta de detalle, sin cuerpo ni cambios; se pidió aclaración y
+no se agregó un PUT que simule modificar datos.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-04 | cumple en el alcance probado | Validador separado admite `agrupamiento=dia\|semana\|mes\|sector\|comida\|tipo_menu` y los filtros existentes. Tests de agrupamientos inválidos con 400 JSON. | Se admite un agrupamiento por petición; los nombres concretos del parámetro y sus valores se definieron aquí porque la HU no los especifica. |
+| CRI-32 | cumple para estos endpoints en SQLite | Pedidos permite Alimentación/Jefe; autorizaciones y entregas solo Alimentación. Tests de 403 previo a filtros y recorrido Bearer de todas las rutas. El servicio fuerza el sector del Jefe y devuelve 403 ante sector ajeno, inactivo o sin asociación. | No se comprobó despliegue PostgreSQL. |
+| CRI-39 | parcial | Consulta compartida cuenta comidas pedidas, última autorización y solicitudes entregadas. Respuestas separan campos y diferencias globales/por grupo. Tests de los seis agrupamientos en las tres rutas, filtros combinados, totales vacíos, semanas de lunes a domingo y límites de mes/año. | Falta PostgreSQL y `/api/deliveries/summary`. No se implementó el registro de entregas. |
+| CRI-35 | parcial | Test del GET detalle existente verifica personas, estado y cantidades por comida/menú, con pedidas y autorizadas separadas; 403 para pedido ajeno y 404 para inexistente. | PUT pendiente de contrato de entrada y operación real; no se certifica modificación ni todo el CRUD. |
+
+- Sin agrupamiento se conservan las respuestas anteriores de entregas. Pedidos devuelve `pedidas`; autorizaciones devuelve `pedidas`, `autorizadas`, `diferencia`; entregas devuelve `autorizadas`, `entregadas`, `diferencia`.
+- Con agrupamiento se agregan `agrupamiento` y `grupos`. `grupo` es la fecha ISO del día, lunes de la semana o primer día del mes, o el ID de sector/comida/menú. Los filtros de fecha se aplican a `Pedido.fecha_pedido`; el menú y el sector son los guardados en solicitud/pedido.
+- Pruebas focalizadas: **130 aprobadas** (70 de resúmenes/detalle y 60 de seguridad), un aviso preexistente. Suite completa: **279 aprobadas**, 22 avisos preexistentes de `Result.tuples()`.
+- No se modificaron modelos ni datos de desarrollo; no se agregaron dependencias ni se ejecutaron seed/reset o migraciones. Esta verificación actualiza los pendientes de filtros y agrupamientos registrados en el apartado anterior de entregas.
+
+### Verificación del 14/10/2026 — resumen de entregas
+
+Alcance: `GET /api/summaries/deliveries`, registro del Blueprint, validación
+de filtros y consulta de cantidades. No es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-04 | cumple en el alcance probado | Validador separado reutiliza fechas e IDs de autorizaciones; rechaza filtros desconocidos, fecha/rango simultáneos, rango invertido, IDs inválidos, estado y paginación. Tests HTTP con 400 JSON. | Contrastar filtros exactos con la HU del resumen de pedidos; se asumieron fecha/rango, sector, comida y menú. |
+| CRI-32 | cumple para este endpoint en SQLite | Bearer obligatorio y rol exclusivo Servicio de Alimentación; 401/403 antes de validar filtros. Registro incluido en el recorrido automático de seguridad de todas las rutas. | Sin comprobación del despliegue PostgreSQL. |
+| CRI-39 | parcial | Devuelve `autorizadas`, `entregadas` y `diferencia` sobre el mismo conjunto de solicitudes. Usa la última decisión por ID, como el módulo de autorizaciones; cuenta solicitudes con entrega, incluyendo retiros grupales, y devuelve ceros sin datos. Tests verifican filtros combinados, exclusión de pedidos/solicitudes eliminados y conservación de históricos con fichas/sectores inactivos o modificados. | Faltan otros resúmenes y agrupamientos de sus HU. Las fechas filtran `Pedido.fecha_pedido`, no el timestamp del retiro. No se implementó el registro de entregas (CRI-38). |
+
+- Pruebas focalizadas: `poetry run pytest tests/web/test_resumenes_api.py tests/web/test_api_seguridad.py -q -p no:cacheprovider --tb=short`: **85 aprobadas** (25 nuevas y 60 de seguridad), un aviso preexistente de `Result.tuples()`.
+- Suite completa: `poetry run pytest -q -p no:cacheprovider --tb=short`: **234 aprobadas**, 22 avisos preexistentes de `Result.tuples()` en sectores.
+- No se modificaron modelos ni datos de desarrollo, ni se ejecutaron seed/reset o migraciones. Consultas sin commit; no se agregó un servicio intermediario ni dependencias.
 
 ### Verificación del 13/10/2026 — rechazo de pedidos
 
