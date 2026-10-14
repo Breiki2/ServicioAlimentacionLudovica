@@ -169,7 +169,7 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 
 #### P2 — implementar el circuito de comidas y su API de Etapa 1
 
-- [ ] **Cupos (CRI-24 a CRI-27):** el modelo `Cupo` está registrado y `seed_database` crea idempotentemente cantidad 25 para cada sector activo no eliminado y cada `TipoComida` existente. Siguen pendientes unicidad y cantidad positiva garantizadas en BD, servicios y CRUD, permisos de Alimentación, consultas por rol, filtros, paginación y orden por sector.
+- [ ] **Cupos (CRI-24 a CRI-27):** el modelo `Cupo` está registrado y `seed_database` crea idempotentemente cantidad 25 para cada sector activo no eliminado y cada `TipoComida` existente. La API ya tiene creación, detalle, listado y modificación para Servicio de Alimentación; la cantidad positiva, la unicidad sector/comida, la edición de un cupo de sector inactivo y el límite por unión de autorizaciones/entregas del día de modificación están comprobados en SQLite. Siguen pendientes el orden configurable, la comprobación integral en PostgreSQL y el resto de reglas del CRUD.
 - [ ] **Regular/Excepción (CRI-27, CRI-36):** clasificar automáticamente y persistir la condición de cada solicitud al incorporarla, según cupo por sector/comida; cada persona consume una unidad independientemente del menú. Recalcular la clasificación al modificar un pedido confirmado. Distinguir esa edición del pedido de una modificación posterior del cupo, que no debe alterar retroactivamente pedidos ya registrados, autorizados o entregados.
 - [ ] **Modelo de solicitudes:** permitir solicitudes todavía no entregadas. `Solicitud.entrega_id` es obligatorio hoy, lo que impide representar correctamente una solicitud pendiente de entrega. Conservar el menú copiado de la ficha; agregar restricciones para evitar inclusiones duplicadas y garantizar la cardinalidad del circuito.
 - [ ] **Pedidos (CRI-35):** la creación periódica nominada por `POST /api/requests` ya está implementada y probada en SQLite: expande fechas, toma el sector del Jefe autenticado, valida personal activo/Fijo/Residente, asigna cupo y rechaza duplicados. `GET /api/requests/{id}` tiene detalle implementado y probado el 14/10: personas, cantidades pedidas/autorizadas separadas, comida, menú, estado, 403 para sector ajeno y 404. Listado y retiro existen por inspección estática. Sigue pendiente implementar la modificación (la HU recibida como PUT solo describe consulta de detalle y no define el cuerpo), comprobar integralmente listado/retiro y verificar migración e integridad/concurrencia en PostgreSQL.
@@ -182,7 +182,7 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 | --- | --- |
 | Pedidos | Modificación pendiente de aclarar contrato del PUT; POST y GET detalle probados en SQLite, listado y retiro existentes por inspección; falta comprobación integral y PostgreSQL. |
 | Autorizaciones | `/api/authorizations`: listado paginado, detalle, autorización nominada y rechazo total implementados; faltan pruebas de integración y restricciones de unicidad en base de datos. |
-| Cupos | `/api/quotas`: consultas y gestión, con visibilidad por rol. |
+| Cupos | `GET|POST|PUT /api/quotas`: consultas, creación y modificación implementadas; faltan orden configurable y verificación integral en PostgreSQL. |
 | Comidas autorizadas | `/api/authorized-meals` y consulta por persona. |
 | Entregas | `/api/deliveries`: listado, registro, detalle y resumen. |
 | Resúmenes | Las tres rutas `/api/summaries/{requests,authorizations,deliveries}` implementadas y probadas en SQLite; falta PostgreSQL y `/api/deliveries/summary`. |
@@ -412,6 +412,19 @@ Alcance: `GET /api/quotas` y el uso de `ROLES_OPERATIVOS` en las consultas de cu
 | CRI-32 | cumple para este endpoint | Bearer y rol operativo se validan antes de filtros; filtros invalidos devuelven 400 y el alcance ajeno del Jefe devuelve 403 en JSON. `test_cupos_api.py`: 19 aprobadas; `test_api_seguridad.py`: 60 aprobadas. | No certifica otros endpoints ni despliegue PostgreSQL. |
 
 La inspeccion estatica no informo errores en los cinco archivos modificados. La prueba de seguridad mantiene un warning preexistente de `Result.tuples()` en consultas de sectores.
+
+## Verificacion del 14/10/2026 - PUT de cupos
+
+Alcance: `PUT /api/quotas/{quota_id}`, modificación de cupos y su efecto sobre solicitudes ya registradas. Contraste con CRI-24, CRI-25, CRI-27, CRI-32 y la regresión de CRI-36; no es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-24 | parcial | El PUT permite modificar sector, tipo de comida y cantidad para Servicio de Alimentación y devuelve el cupo actualizado. `test_cupos_api.py` cubre alta, permisos, validaciones, conflicto y sector inactivo. | El CRUD de cupos aún no tiene orden configurable y no se verificó en PostgreSQL. |
+| CRI-25 | cumple en el alcance probado | Reutiliza `validar_cupo`; rechaza cantidad no positiva, sector inexistente/inactivo al cambiar de sector y tipo de comida inexistente. También rechaza reducir la cantidad por debajo de la unión de solicitudes autorizadas o entregadas para el sector y comida en la fecha del servidor, contando cada solicitud una sola vez. Un cupo ya asociado a un sector inactivo puede editarse sin reactivar el sector. | Pruebas focalizadas ejecutadas sobre SQLite. |
+| CRI-27 | cumple en el alcance probado | La modificación solo actualiza `Cupo`; una prueba crea una solicitud Regular y otra Excepción, modifica el cupo y verifica que ambas clasificaciones permanezcan iguales. | No se probó concurrencia ni PostgreSQL. |
+| CRI-32 | cumple para este endpoint | `roles_required(ROL_SERVICIO_ALIMENTACION)` valida Bearer y rol antes de la lógica; devuelve 400, 403, 404 y 409 en JSON según el caso. | No certifica otros endpoints ni despliegue PostgreSQL. |
+
+Pruebas ejecutadas: `poetry run pytest tests/core/test_seed_cupos.py tests/web/test_cupos_api.py tests/web/test_pedidos_api.py` - **45 aprobadas**. Incluye regresiones para unión sin duplicados y reducción cuando los compromisos pertenecen a días anteriores. El seed deja para hoy un pedido de Desayuno de Quirófano con 2 solicitudes autorizadas y entregadas; el cupo inicial es 25 y reducirlo a 1 debe responder 400. Diagnósticos de los archivos de código y pruebas modificados: sin errores.
 
 ## Contexto
 
