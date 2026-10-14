@@ -3,6 +3,7 @@
 from sqlalchemy.exc import IntegrityError
 
 from core.constants import ROL_JEFE_SERVICIO
+from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.models import Cupo
 from core.cupos import queries
@@ -46,7 +47,7 @@ def serializar_cupo(cupo):
     """Convierte un cupo persistido a la representación JSON de la API."""
     return {
         "id": cupo.id,
-        "sector": {"id": cupo.Sector.id, "nombre": cupo.Sector.nombre},
+        "sector": {"id": cupo.Sector.id, "nombre": cupo.Sector.nombre, "activo": cupo.Sector.activo},
         "comida": {
             "id": cupo.tipo_comida.id,
             "nombre": cupo.tipo_comida.nombre,
@@ -67,3 +68,29 @@ def obtener_cupo_visible(quota_id, usuario):
             return None, "El cupo no pertenece a tu sector.", 403
 
     return cupo, None, 200
+
+
+def obtener_listado_cupos(filtros, usuario):
+    """Lista cupos aplicando el alcance del rol autenticado."""
+    filtros = filtros.copy()
+    if usuario.rol.nombre == ROL_JEFE_SERVICIO:
+        sector_id = queries.obtener_sector_activo_de_jefe(usuario.id)
+        solicitado = filtros.get("sector_id")
+        if sector_id is None or (solicitado is not None and solicitado != sector_id):
+            return None, "Solo se pueden consultar los cupos de tu propio sector.", 403
+        filtros["sector_id"] = sector_id
+
+    por_pagina = obtener_elementos_por_pagina()
+    pagina = filtros["pagina"]
+    cupos, total = queries.listar_cupos(filtros, pagina, por_pagina)
+    total_paginas = max(1, -(-total // por_pagina))
+    if pagina > total_paginas:
+        pagina = total_paginas
+        cupos, total = queries.listar_cupos(filtros, pagina, por_pagina)
+    return {
+        "cupos": [serializar_cupo(cupo) for cupo in cupos],
+        "total": total,
+        "pagina": pagina,
+        "total_paginas": total_paginas,
+        "por_pagina": por_pagina,
+    }, None, 200
