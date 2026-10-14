@@ -132,6 +132,120 @@ def _crear_cupo(client, headers, datos_cupo, sector_key="sector"):
     return respuesta.json["cupo"]["id"]
 
 
+def test_alimentacion_modifica_cupo(app, usuarios_api, bearer_headers, datos_cupo):
+    client = app.test_client()
+    headers = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    quota_id = _crear_cupo(client, headers, datos_cupo)
+
+    respuesta = client.put(
+        f"/api/quotas/{quota_id}",
+        json={
+            "sector_id": datos_cupo["ajeno"],
+            "tipo_comida_id": datos_cupo["comida"],
+            "cantidad": 7,
+        },
+        headers=headers,
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json["id"] == quota_id
+    assert respuesta.json["sector"]["id"] == datos_cupo["ajeno"]
+    assert respuesta.json["cantidad"] == 7
+
+
+@pytest.mark.parametrize("rol", [ROL_JEFE_SERVICIO, ROL_SECTOR_COMEDOR])
+def test_solo_alimentacion_puede_modificar_cupo(
+    app, usuarios_api, bearer_headers, datos_cupo, rol
+):
+    client = app.test_client()
+    quota_id = _crear_cupo(
+        client,
+        bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+        datos_cupo,
+    )
+
+    respuesta = client.put(
+        f"/api/quotas/{quota_id}",
+        json={
+            "sector_id": datos_cupo["sector"],
+            "tipo_comida_id": datos_cupo["comida"],
+            "cantidad": 7,
+        },
+        headers=bearer_headers(usuarios_api[rol]),
+    )
+
+    assert respuesta.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [{}, {"sector_id": 1, "tipo_comida_id": 1, "cantidad": 0}],
+)
+def test_modificar_cupo_valida_entrada(
+    app, usuarios_api, bearer_headers, datos_cupo, datos
+):
+    client = app.test_client()
+    headers = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    quota_id = _crear_cupo(client, headers, datos_cupo)
+    datos.update(
+        sector_id=datos_cupo["sector"], tipo_comida_id=datos_cupo["comida"]
+    )
+
+    respuesta = client.put(f"/api/quotas/{quota_id}", json=datos, headers=headers)
+
+    assert respuesta.status_code == 400
+    assert respuesta.is_json
+
+
+def test_modificar_cupo_rechaza_combinacion_existente(
+    app, usuarios_api, bearer_headers, datos_cupo
+):
+    client = app.test_client()
+    headers = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    original = _crear_cupo(client, headers, datos_cupo)
+    destino = _crear_cupo(client, headers, datos_cupo, "ajeno")
+
+    respuesta = client.put(
+        f"/api/quotas/{original}",
+        json={
+            "sector_id": datos_cupo["ajeno"],
+            "tipo_comida_id": datos_cupo["comida"],
+            "cantidad": 7,
+        },
+        headers=headers,
+    )
+
+    assert respuesta.status_code == 409
+    assert client.get(f"/api/quotas/{original}", headers=headers).json["cantidad"] == 25
+    assert client.get(f"/api/quotas/{destino}", headers=headers).json["cantidad"] == 25
+
+
+def test_modificar_cupo_de_sector_inactivo_no_reactiva_sector(
+    app, usuarios_api, bearer_headers, datos_cupo
+):
+    client = app.test_client()
+    headers = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    quota_id = _crear_cupo(client, headers, datos_cupo)
+    with app.app_context():
+        sector = db.session.get(Sector, datos_cupo["sector"])
+        sector.activo = False
+        db.session.commit()
+
+    respuesta = client.put(
+        f"/api/quotas/{quota_id}",
+        json={
+            "sector_id": datos_cupo["sector"],
+            "tipo_comida_id": datos_cupo["comida"],
+            "cantidad": 7,
+        },
+        headers=headers,
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json["cantidad"] == 7
+    assert respuesta.json["sector"]["activo"] is False
+
+
 @pytest.mark.parametrize("rol", [ROL_SERVICIO_ALIMENTACION, ROL_SECTOR_COMEDOR])
 def test_alimentacion_y_comedor_obtienen_detalle(
     app, usuarios_api, bearer_headers, datos_cupo, rol

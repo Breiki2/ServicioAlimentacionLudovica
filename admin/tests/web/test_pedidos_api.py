@@ -1,14 +1,17 @@
 """Pruebas del endpoint de creación de pedidos periódicos."""
 
-from datetime import date
+from datetime import date, timedelta
 
+import pytest
 from sqlalchemy import select
 
-from core.constants import ROL_JEFE_SERVICIO
+from core.constants import ROL_JEFE_SERVICIO, ROL_SERVICIO_ALIMENTACION
 from core.database import db
 from core.models import (
+    Autorizacion,
     Cupo,
     Estado,
+    Entrega,
     Personal,
     ProgramacionPedido,
     Sector,
@@ -109,6 +112,168 @@ def test_endpoint_guarda_estado_regular_y_excepcion_segun_el_cupo(
     ).all()
     assert estados == [False, True]
     assert db.session.query(ProgramacionPedido).count() == 1
+
+
+def test_modificar_cupo_no_recalcula_solicitudes_existentes(
+    app, usuarios_api, bearer_headers
+):
+    """La clasificación persistida no cambia al editar el cupo."""
+    datos = _preparar_pedido(app, usuarios_api, cantidad_cupo=1)
+    client = app.test_client()
+    respuesta_pedido = client.post(
+        "/api/requests",
+        json=_payload(datos["personas"], fecha="2026-10-12"),
+        headers=bearer_headers(usuarios_api[ROL_JEFE_SERVICIO]),
+    )
+    assert respuesta_pedido.status_code == 201
+
+    cupo_id = db.session.scalar(
+        select(Cupo.id).where(Cupo.sector_id == datos["sector_id"])
+    )
+    respuesta_cupo = client.put(
+        f"/api/quotas/{cupo_id}",
+        json={
+            "sector_id": datos["sector_id"],
+            "tipo_comida_id": datos["comida_id"],
+            "cantidad": 5,
+        },
+        headers=bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+    )
+
+    assert respuesta_cupo.status_code == 200
+    assert db.session.scalars(select(Solicitud.estado).order_by(Solicitud.id)).all() == [
+        False,
+        True,
+    ]
+
+
+def _crear_pedido_con_compromisos(
+    app, usuarios_api, bearer_headers, entregas, fecha=None, mixto=False
+):
+    """Crea dos autorizaciones o dos entregas para la misma fecha."""
+    datos = _preparar_pedido(app, usuarios_api, cantidad_cupo=1)
+    client = app.test_client()
+    respuesta = client.post(
+        "/api/requests",
+        json=_payload(datos["personas"], fecha=(fecha or date.today()).isoformat()),
+        headers=bearer_headers(usuarios_api[ROL_JEFE_SERVICIO]),
+    )
+    assert respuesta.status_code == 201
+    solicitudes = db.session.scalars(
+        select(Solicitud).order_by(Solicitud.id)
+    ).all()
+    if entregas:
+        for solicitud in solicitudes:
+            solicitud.entrega = Entrega(
+                personal_id=solicitud.personal_id,
+                usuario_id=usuarios_api[ROL_SERVICIO_ALIMENTACION],
+            )
+    elif mixto:
+        solicitudes[1].entrega = Entrega(
+            personal_id=solicitudes[1].personal_id,
+            usuario_id=usuarios_api[ROL_SERVICIO_ALIMENTACION],
+        )
+        db.session.add(
+            Autorizacion(
+                autorizada=True,
+                solicitud_id=solicitudes[0].id,
+                user_id=usuarios_api[ROL_SERVICIO_ALIMENTACION],
+            )
+        )
+    else:
+        db.session.add_all(
+            [
+                Autorizacion(
+                    autorizada=True,
+                    solicitud_id=solicitud.id,
+                    user_id=usuarios_api[ROL_SERVICIO_ALIMENTACION],
+                )
+                for solicitud in solicitudes
+            ]
+        )
+    db.session.commit()
+    return datos
+
+
+@pytest.mark.parametrize("entregas", [False, True])
+def test_no_reduce_cupo_por_autorizaciones_o_entregas(
+    app, usuarios_api, bearer_headers, entregas
+):
+    """Rechaza una cantidad menor al máximo comprometido por fecha."""
+    datos = _crear_pedido_con_compromisos(
+        app, usuarios_api, bearer_headers, entregas
+    )
+    client = app.test_client()
+    cupo_id = db.session.scalar(
+        select(Cupo.id).where(Cupo.sector_id == datos["sector_id"])
+    )
+
+    respuesta = client.put(
+        f"/api/quotas/{cupo_id}",
+        json={
+            "sector_id": datos["sector_id"],
+            "tipo_comida_id": datos["comida_id"],
+            "cantidad": 1,
+        },
+        headers=bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+    )
+
+    assert respuesta.status_code == 400
+    assert respuesta.is_json
+
+
+def test_cuenta_una_vez_autorizaciones_y_entregas_distintas(
+    app, usuarios_api, bearer_headers
+):
+    """La unión de autorizadas y entregadas no duplica solicitudes."""
+    datos = _crear_pedido_con_compromisos(
+        app, usuarios_api, bearer_headers, entregas=False, mixto=True
+    )
+    client = app.test_client()
+    cupo_id = db.session.scalar(
+        select(Cupo.id).where(Cupo.sector_id == datos["sector_id"])
+    )
+
+    respuesta = client.put(
+        f"/api/quotas/{cupo_id}",
+        json={
+            "sector_id": datos["sector_id"],
+            "tipo_comida_id": datos["comida_id"],
+            "cantidad": 1,
+        },
+        headers=bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+    )
+
+    assert respuesta.status_code == 400
+
+
+def test_puede_reducir_cupo_por_compromisos_de_dias_anteriores(
+    app, usuarios_api, bearer_headers
+):
+    """Los compromisos históricos no bloquean una reducción posterior."""
+    datos = _crear_pedido_con_compromisos(
+        app,
+        usuarios_api,
+        bearer_headers,
+        entregas=False,
+        fecha=date.today() - timedelta(days=1),
+    )
+    client = app.test_client()
+    cupo_id = db.session.scalar(
+        select(Cupo.id).where(Cupo.sector_id == datos["sector_id"])
+    )
+
+    respuesta = client.put(
+        f"/api/quotas/{cupo_id}",
+        json={
+            "sector_id": datos["sector_id"],
+            "tipo_comida_id": datos["comida_id"],
+            "cantidad": 1,
+        },
+        headers=bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+    )
+
+    assert respuesta.status_code == 200
 
 
 def test_endpoint_aplica_la_misma_lista_a_cada_comida(app, usuarios_api, bearer_headers):

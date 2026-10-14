@@ -425,6 +425,56 @@ def seed_database() -> int:
             user=usuario_alimentacion,
         )
 
+        # CASO 1B: Pedido de hoy completamente autorizado y entregado.
+        fecha_hoy = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        pedido_desayuno_hoy = ensure(
+            Pedido,
+            {
+                "fecha_pedido": fecha_hoy,
+                "sector_id": sector_quirofano.id,
+                "usuario_id": jefe_quirofano.id,
+                "tipo_comida_id": tipo_desayuno.id,
+                "estado_id": estado_autorizado.id,
+            },
+            Sector=sector_quirofano,
+            Usuario=jefe_quirofano,
+            tipo_comida=tipo_desayuno,
+            Estado=estado_autorizado,
+        )
+
+        for personal in (personal_quirofano_1, personal_quirofano_2):
+            entrega_hoy = ensure(
+                Entrega,
+                {
+                    "fecha": fecha_hoy,
+                    "personal_id": personal.id,
+                    "usuario_id": usuario_comedor.id,
+                },
+                personal=personal,
+                usuario=usuario_comedor,
+            )
+            solicitud_hoy = ensure(
+                Solicitud,
+                {
+                    "pedido_id": pedido_desayuno_hoy.id,
+                    "personal_id": personal.id,
+                    "entrega_id": entrega_hoy.id,
+                    "tipo_menu_id": personal.tipo_menu_id,
+                },
+                pedido=pedido_desayuno_hoy,
+                personal=personal,
+                entrega=entrega_hoy,
+                tipo_menu=personal.tipo_menu,
+                estado=False,
+            )
+            ensure(
+                Autorizacion,
+                {"solicitud_id": solicitud_hoy.id},
+                autorizada=True,
+                fecha_autorizacion=fecha_hoy,
+                user=usuario_alimentacion,
+            )
+
         # CASO 2: Pedido CONFIRMADO (Médicos Internos para hoy, sin entrega aún)
         # Sirve para probar que jefe_internos no pueda eliminarse con pedidos confirmados.
         pedido_confirmado = ensure(

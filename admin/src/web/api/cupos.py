@@ -39,6 +39,21 @@ def create_quota():
     return jsonify({"success": True, "cupo": services.serializar_cupo(cupo)}), status
 
 
+@bp.put("/<int:cupo_id>")
+@roles_required(ROL_SERVICIO_ALIMENTACION)
+def update_quota(cupo_id):
+    """Modifica un cupo para Servicio de Alimentación."""
+    if not validar_id_recurso(cupo_id):
+        return jsonify({"error": "El identificador de cupo no es válido."}), 400
+
+    cupo, errores, status = services.modificar_cupo(
+        cupo_id, request.get_json(silent=True)
+    )
+    if errores:
+        return jsonify({"error": "No se pudo modificar el cupo.", "errores": errores}), status
+    return jsonify(services.serializar_cupo(cupo)), status
+
+
 @bp.get("/<int:cupo_id>")
 @roles_required(*ROLES_OPERATIVOS)
 def show_cupo(cupo_id):

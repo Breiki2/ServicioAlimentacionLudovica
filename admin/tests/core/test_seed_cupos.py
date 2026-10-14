@@ -1,9 +1,11 @@
 """Pruebas del seed de cupos para sectores activos."""
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import func, select
 
 from core.database import db
-from core.models import Cupo, Sector, TipoComida
+from core.models import Autorizacion, Cupo, Pedido, Sector, Solicitud, TipoComida
 from core.seed import CANTIDAD_CUPO_SEED, seed_database
 
 
@@ -54,3 +56,36 @@ def test_seed_crea_cupo_por_sector_activo_y_comida_sin_duplicar(app):
         assert pares_repetidos == pares_esperados
         assert len(cupos_repetidos) == len(pares_esperados)
         assert db.session.get(Cupo, cupo_existente.id).cantidad == 7
+
+
+def test_seed_crea_desayuno_de_quirofano_hoy_autorizado_y_entregado(app):
+    """El seed deja dos solicitudes de desayuno comprometidas para probar el PUT."""
+    with app.app_context():
+        seed_database()
+        hoy = datetime.now().date()
+        pedido = db.session.scalar(
+            select(Pedido)
+            .join(Sector, Sector.id == Pedido.sector_id)
+            .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+            .where(
+                Sector.nombre == "Quirófano",
+                TipoComida.nombre == "Desayuno",
+                func.date(Pedido.fecha_pedido) == hoy,
+            )
+        )
+
+        assert pedido is not None
+        solicitudes = db.session.scalars(
+            select(Solicitud).where(Solicitud.pedido_id == pedido.id)
+        ).all()
+        assert len(solicitudes) == 2
+        assert all(solicitud.entrega_id is not None for solicitud in solicitudes)
+        assert all(
+            db.session.scalar(
+                select(Autorizacion.id).where(
+                    Autorizacion.solicitud_id == solicitud.id,
+                    Autorizacion.autorizada.is_(True),
+                )
+            )
+            for solicitud in solicitudes
+        )

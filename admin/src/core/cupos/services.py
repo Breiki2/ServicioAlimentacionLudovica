@@ -1,5 +1,7 @@
 """Servicios de negocio para cupos."""
 
+from datetime import date
+
 from sqlalchemy.exc import IntegrityError
 
 from core.constants import ROL_JEFE_SERVICIO
@@ -41,6 +43,56 @@ def crear_cupo(datos):
         return None, {"general": "Ya existe un cupo para ese sector y comida."}, 409
 
     return cupo, {}, 201
+
+
+def modificar_cupo(cupo_id, datos):
+    """Modifica un cupo sin recalcular solicitudes ya registradas."""
+    datos, errores = validar_cupo(datos)
+    if errores:
+        return None, errores, 400
+
+    cupo = queries.obtener_cupo_por_id(cupo_id)
+    if cupo is None:
+        return None, {"general": "El cupo no existe."}, 404
+
+    if datos["sector_id"] == cupo.sector_id:
+        sector = queries.obtener_sector(datos["sector_id"])
+        if sector is None or sector.fecha_eliminacion is not None:
+            return None, {"sector": "El sector no existe."}, 400
+    else:
+        sector, error_sector = obtener_sector_utilizable(datos["sector_id"])
+        if error_sector:
+            return None, {"sector": error_sector}, 400
+
+    comida = queries.obtener_tipo_comida(datos["tipo_comida_id"])
+    if comida is None:
+        return None, {"comida": "El tipo de comida no existe."}, 400
+
+    existente = queries.obtener_cupo(datos["sector_id"], datos["tipo_comida_id"])
+    if existente is not None and existente.id != cupo.id:
+        return None, {"general": "Ya existe un cupo para ese sector y comida."}, 409
+
+    comprometidas = queries.max_cantidad_autorizada_o_entregada(
+        datos["sector_id"], datos["tipo_comida_id"], date.today()
+    )
+    if datos["cantidad"] < comprometidas:
+        return None, {
+            "cantidad": (
+                "La cantidad no puede ser menor que las comidas ya autorizadas "
+                "o entregadas para ese sector y comida."
+            )
+        }, 400
+
+    cupo.sector_id = sector.id
+    cupo.tipo_comida_id = comida.id
+    cupo.cantidad = datos["cantidad"]
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return None, {"general": "Ya existe un cupo para ese sector y comida."}, 409
+
+    return cupo, {}, 200
 
 
 def serializar_cupo(cupo):
