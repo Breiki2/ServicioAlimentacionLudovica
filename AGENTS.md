@@ -183,7 +183,23 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 | Pedidos | Modificación pendiente de aclarar contrato del PUT; POST y GET detalle probados en SQLite, listado y retiro existentes por inspección; falta comprobación integral y PostgreSQL. |
 | Autorizaciones | `/api/authorizations`: listado paginado, detalle, autorización nominada y rechazo total implementados; faltan pruebas de integración y restricciones de unicidad en base de datos. |
 | Cupos | `GET|POST|PUT /api/quotas`: consultas, creación y modificación implementadas; faltan orden configurable y verificación integral en PostgreSQL. |
-| Comidas autorizadas | `/api/authorized-meals` y consulta por persona. |
+| Comidas autorizadas | `GET /api/authorized-meals` y `GET /api/authorized-meals/{person_id}` implementados y probados (SQLite y PostgreSQL con seed); ver verificación del 15/10. |
+
+### Verificación del 15/10/2026 — consulta de comidas autorizadas
+
+Alcance: `GET /api/authorized-meals` y `GET /api/authorized-meals/{person_id}`
+(módulo nuevo `core/comidas_autorizadas/` y `web/api/comidas_autorizadas.py`).
+No incluye el registro de entregas.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-38 | parcial | Consulta por fecha, DNI parcial, nombre/apellido parcial, sector y comida; solo pedidos `Autorizado` con última decisión positiva por solicitud; informa menú de la solicitud, `entregada`, `fecha_entrega` y totales autorizadas/entregadas/pendientes. Por persona: fecha opcional (hoy por defecto), 404 inexistente o eliminada, inactiva visible. 34 tests en `test_comidas_autorizadas_api.py`. | Falta registro de entregas (`/api/deliveries`) y su no duplicación (409). |
+| CRI-04 | cumple en el alcance probado | Validador separado reutiliza `validar_filtros_autorizacion`; 400 sin filtros de búsqueda, con solo `page`, filtros desconocidos o valores inválidos. | Búsqueda de nombre sensible a acentos, igual que personal. |
+| CRI-28 | cumple para este listado | Usa `obtener_elementos_por_pagina`; test con página de un elemento y totales sobre todo el filtro. | — |
+| CRI-32 | cumple para estos endpoints | Comedor y Alimentación; Jefe y Administrador 403; 401 antes de validar; incluido en el recorrido de `test_api_seguridad.py`. | — |
+
+- Suite completa: **326 aprobadas**, 22 avisos preexistentes de `Result.tuples()`. Prueba manual en PostgreSQL tras `reset-db` + `seed-db`: 400 sin filtros, 200 por fecha/DNI/persona, 404 persona inexistente.
+- Revisión de código: una ronda, aprobada. Sugerencias no aplicadas por coherencia con personal: `ilike` sin escapar `%`/`_` y página fuera de rango devuelve lista vacía.
 | Entregas | `/api/deliveries`: listado, registro, detalle y resumen. |
 | Resúmenes | Las tres rutas `/api/summaries/{requests,authorizations,deliveries}` implementadas y probadas en SQLite; falta PostgreSQL y `/api/deliveries/summary`. |
 
