@@ -115,3 +115,30 @@ def consultar_comidas_autorizadas(filtros, pagina=None, por_pagina=None):
     if pagina is not None:
         consulta = consulta.offset((pagina - 1) * por_pagina).limit(por_pagina)
     return db.session.execute(consulta).all(), totales
+
+
+def bloquear_solicitudes_autorizadas(personal_ids, tipo_comida_id, fecha):
+    """Carga y bloquea las solicitudes autorizadas de esas personas.
+
+    Incluye las ya entregadas para poder distinguir un retiro repetido de
+    una falta de autorización. El bloqueo serializa entregas simultáneas.
+
+    Args:
+        personal_ids (list[int]): Personas incluidas en el retiro.
+        tipo_comida_id (int): Comida que se retira.
+        fecha (date): Fecha de los pedidos.
+
+    Returns:
+        list[Solicitud]: Solicitudes ordenadas por id.
+    """
+    condiciones = _condiciones_comidas_autorizadas(
+        {"fecha": fecha, "tipo_comida_id": tipo_comida_id}
+    )
+    consulta = (
+        select(Solicitud)
+        .join(Pedido, Pedido.id == Solicitud.pedido_id)
+        .where(*condiciones, Solicitud.personal_id.in_(personal_ids))
+        .order_by(Solicitud.id)
+        .with_for_update(of=Solicitud)
+    )
+    return list(db.session.scalars(consulta))
