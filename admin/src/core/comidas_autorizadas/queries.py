@@ -1,0 +1,117 @@
+"""Consultas de solicitudes autorizadas y su estado de entrega."""
+
+from datetime import datetime, time
+
+from sqlalchemy import String, cast, func, select
+
+from core.database import db
+from core.models import (
+    Autorizacion,
+    Entrega,
+    Estado,
+    Pedido,
+    Personal,
+    Sector,
+    Solicitud,
+    TipoComida,
+    TipoMenu,
+)
+
+
+def _condiciones_comidas_autorizadas(filtros):
+    """Arma las condiciones: pedido Autorizado y última decisión positiva.
+
+    Sector, fecha, comida y menú son los guardados en el pedido y la
+    solicitud, no los de la ficha actual de la persona.
+    """
+    ultima_decision = (
+        select(Autorizacion.autorizada)
+        .where(Autorizacion.solicitud_id == Solicitud.id)
+        .order_by(Autorizacion.id.desc())
+        .limit(1)
+        .correlate(Solicitud)
+        .scalar_subquery()
+    )
+    estado_autorizado = select(Estado.id).where(
+        func.lower(Estado.nombre) == "autorizado"
+    )
+    condiciones = [
+        Pedido.fecha_eliminacion.is_(None),
+        Solicitud.fecha_eliminacion.is_(None),
+        Pedido.estado_id.in_(estado_autorizado),
+        ultima_decision.is_(True),
+    ]
+    fecha = filtros.get("fecha")
+    if fecha is not None:
+        condiciones.append(
+            Pedido.fecha_pedido.between(
+                datetime.combine(fecha, time.min),
+                datetime.combine(fecha, time.max),
+            )
+        )
+    if filtros.get("sector_id") is not None:
+        condiciones.append(Pedido.sector_id == filtros["sector_id"])
+    if filtros.get("tipo_comida_id") is not None:
+        condiciones.append(Pedido.tipo_comida_id == filtros["tipo_comida_id"])
+    if filtros.get("personal_id") is not None:
+        condiciones.append(Solicitud.personal_id == filtros["personal_id"])
+    if filtros.get("dni"):
+        condiciones.append(
+            cast(Personal.dni, String).ilike(f"%{filtros['dni']}%")
+        )
+    if filtros.get("nombre"):
+        termino = f"%{filtros['nombre']}%"
+        condiciones.append(
+            Personal.nombre.ilike(termino) | Personal.apellido.ilike(termino)
+        )
+    return condiciones
+
+
+def consultar_comidas_autorizadas(filtros, pagina=None, por_pagina=None):
+    """Lista solicitudes autorizadas y totaliza las entregadas.
+
+    Args:
+        filtros (dict): fecha, sector_id, tipo_comida_id, personal_id, dni
+            y/o nombre.
+        pagina (int | None): Página pedida; None devuelve todas las filas.
+        por_pagina (int | None): Tamaño de página.
+
+    Returns:
+        tuple[list, Row]: Filas (Solicitud, Pedido, Personal, Sector,
+        TipoComida, TipoMenu, fecha de entrega) y totales `autorizadas` y
+        `entregadas` sobre todo el filtro.
+    """
+    condiciones = _condiciones_comidas_autorizadas(filtros)
+    totales = db.session.execute(
+        select(
+            func.count(Solicitud.id).label("autorizadas"),
+            func.count(Solicitud.entrega_id).label("entregadas"),
+        )
+        .select_from(Solicitud)
+        .join(Pedido, Pedido.id == Solicitud.pedido_id)
+        .join(Personal, Personal.id == Solicitud.personal_id)
+        .where(*condiciones)
+    ).one()
+    consulta = (
+        select(
+            Solicitud, Pedido, Personal, Sector, TipoComida, TipoMenu,
+            Entrega.fecha,
+        )
+        .join(Pedido, Pedido.id == Solicitud.pedido_id)
+        .join(Personal, Personal.id == Solicitud.personal_id)
+        .join(Sector, Sector.id == Pedido.sector_id)
+        .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+        .join(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
+        .outerjoin(Entrega, Entrega.id == Solicitud.entrega_id)
+        .where(*condiciones)
+        .order_by(
+            Pedido.fecha_pedido,
+            TipoComida.id,
+            Personal.apellido,
+            Personal.nombre,
+            Solicitud.id,
+        )
+    )
+    if pagina is not None:
+        consulta = consulta.offset((pagina - 1) * por_pagina).limit(por_pagina)
+    return db.session.execute(consulta).all(), totales
