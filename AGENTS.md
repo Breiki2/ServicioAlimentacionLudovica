@@ -174,7 +174,7 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 - [ ] **Modelo de solicitudes:** permitir solicitudes todavía no entregadas. `Solicitud.entrega_id` es obligatorio hoy, lo que impide representar correctamente una solicitud pendiente de entrega. Conservar el menú copiado de la ficha; agregar restricciones para evitar inclusiones duplicadas y garantizar la cardinalidad del circuito.
 - [ ] **Pedidos (CRI-35):** la creación periódica nominada por `POST /api/requests` ya está implementada y probada en SQLite: expande fechas, toma el sector del Jefe autenticado, valida personal activo/Fijo/Residente, asigna cupo y rechaza duplicados. `GET /api/requests/{id}` tiene detalle implementado y probado el 14/10: personas, cantidades pedidas/autorizadas separadas, comida, menú, estado, 403 para sector ajeno y 404. Listado y retiro existen por inspección estática. Sigue pendiente implementar la modificación (la HU recibida como PUT solo describe consulta de detalle y no define el cuerpo), comprobar integralmente listado/retiro y verificar migración e integridad/concurrencia en PostgreSQL.
 - [ ] **Autorizaciones (CRI-37):** están implementados el listado paginado y filtrable en `GET /api/authorizations`, el detalle en `GET /api/authorizations/<request_id>`, la autorización nominada en `PUT /api/authorizations/<request_id>` y el rechazo total en `POST /api/authorizations/<request_id>/reject`. El listado expone solo fechas/semanas con pedidos que cumplen los filtros y deriva cantidades de las solicitudes nominadas. El PUT exige una decisión por solicitud activa y conserva los datos originales. Siguen pendientes unicidad por solicitud y verificación integral/concurrente en PostgreSQL; `Autorizacion.solicitud_id` no es único y fecha/operador permiten NULL. El modelo tampoco tiene un campo para persistir el motivo opcional de rechazo.
-- [ ] **Entregas:** implementar consulta de comidas autorizadas y registro de retiro individual o grupal, incluido el responsable que retira por otras personas. Exigir autorización previa, impedir entregas repetidas aun con operaciones concurrentes y registrar fecha/hora/operador en servidor. No modificar autorizaciones ni pedidos históricos.
+- [ ] **Entregas (CRI-38):** implementadas la consulta de comidas autorizadas (`/api/authorized-meals` y por persona) y el registro de retiro individual o grupal (`POST /api/deliveries`) con responsable, autorización previa, bloqueo ante retiros simultáneos y fecha/hora/operador del servidor, sin modificar autorizaciones ni pedidos. Faltan `GET /api/deliveries`, `GET /api/deliveries/{id}` y `/api/deliveries/summary`.
 - [ ] **Resúmenes (CRI-39):** implementados `GET /api/summaries/requests`, `/api/summaries/authorizations` y `/api/summaries/deliveries`, con rango de fechas, sector, comida, menú y agrupamientos día/semana/mes/sector/comida/menú según las HU recibidas. Pedidos admite Alimentación y Jefe con sector forzado; los otros dos solo Alimentación. Tests SQLite verifican totales, diferencias, filtros, agrupamientos e históricos. Sigue pendiente PostgreSQL y el endpoint independiente `/api/deliveries/summary` de la rúbrica.
 - [ ] **API pendiente:** implementar las familias de rutas indicadas a continuación con JSON, paginación y controles de acceso. Los modelos o los datos del seed no sustituyen estos endpoints.
 
@@ -184,6 +184,8 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 | Autorizaciones | `/api/authorizations`: listado paginado, detalle, autorización nominada y rechazo total implementados; faltan pruebas de integración y restricciones de unicidad en base de datos. |
 | Cupos | `GET|POST|PUT /api/quotas`: consultas, creación y modificación implementadas; faltan orden configurable y verificación integral en PostgreSQL. |
 | Comidas autorizadas | `GET /api/authorized-meals` y `GET /api/authorized-meals/{person_id}` implementados y probados (SQLite y PostgreSQL con seed); ver verificación del 15/10. |
+| Entregas | `POST /api/deliveries` implementado y probado (SQLite y concurrencia en PostgreSQL); faltan listado, detalle y `/api/deliveries/summary`. |
+| Resúmenes | Las tres rutas `/api/summaries/{requests,authorizations,deliveries}` implementadas y probadas en SQLite; falta PostgreSQL y `/api/deliveries/summary`. |
 
 ### Verificación del 15/10/2026 — consulta de comidas autorizadas
 
@@ -200,8 +202,23 @@ No incluye el registro de entregas.
 
 - Suite completa: **326 aprobadas**, 22 avisos preexistentes de `Result.tuples()`. Prueba manual en PostgreSQL tras `reset-db` + `seed-db`: 400 sin filtros, 200 por fecha/DNI/persona, 404 persona inexistente.
 - Revisión de código: una ronda, aprobada. Sugerencias no aplicadas por coherencia con personal: `ilike` sin escapar `%`/`_` y página fuera de rango devuelve lista vacía.
-| Entregas | `/api/deliveries`: listado, registro, detalle y resumen. |
-| Resúmenes | Las tres rutas `/api/summaries/{requests,authorizations,deliveries}` implementadas y probadas en SQLite; falta PostgreSQL y `/api/deliveries/summary`. |
+
+### Verificación del 15/10/2026 — registro de entregas
+
+Alcance: `POST /api/deliveries` (módulo nuevo `core/entregas/`,
+`web/api/entregas.py` y `bloquear_solicitudes_autorizadas` en
+`core/comidas_autorizadas/queries.py`). No incluye listado, detalle ni
+`/api/deliveries/summary`.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-38 | parcial | Retiro individual o grupal de la comida de hoy con responsable (persona activa, puede no tener comida propia); menú por persona validado contra la solicitud; 400 sin autorización vigente o menú distinto, 409 si ya retiró (400 prioriza con errores mixtos); sin registros parciales; fecha/hora/operador del servidor y 400 si el cliente los envía; persona pedida en dos sectores retira una vez y se marcan todas sus solicitudes. Solo asigna `Solicitud.entrega_id`. 31 tests en `test_entregas_api.py`. | Faltan `GET /api/deliveries`, `/{id}` y `/api/deliveries/summary`. |
+| CRI-32 | cumple para este endpoint | Solo Sector Comedor; demás roles 403; 401 antes de validar el cuerpo; incluido en `test_api_seguridad.py`. | — |
+| CRI-04 | cumple en el alcance probado | Validador separado del cuerpo JSON: IDs, lista no vacía, personas repetidas, campos desconocidos o del servidor. | Sin tope de personas por retiro. |
+| CRI-06 | parcial | Errores de persistencia con `logging.exception` y rollback, como autorizaciones. | No se registra en `Operacion`, igual que el resto de módulos. |
+
+- Concurrencia en PostgreSQL: `with_for_update(of=Solicitud)`; prueba manual con dos hilos retirando lo mismo: **[201, 409]**. También 409, 400 y 201 con responsable externo. La base se restauró con `reset-db` + `seed-db`.
+- Suite completa: **357 aprobadas**, 22 avisos preexistentes. Revisión de código: una ronda, aprobada; se aplicó informar el menú que coincide con el entregado y líneas ≤ 79. Persona inactiva con comida autorizada hoy puede retirarla (la autorización ya existe).
 
 ### Verificación del 14/10/2026 — resúmenes de pedidos y autorizaciones, agrupamientos
 
