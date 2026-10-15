@@ -5,6 +5,7 @@ from datetime import date
 
 from core.comidas_autorizadas.queries import bloquear_solicitudes_autorizadas
 from core.database import db
+from core.entregas.queries import consultar_resumen_entregas
 from core.entregas.validators import validar_entrega
 from core.models import Entrega
 from core.personal.queries import find_personal_by_id
@@ -158,3 +159,53 @@ def _serializar_entrega(entrega, responsable, usuario, retiros):
             for solicitudes, entregada in entregadas
         ],
     }
+
+
+def obtener_resumen_entregas(filtros):
+    """Calcula totales autorizados vs. entregados y el detalle discriminado.
+
+    Args:
+        filtros (dict): Filtros validados.
+
+    Returns:
+        tuple[dict, int]: Respuesta estructurada y código HTTP 200.
+    """
+    filas = consultar_resumen_entregas(filtros)
+    total_autorizadas = 0
+    total_entregadas = 0
+    discriminado = []
+
+    for fila in filas:
+        autorizadas = int(fila["autorizadas"])
+        entregadas = int(fila["entregadas"])
+        pendientes = autorizadas - entregadas
+        total_autorizadas += autorizadas
+        total_entregadas += entregadas
+
+        item = {
+            "tipo_comida": {
+                "id": fila["tipo_comida_id"],
+                "nombre": fila["tipo_comida_nombre"],
+            },
+            "tipo_menu": {
+                "id": fila["tipo_menu_id"],
+                "nombre": fila["tipo_menu_nombre"],
+            },
+            "autorizadas": autorizadas,
+            "entregadas": entregadas,
+            "pendientes": pendientes,
+        }
+        discriminado.append(item)
+
+    total_pendientes = total_autorizadas - total_entregadas
+
+    resumen = {
+        "totales": {
+            "autorizadas": total_autorizadas,
+            "entregadas": total_entregadas,
+            "pendientes": total_pendientes,
+        },
+        "discriminado": discriminado,
+    }
+
+    return resumen, 200
