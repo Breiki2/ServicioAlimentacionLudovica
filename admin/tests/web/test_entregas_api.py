@@ -357,3 +357,95 @@ def test_autentica_antes_de_validar(app):
     respuesta = app.test_client().post(RUTA, json={})
     assert respuesta.status_code == 401
     assert respuesta.is_json
+
+
+# ---------------------------------------------------------------------------
+# Pruebas de GET /api/deliveries/summary
+# ---------------------------------------------------------------------------
+
+RUTA_SUMMARY = "/api/deliveries/summary"
+
+
+def test_summary_autentica_antes_de_validar(app):
+    """Sin Bearer responde 401."""
+    respuesta = app.test_client().get(RUTA_SUMMARY)
+    assert respuesta.status_code == 401
+    assert respuesta.is_json
+
+
+@pytest.mark.parametrize("rol,status", [
+    (ROL_SECTOR_COMEDOR, 200),
+    (ROL_SERVICIO_ALIMENTACION, 200),
+    (ROL_JEFE_SERVICIO, 403),
+    (ROL_ADMINISTRADOR, 403),
+])
+def test_summary_roles(app, usuarios_api, bearer_headers, rol, status):
+    """Solo Sector Comedor y Servicio de Alimentación tienen acceso."""
+    respuesta = app.test_client().get(
+        RUTA_SUMMARY,
+        headers=bearer_headers(usuarios_api[rol]),
+    )
+    assert respuesta.status_code == status
+    assert respuesta.is_json
+
+
+def test_summary_totales_y_discriminacion(
+    app, usuarios_api, bearer_headers, datos_entrega,
+):
+    """Verifica totales autorizados vs entregados discriminados por comida y menú."""
+    client = app.test_client()
+    headers_comedor = bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR])
+
+    # Primero registramos una entrega para Juan
+    cuerpo = _cuerpo(datos_entrega, 4, (0, "general"))
+    res_post = client.post(RUTA, json=cuerpo, headers=headers_comedor)
+    assert res_post.status_code == 201
+
+    # Consultamos el resumen para hoy
+    hoy_str = date.today().isoformat()
+    res = client.get(
+        RUTA_SUMMARY,
+        query_string={"fecha": hoy_str, "tipo_comida_id": datos_entrega["almuerzo"]},
+        headers=headers_comedor,
+    )
+    assert res.status_code == 200
+    datos = res.json
+
+    assert "totales" in datos
+    assert "discriminado" in datos
+    # 3 solicitudes autorizadas para hoy almuerzo en Guardia (Juan, María, Residente) + 1 residente en Lab + 1 inactivo
+    # Al menos Juan entregado (1)
+    assert datos["totales"]["pendientes"] == (
+        datos["totales"]["autorizadas"] - datos["totales"]["entregadas"]
+    )
+
+    # Verificar que el discriminado contiene items con tipo_comida y tipo_menu
+    for item in datos["discriminado"]:
+        assert "tipo_comida" in item
+        assert "tipo_menu" in item
+        assert "autorizadas" in item
+        assert "entregadas" in item
+        assert "pendientes" in item
+        assert item["autorizadas"] >= item["entregadas"]
+        assert item["pendientes"] == item["autorizadas"] - item["entregadas"]
+
+
+@pytest.mark.parametrize("filtros_invalidos", [
+    {"fecha": "fecha-invalida"},
+    {"tipo_comida_id": "-1"},
+    {"tipo_comida_id": "abc"},
+    {"sector_id": "0"},
+    {"desconocido": "1"},
+])
+def test_summary_filtros_invalidos(
+    app, usuarios_api, bearer_headers, filtros_invalidos,
+):
+    """Filtros con formato o valores inválidos responden 400."""
+    respuesta = app.test_client().get(
+        RUTA_SUMMARY,
+        query_string=filtros_invalidos,
+        headers=bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR]),
+    )
+    assert respuesta.status_code == 400
+    assert respuesta.json["error"]
+    assert respuesta.json["errores"]

@@ -1,9 +1,16 @@
 """Validación del cuerpo de la API de entregas."""
 
-from core.authorizations.validators import ID_MAX
+from core.authorizations.validators import ID_MAX, _validar_fecha, _validar_id
 
 CAMPOS_ENTREGA = {"tipo_comida_id", "responsable_id", "personas"}
 CAMPOS_SERVIDOR = {"fecha", "hora", "usuario_id"}
+CAMPOS_RESUMEN = {
+    "fecha",
+    "tipo_comida_id",
+    "tipo_comida",
+    "sector_id",
+    "sector",
+}
 
 
 def _es_id(valor):
@@ -81,3 +88,83 @@ def validar_entrega(datos):
             for persona in personas
         ],
     }, {}
+
+
+def validar_filtros_resumen_entregas(args):
+    """Valida los filtros de query para el resumen de entregas.
+
+    Admite fecha (YYYY-MM-DD), tipo_comida_id o tipo_comida, y sector_id o sector.
+    """
+    errores = {}
+    for campo in args:
+        if campo not in CAMPOS_RESUMEN:
+            errores[campo] = "El filtro no está permitido."
+
+    filtros = {}
+
+    fecha_raw = args.get("fecha")
+    if fecha_raw is not None:
+        fecha = _validar_fecha(fecha_raw)
+        if fecha is None:
+            errores["fecha"] = "Formato de fecha inválido (use AAAA-MM-DD)."
+        else:
+            filtros["fecha"] = fecha
+
+    comida_id_raw = args.get("tipo_comida_id")
+    comida_raw = args.get("tipo_comida")
+    if comida_id_raw is not None:
+        cid = _validar_id(comida_id_raw)
+        if cid is None:
+            errores["tipo_comida_id"] = (
+                "Debe ser un identificador entero positivo."
+            )
+        else:
+            filtros["tipo_comida_id"] = cid
+    elif comida_raw is not None:
+        if comida_raw.strip().isdigit():
+            cid = _validar_id(comida_raw)
+            if cid is None:
+                errores["tipo_comida"] = (
+                    "Debe ser un identificador entero positivo."
+                )
+            else:
+                filtros["tipo_comida_id"] = cid
+        else:
+            from sqlalchemy import func, select
+            from core.database import db
+            from core.models import TipoComida
+
+            stmt = select(TipoComida).where(
+                func.lower(TipoComida.nombre) == comida_raw.strip().lower()
+            )
+            comida_obj = db.session.scalars(stmt).first()
+            if comida_obj is None:
+                errores["tipo_comida"] = "Tipo de comida no encontrado."
+            else:
+                filtros["tipo_comida_id"] = comida_obj.id
+
+    sector_id_raw = args.get("sector_id")
+    sector_raw = args.get("sector")
+    if sector_id_raw is not None:
+        sid = _validar_id(sector_id_raw)
+        if sid is None:
+            errores["sector_id"] = "Debe ser un identificador entero positivo."
+        else:
+            filtros["sector_id"] = sid
+    elif sector_raw is not None:
+        if sector_raw.strip().isdigit():
+            sid = _validar_id(sector_raw)
+            if sid is None:
+                errores["sector"] = "Debe ser un identificador entero positivo."
+            else:
+                filtros["sector_id"] = sid
+        else:
+            from core.sectores.queries import get_sector_by_nombre
+
+            sec_obj = get_sector_by_nombre(sector_raw.strip())
+            if sec_obj is None:
+                errores["sector"] = "Sector no encontrado."
+            else:
+                filtros["sector_id"] = sec_obj.id
+
+    return filtros, errores
