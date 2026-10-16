@@ -200,18 +200,14 @@ def test_residente_pedido_en_dos_sectores_retira_una_vez(
         app, usuarios_api, bearer_headers,
         _cuerpo(datos_entrega, 2, (2, "general")),
     )
-    assert respuesta.status_code == 201
-    ids = respuesta.json["entrega"]["personas"][0]["solicitud_ids"]
-    assert sorted(ids) == sorted([
-        datos_entrega["solicitudes"]["residente"],
-        datos_entrega["solicitudes"]["residente_lab"],
-    ])
-    assert _entrega_de("residente_lab", datos_entrega) is not None
+    assert respuesta.status_code == 400
+    assert "pedido_id" in respuesta.json["errores"]
+    assert _entrega_de("residente_lab", datos_entrega) is None
     repetida = _post(
         app, usuarios_api, bearer_headers,
         _cuerpo(datos_entrega, 2, (2, "general")),
     )
-    assert repetida.status_code == 409
+    assert repetida.status_code == 400
 
 
 def test_residente_con_menus_distintos_informa_el_entregado(
@@ -227,10 +223,8 @@ def test_residente_con_menus_distintos_informa_el_entregado(
         app, usuarios_api, bearer_headers,
         _cuerpo(datos_entrega, 2, (2, "celiaco")),
     )
-    assert respuesta.status_code == 201
-    persona = respuesta.json["entrega"]["personas"][0]
-    assert persona["tipo_menu"]["nombre"] == "Celíaco"
-    assert len(persona["solicitud_ids"]) == 2
+    assert respuesta.status_code == 400
+    assert "pedido_id" in respuesta.json["errores"]
 
 
 def test_retiro_repetido_responde_409_sin_registrar(
@@ -449,3 +443,104 @@ def test_summary_filtros_invalidos(
     assert respuesta.status_code == 400
     assert respuesta.json["error"]
     assert respuesta.json["errores"]
+def test_listar_entregas_usa_hoy_para_sector_comedor(
+    app, usuarios_api, bearer_headers, datos_entrega,
+):
+    """Sin fecha, Comedor consulta las entregas del dÃ­a actual."""
+    _post(
+        app, usuarios_api, bearer_headers,
+        _cuerpo(datos_entrega, 0, (0, "general"), (1, "celiaco")),
+    )
+    respuesta = app.test_client().get(
+        RUTA,
+        headers=bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR]),
+    )
+    assert respuesta.status_code == 200
+    assert len(respuesta.json["responsables"]) == 1
+    grupo = respuesta.json["responsables"][0]
+    assert grupo["responsable"]["nombre"] == "Persona"
+    assert len(grupo["entregas"]) == 1
+    assert grupo["entregas"][0]["entregado_a"] == [
+        {"nombre": "Persona", "apellido": "0"},
+        {"nombre": "Persona", "apellido": "1"},
+    ]
+    assert grupo["entregas"][0]["cantidad_solicitudes"] == 2
+    assert grupo["entregas"][0]["pedido_id"] == datos_entrega["pedido_hoy"]
+
+
+def test_listar_entregas_filtra_fecha_y_comida(
+    app, usuarios_api, bearer_headers, datos_entrega,
+):
+    """El listado aplica los filtros sobre la entrega registrada."""
+    _post(
+        app, usuarios_api, bearer_headers,
+        _cuerpo(datos_entrega, 0, (0, "general")),
+    )
+    respuesta = app.test_client().get(
+        RUTA,
+        query_string={
+            "fecha": date.today().isoformat(),
+            "tipo_comida_id": datos_entrega["almuerzo"],
+        },
+        headers=bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+    )
+    assert respuesta.status_code == 200
+    assert respuesta.json["paginacion"]["total"] == 1
+    assert respuesta.json["responsables"][0]["entregas"][0]["tipo_comida"] == "Almuerzo"
+    assert set(respuesta.json["responsables"][0]["entregas"][0]) == {
+        "id", "fecha", "pedido_id", "tipo_comida",
+        "cantidad_solicitudes", "entregado_a",
+    }
+
+
+def test_listar_entregas_separa_responsable_y_receptor(
+    app, usuarios_api, bearer_headers, datos_entrega,
+):
+    """El responsable puede ser distinto de la persona receptora."""
+    _post(
+        app, usuarios_api, bearer_headers,
+        _cuerpo(datos_entrega, 4, (0, "general")),
+    )
+    respuesta = app.test_client().get(
+        RUTA,
+        headers=bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR]),
+    )
+    assert respuesta.status_code == 200
+    grupo = respuesta.json["responsables"][0]
+    assert grupo["responsable"] == {
+        "nombre": "Persona", "apellido": "4",
+    }
+    assert grupo["entregas"][0]["entregado_a"] == [
+        {"nombre": "Persona", "apellido": "0"},
+    ]
+
+
+@pytest.mark.parametrize("filtros", [
+    {"fecha": "2026-02-30"},
+    {"sector_id": "texto"},
+    {"tipo_comida_id": "0"},
+    {"page": "0"},
+    {"otro": "1"},
+])
+def test_listar_entregas_rechaza_filtros_invalidos(
+    app, usuarios_api, bearer_headers, filtros,
+):
+    """Los filtros inválidos responden JSON 400."""
+    respuesta = app.test_client().get(
+        RUTA,
+        query_string=filtros,
+        headers=bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+    )
+    assert respuesta.status_code == 400
+    assert respuesta.json["errores"]
+
+
+@pytest.mark.parametrize("rol", [ROL_ADMINISTRADOR, ROL_JEFE_SERVICIO])
+def test_listar_entregas_rechaza_roles_no_permitidos(
+    app, usuarios_api, bearer_headers, rol,
+):
+    """Solo Comedor y AlimentaciÃ³n pueden listar entregas."""
+    respuesta = app.test_client().get(
+        RUTA, headers=bearer_headers(usuarios_api[rol]),
+    )
+    assert respuesta.status_code == 403

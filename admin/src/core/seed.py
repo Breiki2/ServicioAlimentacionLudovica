@@ -394,10 +394,10 @@ def seed_database() -> int:
             Entrega,
             {
                 "fecha": fecha_ayer,
-                "personal_id": personal_quirofano_1.id,
+                "personal_id": personal_quirofano_2.id,
                 "usuario_id": usuario_comedor.id,
             },
-            personal=personal_quirofano_1,
+            personal=personal_quirofano_2,
             usuario=usuario_comedor,
         )
 
@@ -442,15 +442,18 @@ def seed_database() -> int:
             Estado=estado_autorizado,
         )
 
-        for personal in (personal_quirofano_1, personal_quirofano_2):
+        for personal, responsable in (
+            (personal_quirofano_1, personal_quirofano_2),
+            (personal_quirofano_2, personal_quirofano_1),
+        ):
             entrega_hoy = ensure(
                 Entrega,
                 {
                     "fecha": fecha_hoy,
-                    "personal_id": personal.id,
+                    "personal_id": responsable.id,
                     "usuario_id": usuario_comedor.id,
                 },
-                personal=personal,
+                personal=responsable,
                 usuario=usuario_comedor,
             )
             solicitud_hoy = ensure(
