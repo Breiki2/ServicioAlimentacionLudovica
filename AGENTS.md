@@ -187,6 +187,59 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 | Entregas | `POST /api/deliveries`, `GET /api/deliveries/summary`, `GET /api/deliveries` y `GET /api/deliveries/{id}` implementados y probados; falta verificación integral en PostgreSQL. |
 | Resúmenes | Rutas `/api/summaries/{requests,authorizations,deliveries}` y `/api/deliveries/summary` implementadas y probadas; falta PostgreSQL. |
 
+### Verificación del 16/10/2026 — seed SQL completo para pgAdmin
+
+Alcance: alternativa de carga manual desde Query Tool, solicitada por el usuario
+sin acceso a la consola del servidor. Mismos escenarios y criterios de datos
+CRI-09 a CRI-12, CRI-15 a CRI-30 y CRI-31 a CRI-39 del seed integral; no se realizó
+una auditoría completa de los 39 criterios ni se asignan puntajes.
+
+- `admin/demo/seed_integral_pgadmin.sql` es un archivo PostgreSQL completo,
+  independiente de Python y de extensiones. Incluye hashes bcrypt compatibles
+  con el login actual y las mismas cuentas/escenarios que el seed Python.
+- Requiere el esquema ORM actual en `public`. Solo crea tablas temporales de
+  trabajo, retiradas al confirmar; no crea/migra las tablas de negocio. No hay
+  `TRUNCATE`, bajas ni modificación de registros preexistentes. La vinculación
+  de entregas afecta exclusivamente solicitudes del pedido recién creado.
+- Transacción única con bloqueo de escrituras en las tablas involucradas y
+  timeout de cinco segundos para obtenerlo. Conflictos y errores revierten
+  todas las altas; no se fuerza la reasignación de un DNI/email existente.
+- Repetición sin duplicados, IDs asignados desde 500 y conservación de ediciones,
+  bajas, cupos, configuración, asociaciones de Jefes y contraseñas comprobadas.
+  Omite circuitos existentes o incompatibles y muestra el recuento de pedidos
+  agregados/omitidos. No modifica datos incompletos dejados por versiones anteriores.
+- Ejecución real del archivo completo en PostgreSQL **18 local temporal**:
+  12 usuarios, 12 sectores, 59 personas, 44 cupos, 17 pedidos y 64 solicitudes.
+  Totales de hoy 40/30/6 y diferencias 10/24. Nominaciones, historial de menús,
+  decisiones y relaciones de retiros comprobados con las pruebas del seed integral.
+- Recorridos HTTP con las cuentas SQL verifican login real, bloqueo, 401/403,
+  paginación, resúmenes, modificación, autorización y registro de entrega con
+  409 al repetir. Interoperabilidad comprobada en ambos sentidos: SQL después
+  del seed Python y Python después del SQL no agregan ni modifican registros.
+- Fechas relativas comprobadas con primero de año y marzo después de febrero
+  bisiesto. El script utiliza `CURRENT_DATE` de PostgreSQL e imprime fecha y zona
+  horaria para comparar con la aplicación antes de consultar los resúmenes.
+- Las diez pruebas de `admin/tests/core/test_seed_sql_pgadmin.py` requieren
+  `LUDOVICA_SEED_SQL_TEST_URL`, limitado a un servidor de prueba local en puerto
+  55439 y usuario `seed_sql`. Cada caso crea y elimina una base propia
+  `codex_seed_sql_<uuid>`; sin esa variable se omiten expresamente.
+- Verificación: las diez pruebas SQL pasaron en PostgreSQL. Suite completa con
+  esa variable: **441 aprobadas y un error de preparación** por permisos en
+  `C:\Temporal\pytest-of-MatiasE`; la única prueba afectada
+  (`test_logout_sigue_revocado_en_otra_instancia`) se repitió con los permisos
+  correspondientes y pasó (**1 aprobada**). Quedan comprobados los **442 casos**,
+  con 22 avisos preexistentes de `Result.tuples()`. No se modificó código por ese
+  error del directorio temporal. `git diff --check` sin errores de espacios.
+- README y guía de demostración actualizados con el archivo, ejecución completa
+  en pgAdmin, resultados esperados y recuperación mediante `ROLLBACK` ante error.
+- El clúster de pruebas local se detuvo y su directorio temporal se retiró al
+  terminar; no se dejó un servicio PostgreSQL nuevo funcionando.
+
+Límites: no se ejecutó SQL sobre la base de desarrollo ni sobre la cátedra, ni se
+modificaron modelos, servicios, configuración de producción o datos del servidor.
+Las cifras exactas se refieren a una base nueva; los registros previos se conservan.
+Las contraseñas incluidas son públicas y están destinadas a la evaluación.
+
 ### Verificación del 16/10/2026 — seed integral para demostración
 
 Alcance: generación de datos ficticios, conservación de registros previos y
@@ -388,7 +441,7 @@ CRI-32 y CRI-37; no es evaluación integral.
 #### P3 — trazabilidad, coherencia y cierre técnico
 
 - [ ] **Historial y logging:** registrar las operaciones reales con usuario y timestamp en servidor dentro de la transacción correspondiente. Existen `Operacion` y `TipoOperacion`, pero los servicios no registran sus cambios allí. Ya hay logging de algunos errores; falta cubrir eventos relevantes y errores de forma consistente, sin datos sensibles.
-- [x] **Seed y estados — generación comprobada el 16/10:** el seed integral crea Residentes sin sector y pedidos nominados no vacíos, con estados `Confirmado`, `Autorizado` y `Rechazado`. Incluye periodicidades, excepciones, decisiones negativas/positivas, entregas individuales/grupales e historial con menú conservado. Verificación de integridad, idempotencia, rollback, CSV y recorridos HTTP en SQLite; guía en `admin/demo/GUIA_DEMOSTRACION.md`. Conserva datos previos: no corrige residentes o pedidos incompletos que ya hubiera creado una versión anterior del seed. No se ejecutó sobre la base de desarrollo ni la de la cátedra; PostgreSQL sigue sin verificarse para esta nueva carga.
+- [x] **Seed y estados — generación comprobada el 16/10:** el seed integral crea Residentes sin sector y pedidos nominados no vacíos, con estados `Confirmado`, `Autorizado` y `Rechazado`. Incluye periodicidades, excepciones, decisiones negativas/positivas, entregas individuales/grupales e historial con menú conservado. Verificación de integridad, idempotencia, rollback, CSV y recorridos HTTP en SQLite; alternativa SQL e interoperabilidad de ambos seeds comprobadas en PostgreSQL 18 temporal. Guía en `admin/demo/GUIA_DEMOSTRACION.md` y archivo `admin/demo/seed_integral_pgadmin.sql`. Conserva datos previos: no corrige residentes o pedidos incompletos que ya hubiera creado una versión anterior del seed. No se ejecutó sobre la base de desarrollo ni la de la cátedra.
 - [ ] **Modelo de referencia:** actualizar o identificar como obsoleto `schema_main.sql`; no coincide con el ORM actual y contiene una FK incorrecta de tipo de personal. Documentar las asociaciones equivalentes elegidas y corregir los nombres de relaciones `Pedido.Sector`, `Usuario` y `Estado` para mantener las convenciones.
 - [ ] **Capas y documentación del código:** completar docstrings y revisar PEP 8. Mover consultas que aún están en servicios/controladores a `queries.py` y separar los endpoints JSON de los controladores de presentación. Compartir las reglas de negocio entre HTML y API.
 - [ ] **Verificación de los requisitos:** ampliar pruebas a altas/ediciones/bajas de usuarios, permisos y tokens, CSV, personal asociado al retirar sectores y circuito completo. Incluir pruebas de integridad y concurrencia en PostgreSQL para restricciones y entregas duplicadas. La suite actual verifica solo una parte del alcance.

@@ -42,6 +42,11 @@ Consultar la [guía de demostración](demo/GUIA_DEMOSTRACION.md) para las cuenta
 los casos, los resultados esperados y su correspondencia con la rúbrica.
 Las credenciales son públicas y están destinadas al entorno de evaluación.
 
+Si solo se dispone de pgAdmin, abrir y ejecutar completo
+[`demo/seed_integral_pgadmin.sql`](demo/seed_integral_pgadmin.sql) en Query Tool.
+Es SQL PostgreSQL independiente de Python: requiere las tablas actuales en
+`public`, conserva los registros existentes y muestra los totales al terminar.
+
 ## Acceso HTML y API operativa
 
 El Administrador inicia sesión mediante el formulario `/auth/login`. El panel
