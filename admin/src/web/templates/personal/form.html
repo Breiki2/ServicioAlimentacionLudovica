@@ -1,0 +1,115 @@
+{#- Formulario de alta y edición de personal. -#}
+{% extends "layout.html" %}
+{% set active_page = "staff" %}
+{% set titulo = "Editar persona" if personal else "Nueva persona" %}
+{% block title %}{{ titulo }} | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores and errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+    <div class="page-header"><h1>{{ titulo }}</h1></div>
+    <section class="card">
+        <form class="form" method="post" action="{{ url_for('personal_admin.update', personal_id=personal.id) if personal else url_for('personal_admin.create') }}">
+            {{ field_error("general") }}
+
+            <div class="form__field">
+                <label for="dni">DNI <span aria-hidden="true">*</span></label>
+                <input id="dni" name="dni" type="text" inputmode="numeric" pattern="[1-9][0-9]{6,7}" maxlength="8" required value="{{ form.dni or '' }}" {% if errores.dni %}aria-invalid="true" aria-describedby="dni-error"{% endif %}>
+                <p class="form__hint">Solo números, entre 7 y 8 dígitos, sin ceros iniciales.</p>
+                {{ field_error("dni") }}
+            </div>
+
+            <div class="form__field">
+                <label for="nombre">Nombre <span aria-hidden="true">*</span></label>
+                <input id="nombre" name="nombre" type="text" maxlength="50" required value="{{ form.nombre or '' }}" {% if errores.nombre %}aria-invalid="true" aria-describedby="nombre-error"{% endif %}>
+                {{ field_error("nombre") }}
+            </div>
+
+            <div class="form__field">
+                <label for="apellido">Apellido <span aria-hidden="true">*</span></label>
+                <input id="apellido" name="apellido" type="text" maxlength="50" required value="{{ form.apellido or '' }}" {% if errores.apellido %}aria-invalid="true" aria-describedby="apellido-error"{% endif %}>
+                {{ field_error("apellido") }}
+            </div>
+
+            <div class="form__field">
+                <label for="estado">Estado <span aria-hidden="true">*</span></label>
+                <select id="estado" name="estado" required>
+                    <option value="activo" {% if form.estado == "activo" %}selected{% endif %}>Activo</option>
+                    <option value="inactivo" {% if form.estado == "inactivo" %}selected{% endif %}>Inactivo</option>
+                </select>
+                {{ field_error("estado") }}
+            </div>
+
+            <div class="form__field">
+                <label for="tipo_personal_id">Tipo de personal <span aria-hidden="true">*</span></label>
+                <select id="tipo_personal_id" name="tipo_personal_id" required>
+                    <option value="" disabled {% if not form.tipo_personal_id %}selected{% endif %}>Seleccioná un tipo</option>
+                    {% for tipo in tipos_personal %}
+                    <option value="{{ tipo.id }}" data-es-residente="{{ 'true' if tipo.nombre == 'Residente' else 'false' }}" {% if form.tipo_personal_id|string == tipo.id|string %}selected{% endif %}>{{ tipo.nombre }}</option>
+                    {% endfor %}
+                </select>
+                {{ field_error("tipo_personal_id") }}
+            </div>
+
+            <div class="form__field">
+                <label for="tipo_menu_id">Tipo de menú predeterminado <span aria-hidden="true">*</span></label>
+                <select id="tipo_menu_id" name="tipo_menu_id" required>
+                    <option value="" disabled {% if not form.tipo_menu_id %}selected{% endif %}>Seleccioná un menú</option>
+                    {% for tipo in tipos_menu %}
+                    <option value="{{ tipo.id }}" {% if form.tipo_menu_id|string == tipo.id|string %}selected{% endif %}>{{ tipo.nombre }}</option>
+                    {% endfor %}
+                </select>
+                {{ field_error("tipo_menu_id") }}
+            </div>
+
+            <div class="form__field" id="campo-sector">
+                <label for="sector_id">Sector <span id="sector-required" aria-hidden="true">*</span></label>
+                <select id="sector_id" name="sector_id">
+                    <option value="">Seleccioná un sector</option>
+                    {% for sector in sectores %}
+                    <option value="{{ sector.id }}" {% if form.sector_id|string == sector.id|string %}selected{% endif %}>{{ sector.nombre }}</option>
+                    {% endfor %}
+                </select>
+                <p class="form__hint" id="sector-hint">Es obligatorio para Personal Fijo. Los Residentes no tienen sector.</p>
+                {{ field_error("sector_id") }}
+            </div>
+
+            <div class="form__actions">
+                <a class="btn btn--secondary" href="{{ url_for('personal_admin.index') }}">Cancelar</a>
+                {% if personal %}
+                <button class="btn btn--danger" form="retirar-form" type="submit">Retirar</button>
+                {% endif %}
+                <button class="btn" type="submit">{{ "Guardar cambios" if personal else "Registrar persona" }}</button>
+            </div>
+        </form>
+        {% if personal %}
+        <form id="retirar-form" method="post" action="{{ url_for('personal_admin.delete', personal_id=personal.id) }}" onsubmit="return confirm('¿Confirmás que querés retirar a esta persona?');"></form>
+        {% endif %}
+    </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+    const tipo = document.getElementById("tipo_personal_id");
+    const sector = document.getElementById("sector_id");
+    const campo = document.getElementById("campo-sector");
+    const requerido = document.getElementById("sector-required");
+    if (!tipo || !sector || !campo) return;
+
+    const actualizarSector = () => {
+        const residente = tipo.selectedOptions[0]?.dataset.esResidente === "true";
+        campo.hidden = residente;
+        sector.required = !residente;
+        sector.disabled = residente;
+        requerido.hidden = residente;
+        if (residente) sector.value = "";
+    };
+
+    tipo.addEventListener("change", actualizarSector);
+    actualizarSector();
+})();
+</script>
+{% endblock %}

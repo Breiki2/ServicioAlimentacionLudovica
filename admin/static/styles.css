@@ -930,6 +930,10 @@ a:hover {
     gap: 1rem;
 }
 
+.filtros__subtitulo {
+    grid-column: 1 / -1;
+}
+
 .form__field select {
     width: 100%;
     min-height: var(--touch-target);
