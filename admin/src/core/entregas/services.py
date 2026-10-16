@@ -173,7 +173,6 @@ def _serializar_entrega_registro(
         "fecha": entrega.fecha.isoformat(),
         "tipo_comida": {"id": comida.id, "nombre": comida.nombre},
         "usuario": {
-            "id": usuario.id,
             "nombre": usuario.nombre,
             "apellido": usuario.apellido,
         },
@@ -240,6 +239,14 @@ def obtener_resumen_entregas(filtros):
     }
 
     return resumen, 200
+
+
+def obtener_detalle_entrega(delivery_id):
+    """Obtiene el detalle completo de una entrega."""
+    entrega = queries.obtener_entrega(delivery_id)
+    if entrega is None:
+        return {"error": "Entrega no encontrada."}, 404
+    return {"entrega": _serializar_entrega_registro(entrega)}, 200
 
 
 def serializar_entrega(entrega):
