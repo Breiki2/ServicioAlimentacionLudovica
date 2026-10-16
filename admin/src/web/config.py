@@ -5,7 +5,10 @@ from dotenv import load_dotenv
 from cachelib import FileSystemCache
 from sqlalchemy.engine import URL
 
-load_dotenv()
+if os.getenv("FLASK_ENV") == "production":
+    load_dotenv("/home/grupo23/data/.env")
+else:
+    load_dotenv()
 
 
 class Config:
