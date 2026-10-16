@@ -100,3 +100,8 @@ def listar_entregas(filtros, pagina, por_pagina):
         .order_by(Entrega.fecha.desc(), Entrega.id.desc())
     ).all()
     return entregas, total
+
+
+def obtener_entrega(delivery_id):
+    """Obtiene una entrega por su identificador."""
+    return db.session.get(Entrega, delivery_id)
