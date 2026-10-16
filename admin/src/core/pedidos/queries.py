@@ -27,12 +27,16 @@ def obtener_solicitudes_por_pedido(pedido_id):
 	return db.session.scalars(consulta).all()
 
 
-def obtener_pedido_por_id(request_id):
-	"""Obtiene un pedido no eliminado por su identificador."""
+def obtener_pedido_por_id(request_id, bloquear=False):
+	"""Obtiene un pedido vigente y opcionalmente bloquea y refresca su fila."""
 	consulta = select(Pedido).where(
 		Pedido.id == request_id,
 		Pedido.fecha_eliminacion.is_(None),
 	)
+	if bloquear:
+		consulta = consulta.with_for_update().execution_options(
+			populate_existing=True
+		)
 	return db.session.scalar(consulta)
 
 
@@ -256,6 +260,7 @@ def obtener_solicitudes_del_periodo(
 	tipo_comida_id: int,
 	fecha_inicio: date,
 	fecha_fin: date,
+	pedido_excluido=None,
 ):
 	"""Lee solicitudes para contar regulares y detectar duplicados."""
 	inicio = datetime.combine(fecha_inicio, time.min)
@@ -272,4 +277,6 @@ def obtener_solicitudes_del_periodo(
 			Solicitud.fecha_eliminacion.is_(None),
 		)
 	)
+	if pedido_excluido is not None:
+		consulta = consulta.where(Pedido.id != pedido_excluido)
 	return db.session.execute(consulta).all()

@@ -5,6 +5,7 @@ from flask import Blueprint, g, jsonify, request
 from core.constants import ROL_JEFE_SERVICIO
 from core.pedidos.services import (
     crear_pedido,
+    modificar_pedido,
     obtener_detalle_pedido,
     obtener_pedidos,
     delete_pedido,
@@ -43,6 +44,17 @@ def get_pedido(request_id):
     """Devuelve el detalle de un pedido del sector del Jefe autenticado."""
     resultado, status = obtener_detalle_pedido(request_id, g.current_user)
     return jsonify(resultado), status
+
+
+@pedidos_bp.put("/<int:request_id>")
+@roles_required(ROL_JEFE_SERVICIO)
+def update_pedido(request_id):
+    """Reemplaza la lista completa de personas del pedido del propio sector."""
+    resultado, status = modificar_pedido(
+        request_id, request.get_json(silent=True), g.current_user
+    )
+    return jsonify(resultado), status
+
 
 @pedidos_bp.delete("/<int:request_id>")
 @roles_required(ROL_JEFE_SERVICIO)
