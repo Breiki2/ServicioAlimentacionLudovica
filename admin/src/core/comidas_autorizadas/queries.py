@@ -117,7 +117,9 @@ def consultar_comidas_autorizadas(filtros, pagina=None, por_pagina=None):
     return db.session.execute(consulta).all(), totales
 
 
-def bloquear_solicitudes_autorizadas(personal_ids, tipo_comida_id, fecha):
+def bloquear_solicitudes_autorizadas(
+    personal_ids, tipo_comida_id, fecha, pedido_id=None
+):
     """Carga y bloquea las solicitudes autorizadas de esas personas.
 
     Incluye las ya entregadas para poder distinguir un retiro repetido de
@@ -134,6 +136,8 @@ def bloquear_solicitudes_autorizadas(personal_ids, tipo_comida_id, fecha):
     condiciones = _condiciones_comidas_autorizadas(
         {"fecha": fecha, "tipo_comida_id": tipo_comida_id}
     )
+    if pedido_id is not None:
+        condiciones.append(Pedido.id == pedido_id)
     consulta = (
         select(Solicitud)
         .join(Pedido, Pedido.id == Solicitud.pedido_id)
