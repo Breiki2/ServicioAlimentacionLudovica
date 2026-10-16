@@ -35,6 +35,13 @@ El comando crea las tablas faltantes y agrega datos de demostración sin borrar
 los registros existentes. Se puede volver a ejecutar sin duplicar esos datos.
 El usuario de demostración es `demo@example.com` y su contraseña es `demo1234`.
 
+El seed integral incluye los cuatro roles, personal fijo y residentes, cupos,
+pedidos diarios/semanales/mensuales, autorizaciones parciales, rechazos,
+entregas individuales/grupales e históricos. Las fechas se calculan al ejecutar.
+Consultar la [guía de demostración](demo/GUIA_DEMOSTRACION.md) para las cuentas,
+los casos, los resultados esperados y su correspondencia con la rúbrica.
+Las credenciales son públicas y están destinadas al entorno de evaluación.
+
 ## Acceso HTML y API operativa
 
 El Administrador inicia sesión mediante el formulario `/auth/login`. El panel

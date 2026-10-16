@@ -1,10 +1,10 @@
-"""Carga datos de demostración para desarrollo local según el dominio del Hospital Sor María Ludovica."""
+"""Datos ficticios para recorrer la administración y el circuito de comidas."""
 
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+
 from core.auth.services import hash_password
-
 from core.constants import (
     ROL_ADMINISTRADOR,
     ROL_JEFE_SERVICIO,
@@ -12,6 +12,13 @@ from core.constants import (
     ROL_SERVICIO_ALIMENTACION,
 )
 from core.database import BaseModel, db
+from core.models import (
+    Autorizacion, Configuracion, Cupo, Entrega, Estado, Pedido, Permiso,
+    Personal, ProgramacionPedido, Rol, Sector, Solicitud, TipoComida,
+    TipoMenu, TipoOperacion, TipoPersonal, User,
+)
+from core.models.jefe_sector import jefes_sector
+from core.pedidos.services import generar_fechas
 
 CANTIDAD_CUPO_SEED = 25
 
@@ -21,7 +28,6 @@ def _get_or_create(session, model, lookup, **values):
     instance = session.scalar(select(model).filter_by(**lookup))
     if instance is not None:
         return instance, False
-
     instance = model(**lookup, **values)
     session.add(instance)
     session.flush()
@@ -29,528 +35,336 @@ def _get_or_create(session, model, lookup, **values):
 
 
 def seed_database() -> int:
-    """Crea el esquema faltante y carga el conjunto de datos de demostración
-    alineado con los roles, sectores y circuito del Servicio de Alimentación del Hospital.
+    """Agrega escenarios de demostración en una transacción y cuenta las altas.
 
-    Devuelve la cantidad de registros nuevos. No elimina ni modifica registros
-    existentes y puede ejecutarse más de una vez.
+    Conserva registros existentes, incluso bloqueados o eliminados. Si ya hay
+    un pedido de un sector/comida/día, no modifica su circuito. Las fechas son
+    relativas al día de ejecución; repetir otro día agrega los casos faltantes.
     """
-    # Registrar todos los modelos antes de crear el esquema.
-    import core.models  # noqa: F401
-
     BaseModel.metadata.create_all(db.engine)
     session = db.session
     created = 0
+    ahora = datetime.now()
+    hoy = ahora.date()
 
     def ensure(model, lookup, **values):
+        """Cuenta solamente los registros efectivamente agregados."""
         nonlocal created
         instance, was_created = _get_or_create(session, model, lookup, **values)
         created += int(was_created)
         return instance
 
     try:
-        from core.models import (
-            Autorizacion,
-            Cupo,
-            Entrega,
-            Estado,
-            Operacion,
-            Pedido,
-            Permiso,
-            Personal,
-            Rol,
-            Sector,
-            Solicitud,
-            TipoComida,
-            TipoMenu,
-            TipoOperacion,
-            TipoPersonal,
-            User,
-            Configuracion,
-        )
-        from core.models.jefe_sector import jefes_sector
-
-        # ---------------------------------------------------------
-        # 1. ROLES DEL SISTEMA (4 roles del dominio)
-        # ---------------------------------------------------------
-        rol_admin = ensure(Rol, {"nombre": ROL_ADMINISTRADOR})
-        rol_jefe_servicio = ensure(Rol, {"nombre": ROL_JEFE_SERVICIO})
-        rol_servicio_alimentacion = ensure(Rol, {"nombre": ROL_SERVICIO_ALIMENTACION})
-        rol_sector_comedor = ensure(Rol, {"nombre": ROL_SECTOR_COMEDOR})
-
-        # ---------------------------------------------------------
-        # 2. PERMISOS POR MÓDULO (Patrón modulo_accion)
-        # ---------------------------------------------------------
-        permisos_catalogo = (
-            # Usuarios
-            "user_index", "user_new", "user_update", "user_destroy", "user_show",
-            # Sectores
-            "sector_index", "sector_new", "sector_update", "sector_destroy", "sector_show",
-            # Personal
-            "personal_index", "personal_new", "personal_update", "personal_destroy", "personal_show",
-            # Pedidos / Solicitudes
-            "pedido_index", "pedido_new", "pedido_update", "pedido_destroy", "pedido_show",
-            # Autorizaciones (Servicio de Alimentación)
-            "autorizacion_index", "autorizacion_update",
-            # Entregas (Sector Comedor)
-            "entrega_index", "entrega_new",
-            # Configuración / Ajustes
-            "config_index", "config_update",
-        )
-        for descripcion in permisos_catalogo:
-            ensure(Permiso, {"descripcion": descripcion})
-
-        # ---------------------------------------------------------
-        # 3. CATÁLOGOS PREDEFINIDOS
-        # ---------------------------------------------------------
-        # Tipos de comida: Desayuno, Almuerzo, Merienda, Cena
-        tipo_desayuno = ensure(TipoComida, {"nombre": "Desayuno"})
-        tipo_almuerzo = ensure(TipoComida, {"nombre": "Almuerzo"})
-        tipo_merienda = ensure(TipoComida, {"nombre": "Merienda"})
-        tipo_cena = ensure(TipoComida, {"nombre": "Cena"})
-
-        # Tipos de menú: General, Vegetariano, Celíaco
-        menu_general = ensure(TipoMenu, {"nombre": "General"})
-        menu_vegetariano = ensure(TipoMenu, {"nombre": "Vegetariano"})
-        menu_celiaco = ensure(TipoMenu, {"nombre": "Celíaco"})
-
-        # Tipos de personal: Personal Fijo, Residente
-        tipo_fijo = ensure(TipoPersonal, {"nombre": "Personal Fijo"})
-        tipo_residente = ensure(TipoPersonal, {"nombre": "Residente"})
-
-        # Estados de pedido: Confirmado, Autorizado y Rechazado
-        estado_confirmado = ensure(Estado, {"nombre": "Confirmado"})
-        estado_autorizado = ensure(Estado, {"nombre": "Autorizado"})
-        estado_rechazado = ensure(Estado, {"nombre": "Rechazado"})
-
-        # Tipos de operación para auditoría
-        tipo_op_creacion = ensure(TipoOperacion, {"nombre": "Creación"})
-        tipo_op_edicion = ensure(TipoOperacion, {"nombre": "Edición"})
-        tipo_op_eliminacion = ensure(TipoOperacion, {"nombre": "Eliminación"})
-        tipo_op_autorizacion = ensure(TipoOperacion, {"nombre": "Autorización"})
-        tipo_op_entrega = ensure(TipoOperacion, {"nombre": "Entrega"})
-
-        # ---------------------------------------------------------
-        # 4. SECTORES REALES DEL HOSPITAL "SOR MARÍA LUDOVICA"
-        # ---------------------------------------------------------
-        sector_quirofano = ensure(
-            Sector,
-            {"nombre": "Quirófano", "fecha_eliminacion": None},
-            descripcion="Área quirúrgica central del hospital.",
-            activo=True,
-        )
-        sector_internos = ensure(
-            Sector,
-            {"nombre": "Médicos Internos", "fecha_eliminacion": None},
-            descripcion="Cuerpo de médicos de guardia e internación clínica.",
-            activo=True,
-        )
-        sector_pediatria = ensure(
-            Sector,
-            {"nombre": "Pediatría", "fecha_eliminacion": None},
-            descripcion="Sector de atención e internación pediátrica general.",
-            activo=True,
-        )
-        sector_neurocirugia = ensure(
-            Sector,
-            {"nombre": "Neurocirugía", "fecha_eliminacion": None},
-            descripcion="Servicio especializado de neurocirugía infantil.",
-            activo=True,
-        )
-        sector_laboratorio = ensure(
-            Sector,
-            {"nombre": "Laboratorio de Guardia", "fecha_eliminacion": None},
-            descripcion="Análisis clínicos y laboratorio de emergencias.",
-            activo=True,
-        )
-        sector_intendencia = ensure(
-            Sector,
-            {"nombre": "Intendencia", "fecha_eliminacion": None},
-            descripcion="Mantenimiento general, maestranza e intendencia hospitalaria.",
-            activo=True,
-        )
-        sector_alimentacion = ensure(
-            Sector,
-            {"nombre": "Alimentación", "fecha_eliminacion": None},
-            descripcion="Servicio de Alimentación y Dietética central.",
-            activo=True,
-        )
-        sector_inactivo = ensure(
-            Sector,
-            {"nombre": "Sector en Refacción", "fecha_eliminacion": None},
-            descripcion="Sector cerrado temporalmente para pruebas de validación.",
-            activo=False,
-        )
-
-        sectores_activos = session.scalars(
-            select(Sector).where(
-                Sector.activo.is_(True),
-                Sector.fecha_eliminacion.is_(None),
+        roles = {
+            nombre: ensure(Rol, {"nombre": nombre})
+            for nombre in (
+                ROL_ADMINISTRADOR, ROL_JEFE_SERVICIO,
+                ROL_SERVICIO_ALIMENTACION, ROL_SECTOR_COMEDOR,
             )
-        ).all()
-        tipos_comida = session.scalars(select(TipoComida)).all()
-        for sector in sectores_activos:
-            for tipo_comida in tipos_comida:
+        }
+        # El catálogo no sustituye la verificación de permisos por acción.
+        for modulo in ("user", "sector", "personal", "pedido"):
+            for accion in ("index", "new", "update", "destroy", "show"):
+                ensure(Permiso, {"descripcion": f"{modulo}_{accion}"})
+        for descripcion in (
+            "autorizacion_index", "autorizacion_update", "entrega_index",
+            "entrega_new", "config_index", "config_update",
+        ):
+            ensure(Permiso, {"descripcion": descripcion})
+        comidas = {
+            n: ensure(TipoComida, {"nombre": n})
+            for n in ("Desayuno", "Almuerzo", "Merienda", "Cena")
+        }
+        menus = {
+            n: ensure(TipoMenu, {"nombre": n})
+            for n in ("General", "Vegetariano", "Celíaco")
+        }
+        tipos = {
+            n: ensure(TipoPersonal, {"nombre": n})
+            for n in ("Personal Fijo", "Residente")
+        }
+        estados = {
+            n: ensure(Estado, {"nombre": n})
+            for n in ("Confirmado", "Autorizado", "Rechazado")
+        }
+        for nombre in ("Creación", "Edición", "Eliminación", "Autorización", "Entrega"):
+            ensure(TipoOperacion, {"nombre": nombre})
+
+        sectores = {
+            nombre: ensure(
+                Sector, {"nombre": nombre}, descripcion=descripcion,
+                activo=nombre != "Sector en Refacción",
+            )
+            for nombre, descripcion in (
+                ("Quirófano", "Área quirúrgica central."),
+                ("Médicos Internos", "Internación clínica."),
+                ("Pediatría", "Atención pediátrica general."),
+                ("Neurocirugía", "Neurocirugía infantil."),
+                ("Laboratorio de Guardia", "Análisis de emergencias."),
+                ("Intendencia", "Maestranza e intendencia."),
+                ("Alimentación", "Alimentación y dietética."),
+                ("Hemoterapia", "Medicina transfusional."),
+                ("Rayos", "Diagnóstico por imágenes."),
+                ("Esterilización", "Preparación de materiales."),
+                ("Mantenimiento", "Mantenimiento hospitalario."),
+                ("Sector en Refacción", "Inactivo, sin asociaciones iniciales."),
+            )
+        }
+        for sector in session.scalars(select(Sector).where(
+            Sector.activo.is_(True), Sector.fecha_eliminacion.is_(None),
+        )).all():
+            for comida in session.scalars(select(TipoComida)).all():
                 ensure(
-                    Cupo,
-                    {
-                        "sector_id": sector.id,
-                        "tipo_comida_id": tipo_comida.id,
-                    },
+                    Cupo, {"sector_id": sector.id, "tipo_comida_id": comida.id},
                     cantidad=CANTIDAD_CUPO_SEED,
                 )
 
-        # ---------------------------------------------------------
-        # 5. USUARIOS REPRESENTATIVOS DE CADA ROL
-        # ---------------------------------------------------------
-        # Administrador general
-        usuario_admin = ensure(
-            User,
-            {"email": "demo@example.com", "fecha_eliminacion": None},
-            dni=40000000,
-            password_hash=hash_password("demo1234"),
-            nombre="Administrador",
-            apellido="General",
-            rol=rol_admin,
+        usuarios = {}
+        cuentas = (
+            ("demo@example.com", 40000000, "Administrador", "General",
+             ROL_ADMINISTRADOR, None),
+            ("admin@hospital.gob.ar", 40000001, "Martín", "Gómez",
+             ROL_ADMINISTRADOR, None),
+            ("jefe.quirofano@hospital.gob.ar", 40000002, "Laura", "Ferrer",
+             ROL_JEFE_SERVICIO, "Quirófano"),
+            ("jefe.internos@hospital.gob.ar", 40000003, "Carlos", "Bilardo",
+             ROL_JEFE_SERVICIO, "Médicos Internos"),
+            ("jefe.pediatria@hospital.gob.ar", 40000004, "Lucía", "Méndez",
+             ROL_JEFE_SERVICIO, "Pediatría"),
+            ("jefe.bloqueado@hospital.gob.ar", 40000005, "Esteban", "Paredes",
+             ROL_JEFE_SERVICIO, "Quirófano"),
+            ("jefe.quirofano.turno@hospital.gob.ar", 40000006, "Ana", "Torres",
+             ROL_JEFE_SERVICIO, "Quirófano"),
+            ("jefe.laboratorio@hospital.gob.ar", 40000007, "Diego", "Suárez",
+             ROL_JEFE_SERVICIO, "Laboratorio de Guardia"),
+            ("alimentacion@hospital.gob.ar", 40000010, "Patricia", "Dietista",
+             ROL_SERVICIO_ALIMENTACION, None),
+            ("alimentacion.turno@hospital.gob.ar", 40000011, "Paula", "Vega",
+             ROL_SERVICIO_ALIMENTACION, None),
+            ("comedor@hospital.gob.ar", 40000020, "Roberto", "Operador",
+             ROL_SECTOR_COMEDOR, None),
+            ("comedor.turno@hospital.gob.ar", 40000021, "Gabriela", "Ramos",
+             ROL_SECTOR_COMEDOR, None),
         )
-        ensure(
-            User,
-            {"email": "admin@hospital.gob.ar", "fecha_eliminacion": None},
-            dni=40000001,
-            password_hash=hash_password("admin1234"),
-            nombre="Martín",
-            apellido="Gómez",
-            rol=rol_admin,
-        )
-
-        # Jefes de Servicio (responsables de sectores)
-        jefe_quirofano = ensure(
-            User,
-            {"email": "jefe.quirofano@hospital.gob.ar", "fecha_eliminacion": None},
-            dni=40000002,
-            password_hash=hash_password("demo1234"),
-            nombre="Laura",
-            apellido="Ferrer",
-            rol=rol_jefe_servicio,
-        )
-        jefe_internos = ensure(
-            User,
-            {"email": "jefe.internos@hospital.gob.ar", "fecha_eliminacion": None},
-            dni=40000003,
-            password_hash=hash_password("demo1234"),
-            nombre="Carlos",
-            apellido="Bilardo",
-            rol=rol_jefe_servicio,
-        )
-        jefe_pediatria = ensure(
-            User,
-            {"email": "jefe.pediatria@hospital.gob.ar", "fecha_eliminacion": None},
-            dni=40000004,
-            password_hash=hash_password("demo1234"),
-            nombre="Lucía",
-            apellido="Méndez",
-            rol=rol_jefe_servicio,
-        )
-        jefe_bloqueado = ensure(
-            User,
-            {"email": "jefe.bloqueado@hospital.gob.ar", "fecha_eliminacion": None},
-            dni=40000005,
-            password_hash=hash_password("demo1234"),
-            activo=False,
-            nombre="Esteban",
-            apellido="Paredes",
-            rol=rol_jefe_servicio,
-        )
-
-        # Personal del Servicio de Alimentación (autoriza pedidos)
-        usuario_alimentacion = ensure(
-            User,
-            {"email": "alimentacion@hospital.gob.ar", "fecha_eliminacion": None},
-            dni=40000010,
-            password_hash=hash_password("demo1234"),
-            nombre="Patricia",
-            apellido="Dietista",
-            rol=rol_servicio_alimentacion,
-        )
-
-        # Personal del Sector Comedor (registra entregas)
-        usuario_comedor = ensure(
-            User,
-            {"email": "comedor@hospital.gob.ar", "fecha_eliminacion": None},
-            dni=40000020,
-            password_hash=hash_password("demo1234"),
-            nombre="Roberto",
-            apellido="Operador",
-            rol=rol_sector_comedor,
-        )
-
-        # ---------------------------------------------------------
-        # 6. ASOCIACIÓN JEFE DE SERVICIO ↔ SECTOR (jefes_sector)
-        # ---------------------------------------------------------
-        def vincular_jefe_sector(jefe, sector_destino):
-            existe_vinculo = session.scalar(
-                select(jefes_sector.c.usuario_id).where(
-                    jefes_sector.c.usuario_id == jefe.id,
-                    jefes_sector.c.sector_id == sector_destino.id,
+        for email, dni, nombre, apellido, rol, sector_nombre in cuentas:
+            usuario = session.scalar(select(User).where(
+                func.lower(User.email) == email,
+            ))
+            if usuario is None:
+                usuario = ensure(
+                    User, {"email": email}, dni=dni, nombre=nombre,
+                    apellido=apellido, rol=roles[rol],
+                    password_hash=hash_password(
+                        "admin1234" if email == "admin@hospital.gob.ar" else "demo1234"
+                    ),
+                    activo=email != "jefe.bloqueado@hospital.gob.ar",
                 )
+            usuarios[email] = usuario
+            sector = sectores.get(sector_nombre)
+            asociado = session.scalar(select(jefes_sector.c.sector_id).where(
+                jefes_sector.c.usuario_id == usuario.id,
+            ))
+            if (
+                sector is not None and asociado is None
+                and usuario.rol.nombre == ROL_JEFE_SERVICIO
+                and usuario.fecha_eliminacion is None
+                and sector.activo and sector.fecha_eliminacion is None
+            ):
+                session.execute(jefes_sector.insert().values(
+                    usuario_id=usuario.id, sector_id=sector.id,
+                ))
+                created += 1
+
+        personas = {}
+
+        def persona(dni, nombre, apellido, tipo, menu, sector=None, activo=True):
+            """Conserva la identidad por DNI y no resucita bajas existentes."""
+            personas[dni] = ensure(
+                Personal, {"dni": dni}, nombre=nombre, apellido=apellido,
+                tipo_personal=tipos[tipo], tipo_menu=menus[menu],
+                sector=sectores.get(sector), estado=activo,
             )
-            if not existe_vinculo:
-                session.execute(
-                    jefes_sector.insert().values(usuario_id=jefe.id, sector_id=sector_destino.id)
-                )
+            return personas[dni]
 
-        vincular_jefe_sector(jefe_quirofano, sector_quirofano)
-        vincular_jefe_sector(jefe_internos, sector_internos)
-        vincular_jefe_sector(jefe_pediatria, sector_pediatria)
-
-        # ---------------------------------------------------------
-        # 7. PERSONAL DEL HOSPITAL (Personal Fijo y Residentes)
-        # ---------------------------------------------------------
-        # Quirófano
-        personal_quirofano_1 = ensure(
-            Personal,
-            {"nombre": "Mariana", "apellido": "López", "sector_id": sector_quirofano.id, "fecha_eliminacion": None},
-            dni=30000001,
-            estado=True,
-            tipo_personal=tipo_fijo,
-            tipo_menu=menu_general,
-            sector=sector_quirofano,
-        )
-        personal_quirofano_2 = ensure(
-            Personal,
-            {"nombre": "Andrés", "apellido": "Ríos", "sector_id": sector_quirofano.id, "fecha_eliminacion": None},
-            dni=30000002,
-            estado=True,
-            tipo_personal=tipo_residente,
-            tipo_menu=menu_vegetariano,
-            sector=sector_quirofano,
-        )
-
-        # Médicos Internos
-        personal_internos_1 = ensure(
-            Personal,
-            {"nombre": "Facundo", "apellido": "Quiroga", "sector_id": sector_internos.id, "fecha_eliminacion": None},
-            dni=30000003,
-            estado=True,
-            tipo_personal=tipo_fijo,
-            tipo_menu=menu_celiaco,
-            sector=sector_internos,
-        )
-        personal_internos_2 = ensure(
-            Personal,
-            {"nombre": "Sofía", "apellido": "Albarracín", "sector_id": sector_internos.id, "fecha_eliminacion": None},
-            dni=30000004,
-            estado=True,
-            tipo_personal=tipo_residente,
-            tipo_menu=menu_general,
-            sector=sector_internos,
-        )
-
-        # Pediatría
-        personal_pediatria_1 = ensure(
-            Personal,
-            {"nombre": "Joaquín", "apellido": "Morales", "sector_id": sector_pediatria.id, "fecha_eliminacion": None},
-            dni=30000005,
-            estado=True,
-            tipo_personal=tipo_fijo,
-            tipo_menu=menu_general,
-            sector=sector_pediatria,
-        )
-        personal_pediatria_2 = ensure(
-            Personal,
-            {"nombre": "Clara", "apellido": "Vidal", "sector_id": sector_pediatria.id, "fecha_eliminacion": None},
-            dni=30000006,
-            estado=True,
-            tipo_personal=tipo_residente,
-            tipo_menu=menu_vegetariano,
-            sector=sector_pediatria,
-        )
-
-        # ---------------------------------------------------------
-        # 8. CIRCUITO DE COMIDAS: PEDIDOS, SOLICITUDES, AUTORIZACIÓN, ENTREGA
-        # ---------------------------------------------------------
-        fecha_ayer = datetime(2026, 10, 6, 12, 0)
-        fecha_hoy = datetime(2026, 10, 7, 12, 0)
-
-        # CASO 1: Pedido HISTÓRICO y COMPLETADO (Autorizado + Entregado)
-        # Quirófano pide Almuerzo para ayer
-        pedido_completado = ensure(
-            Pedido,
-            {
-                "fecha_pedido": fecha_ayer,
-                "sector_id": sector_quirofano.id,
-                "usuario_id": jefe_quirofano.id,
-                "tipo_comida_id": tipo_almuerzo.id,
-                "estado_id": estado_autorizado.id,
-            },
-            Sector=sector_quirofano,
-            Usuario=jefe_quirofano,
-            tipo_comida=tipo_almuerzo,
-            Estado=estado_autorizado,
-        )
-
-        # Entrega registrada por el operador del comedor a Mariana López
-        entrega_ayer = ensure(
-            Entrega,
-            {
-                "fecha": fecha_ayer,
-                "personal_id": personal_quirofano_2.id,
-                "usuario_id": usuario_comedor.id,
-            },
-            personal=personal_quirofano_2,
-            usuario=usuario_comedor,
-        )
-
-        # Solicitud de la comida asociada
-        solicitud_ayer = ensure(
-            Solicitud,
-            {
-                "pedido_id": pedido_completado.id,
-                "personal_id": personal_quirofano_1.id,
-                "entrega_id": entrega_ayer.id,
-                "tipo_menu_id": menu_general.id,
-            },
-            pedido=pedido_completado,
-            personal=personal_quirofano_1,
-            entrega=entrega_ayer,
-            tipo_menu=menu_general,
-        )
-
-        # Autorización por parte de Servicio de Alimentación
-        ensure(
-            Autorizacion,
-            {"solicitud_id": solicitud_ayer.id},
-            autorizada=True,
-            fecha_autorizacion=fecha_ayer,
-            user=usuario_alimentacion,
-        )
-
-        # CASO 1B: Pedido de hoy completamente autorizado y entregado.
-        fecha_hoy = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
-        pedido_desayuno_hoy = ensure(
-            Pedido,
-            {
-                "fecha_pedido": fecha_hoy,
-                "sector_id": sector_quirofano.id,
-                "usuario_id": jefe_quirofano.id,
-                "tipo_comida_id": tipo_desayuno.id,
-                "estado_id": estado_autorizado.id,
-            },
-            Sector=sector_quirofano,
-            Usuario=jefe_quirofano,
-            tipo_comida=tipo_desayuno,
-            Estado=estado_autorizado,
-        )
-
-        for personal, responsable in (
-            (personal_quirofano_1, personal_quirofano_2),
-            (personal_quirofano_2, personal_quirofano_1),
+        for datos in (
+            (30000001, "Mariana", "López", "Personal Fijo", "General", "Quirófano"),
+            (30000002, "Andrés", "Ríos", "Residente", "Vegetariano"),
+            (30000003, "Facundo", "Quiroga", "Personal Fijo", "Celíaco",
+             "Médicos Internos"),
+            (30000004, "Sofía", "Albarracín", "Residente", "General"),
+            (30000005, "Joaquín", "Morales", "Personal Fijo", "General", "Pediatría"),
+            (30000006, "Clara", "Vidal", "Residente", "Vegetariano"),
         ):
-            entrega_hoy = ensure(
-                Entrega,
-                {
-                    "fecha": fecha_hoy,
-                    "personal_id": responsable.id,
-                    "usuario_id": usuario_comedor.id,
-                },
-                personal=responsable,
-                usuario=usuario_comedor,
-            )
-            solicitud_hoy = ensure(
-                Solicitud,
-                {
-                    "pedido_id": pedido_desayuno_hoy.id,
-                    "personal_id": personal.id,
-                    "entrega_id": entrega_hoy.id,
-                    "tipo_menu_id": personal.tipo_menu_id,
-                },
-                pedido=pedido_desayuno_hoy,
-                personal=personal,
-                entrega=entrega_hoy,
-                tipo_menu=personal.tipo_menu,
-                estado=False,
-            )
-            ensure(
-                Autorizacion,
-                {"solicitud_id": solicitud_hoy.id},
-                autorizada=True,
-                fecha_autorizacion=fecha_hoy,
-                user=usuario_alimentacion,
-            )
-
-        # CASO 2: Pedido CONFIRMADO (Médicos Internos para hoy, sin entrega aún)
-        # Sirve para probar que jefe_internos no pueda eliminarse con pedidos confirmados.
-        pedido_confirmado = ensure(
-            Pedido,
-            {
-                "fecha_pedido": fecha_hoy,
-                "sector_id": sector_internos.id,
-                "usuario_id": jefe_internos.id,
-                "tipo_comida_id": tipo_almuerzo.id,
-                "estado_id": estado_confirmado.id,
-            },
-            Sector=sector_internos,
-            Usuario=jefe_internos,
-            tipo_comida=tipo_almuerzo,
-            Estado=estado_confirmado,
+            persona(*datos)
+        nombres = ("Valentina", "Mateo", "Camila", "Nicolás", "Julieta", "Tomás")
+        apellidos = ("Acosta", "Benítez", "Castro", "Díaz", "Escobar")
+        equipo = []
+        for indice in range(30):
+            equipo.append(persona(
+                30000100 + indice, nombres[indice % 6], apellidos[indice // 6],
+                "Personal Fijo", tuple(menus)[indice % 3], "Quirófano",
+                activo=sectores["Quirófano"].activo,
+            ))
+        for indice, sector_nombre in enumerate(sectores):
+            if sector_nombre in ("Quirófano", "Sector en Refacción"):
+                continue
+            for turno in range(2):
+                persona(
+                    30000200 + indice * 2 + turno,
+                    ("Elena", "Pablo")[turno], f"{apellidos[indice % 5]} {indice}",
+                    "Personal Fijo", tuple(menus)[(indice + turno) % 3],
+                    sector_nombre, activo=sectores[sector_nombre].activo,
+                )
+        historica = persona(
+            30000900, "Inés", "Histórica", "Personal Fijo", "Celíaco",
+            "Pediatría", activo=False,
         )
+        persona(30000901, "Bruno", "Sin pedidos", "Residente", "General", activo=False)
+        persona(30000902, "Eva", "Disponible", "Residente", "General")
 
-        # CASO 3: Pedido RECHAZADO (Pediatría, cena)
-        pedido_rechazado = ensure(
-            Pedido,
-            {
-                "fecha_pedido": fecha_ayer,
-                "sector_id": sector_pediatria.id,
-                "usuario_id": jefe_pediatria.id,
-                "tipo_comida_id": tipo_cena.id,
-                "estado_id": estado_rechazado.id,
-            },
-            Sector=sector_pediatria,
-            Usuario=jefe_pediatria,
-            tipo_comida=tipo_cena,
-            Estado=estado_rechazado,
+        def caso(sector_nombre, comida_nombre, dias, participantes, autorizadas=None,
+                 retiros=(), periodicidad="diaria"):
+            """Crea un circuito completo solo para fechas sin pedido previo."""
+            nonlocal created
+            sector = sectores[sector_nombre]
+            jefe_email = {
+                "Quirófano": "jefe.quirofano@hospital.gob.ar",
+                "Médicos Internos": "jefe.internos@hospital.gob.ar",
+                "Pediatría": "jefe.pediatria@hospital.gob.ar",
+            }[sector_nombre]
+            jefe = usuarios[jefe_email]
+            alimentacion = usuarios["alimentacion@hospital.gob.ar"]
+            comedor = usuarios["comedor@hospital.gob.ar"]
+            jefe_sector = session.scalar(select(jefes_sector.c.sector_id).where(
+                jefes_sector.c.usuario_id == jefe.id,
+            ))
+            if (
+                not sector.activo or sector.fecha_eliminacion is not None
+                or not jefe.activo or jefe.fecha_eliminacion is not None
+                or jefe.rol.nombre != ROL_JEFE_SERVICIO or jefe_sector != sector.id
+            ):
+                return
+            if autorizadas is not None and (
+                not alimentacion.activo or alimentacion.fecha_eliminacion is not None
+                or alimentacion.rol.nombre != ROL_SERVICIO_ALIMENTACION
+            ):
+                return
+            if retiros and (
+                not comedor.activo or comedor.fecha_eliminacion is not None
+                or comedor.rol.nombre != ROL_SECTOR_COMEDOR
+                or any(
+                    not responsable.estado
+                    or responsable.fecha_eliminacion is not None
+                    for responsable, _ in retiros
+                )
+            ):
+                return
+            comida = comidas[comida_nombre]
+            cupo = session.scalar(select(Cupo).filter_by(
+                sector_id=sector.id, tipo_comida_id=comida.id,
+            ))
+            programacion = None
+            for dia in dias:
+                existente = session.scalar(select(Pedido.id).where(
+                    Pedido.sector_id == sector.id,
+                    Pedido.tipo_comida_id == comida.id,
+                    func.date(Pedido.fecha_pedido) == dia,
+                ))
+                if existente is not None:
+                    continue
+                if any(
+                    p.fecha_eliminacion is not None
+                    or (dia >= hoy and (not p.estado or not menu.activo))
+                    or (p.tipo_personal.nombre == "Residente"
+                        and p.sector_id is not None)
+                    or (p.tipo_personal.nombre == "Personal Fijo"
+                        and p.sector_id != sector.id)
+                    for p, menu in participantes
+                ):
+                    continue
+                if programacion is None:
+                    programacion = ensure(
+                        ProgramacionPedido, {
+                            "sector_id": sector.id, "usuario_id": jefe.id,
+                            "periodicidad": periodicidad,
+                            "fecha_inicio": dias[0], "fecha_fin": dias[-1],
+                        }, fecha_creacion=min(ahora, datetime.combine(dias[0], time())),
+                    )
+                estado = "Confirmado" if autorizadas is None else (
+                    "Autorizado" if autorizadas else "Rechazado"
+                )
+                pedido = ensure(
+                    Pedido, {"sector_id": sector.id, "tipo_comida_id": comida.id,
+                             "fecha_pedido": datetime.combine(dia, time())},
+                    usuario_id=jefe.id, estado_id=estados[estado].id,
+                    programacion_id=programacion.id,
+                    fecha_creacion=min(ahora, datetime.combine(dia, time())),
+                )
+                solicitudes = []
+                instante = min(ahora, datetime.combine(dia, time(12)))
+                for indice, (p, menu) in enumerate(participantes):
+                    solicitud = ensure(
+                        Solicitud, {"pedido_id": pedido.id, "personal_id": p.id},
+                        tipo_menu_id=menu.id, estado=indice >= cupo.cantidad,
+                    )
+                    solicitudes.append(solicitud)
+                    if autorizadas is not None:
+                        ensure(
+                            Autorizacion, {"solicitud_id": solicitud.id},
+                            autorizada=indice < autorizadas,
+                            fecha_autorizacion=instante, user_id=alimentacion.id,
+                        )
+                for responsable, indices in retiros:
+                    entrega = Entrega(
+                        fecha=instante, personal_id=responsable.id,
+                        usuario_id=comedor.id,
+                    )
+                    session.add(entrega)
+                    session.flush()
+                    created += 1
+                    for indice in indices:
+                        solicitudes[indice].entrega_id = entrega.id
+
+        def incluidos(*dnis):
+            """Toma el menú actual al generar una solicitud nueva."""
+            return [(personas[dni], personas[dni].tipo_menu) for dni in dnis]
+
+        caso("Quirófano", "Desayuno", [hoy], incluidos(30000001, 30000002), 2,
+             ((personas[30000001], (0,)), (personas[30000002], (1,))))
+        caso("Quirófano", "Almuerzo", [hoy],
+             [(p, p.tipo_menu) for p in equipo[:28]], 26,
+             ((equipo[0], (0,)), (equipo[29], (1, 2, 3))))
+        caso("Quirófano", "Merienda", [hoy], incluidos(30000001, 30000002, 30000004))
+        caso("Quirófano", "Cena", [hoy], incluidos(30000001, 30000002), 2)
+        caso("Médicos Internos", "Almuerzo", [hoy],
+             incluidos(30000003, 30000004, 30000006))
+        caso("Pediatría", "Cena", [hoy], incluidos(30000005, 30000006), 0)
+        caso("Quirófano", "Almuerzo", [hoy + timedelta(days=1)],
+             incluidos(30000001, 30000002))
+        dias = generar_fechas(
+            "semanal", hoy + timedelta(days=2), hoy + timedelta(days=16),
         )
+        caso("Quirófano", "Cena", dias, incluidos(30000001, 30000002, 30000004),
+             periodicidad="semanal")
+        dias = generar_fechas(
+            "diaria", hoy - timedelta(days=8), hoy - timedelta(days=6),
+        )
+        caso("Quirófano", "Almuerzo", dias, incluidos(30000001, 30000002), 1,
+             ((personas[30000001], (0,)),))
+        mes_anterior = hoy.replace(day=1) - timedelta(days=1)
+        primer_mes = mes_anterior.replace(day=1)
+        for _ in range(2):
+            primer_mes = (primer_mes - timedelta(days=1)).replace(day=1)
+        dias = generar_fechas("mensual", primer_mes, mes_anterior.replace(day=1))
+        caso("Pediatría", "Desayuno", dias, incluidos(30000005, 30000006), 2,
+             ((personas[30000005], (0, 1)),), periodicidad="mensual")
+        caso("Pediatría", "Cena", [hoy - timedelta(days=40)],
+             [(historica, menus["General"])], 1)
 
-        # ---------------------------------------------------------
-        # 9. HISTORIAL DE OPERACIONES (Auditoría)
-        # ---------------------------------------------------------
         ensure(
-            Operacion,
-            {"user_id": usuario_admin.id, "tipo_operacion_id": tipo_op_creacion.id},
-            user=usuario_admin,
-            tipo_operacion=tipo_op_creacion,
+            Configuracion, {"id": 1}, elementos_por_pagina=10,
+            modo_mantenimiento=False, mensaje_mantenimiento="",
         )
-        ensure(
-            Operacion,
-            {"user_id": jefe_quirofano.id, "tipo_operacion_id": tipo_op_edicion.id},
-            user=jefe_quirofano,
-            tipo_operacion=tipo_op_edicion,
-        )
-        ensure(
-            Operacion,
-            {"user_id": usuario_alimentacion.id, "tipo_operacion_id": tipo_op_autorizacion.id},
-            user=usuario_alimentacion,
-            tipo_operacion=tipo_op_autorizacion,
-        )
-        ensure(
-            Operacion,
-            {"user_id": usuario_comedor.id, "tipo_operacion_id": tipo_op_entrega.id},
-            user=usuario_comedor,
-            tipo_operacion=tipo_op_entrega,
-        )
-
-        # ---------------------------------------------------------
-        # 10. PAGINACIÓN
-        # ---------------------------------------------------------
-
-        ensure(
-            Configuracion,
-            {"id": 1},
-            elementos_por_pagina=10,
-            modo_mantenimiento=False,
-            mensaje_mantenimiento="",
-        )
-
         session.commit()
         return created
     except Exception:

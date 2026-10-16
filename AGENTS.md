@@ -187,6 +187,54 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 | Entregas | `POST /api/deliveries`, `GET /api/deliveries/summary`, `GET /api/deliveries` y `GET /api/deliveries/{id}` implementados y probados; falta verificación integral en PostgreSQL. |
 | Resúmenes | Rutas `/api/summaries/{requests,authorizations,deliveries}` y `/api/deliveries/summary` implementadas y probadas; falta PostgreSQL. |
 
+### Verificación del 16/10/2026 — seed integral para demostración
+
+Alcance: generación de datos ficticios, conservación de registros previos y
+recorridos con las cuentas generadas. Se contrastaron los datos con los criterios
+CRI-09 a CRI-12, CRI-15 a CRI-30 y CRI-31 a CRI-39 y los catálogos de la consigna.
+No es una evaluación integral ni una declaración de cumplimiento de esos criterios.
+
+- En SQLite inicialmente vacío: 12 usuarios de los cuatro roles, uno bloqueado;
+  12 sectores (11 activos); 59 personas; Residentes sin sector; cuatro comidas,
+  tres menús y 44 cupos de 25. Datos suficientes para comprobar paginación.
+- 17 pedidos y 64 solicitudes, sin pedidos vacíos ni nominaciones duplicadas
+  para persona/fecha/comida. Programaciones diarias, semanales y mensuales con
+  fechas relativas, incluyendo cambio de año y febrero bisiesto.
+- Ejemplos confirmados editables, autorización parcial, rechazo total, tres
+  excepciones por cupo en el almuerzo de hoy, entregas individuales/grupales del
+  mismo pedido, operador y responsable. Toda solicitud entregada tiene decisión
+  positiva y toda decisión referencia usuario y fecha. Histórico de persona
+  inactiva conserva General aunque su ficha actual indica Celíaco.
+- Recorridos HTTP con login real: panel administrativo y listado; rechazo del
+  usuario bloqueado; Bearer requerido aun con sesión HTML; paginación de pedidos;
+  403 por sector ajeno; PUT nominativo, autorización parcial y 409 al intentar
+  editar después; entrega pendiente con 201 y repetición con 409.
+- Resúmenes del día inicial comprobados por HTTP: 40 pedidas, 30 autorizadas y
+  6 entregadas; diferencias 10 y 24. El Jefe de Quirófano ve 35 pedidas.
+  `/api/deliveries/summary` responde 200 con las credenciales de Comedor.
+- Repetir el seed el mismo día devuelve cero altas y conserva todas las tablas,
+  incluso después de ediciones, bajas, decisiones y entregas reales del recorrido.
+  Conserva cupos, contraseñas, bloqueos, configuración y asociaciones previas de
+  Jefes; localiza emails sin distinguir mayúsculas. Un fallo simulado de commit
+  revierte todas las altas y conserva los registros anteriores.
+- CSV en `admin/demo/personal_evaluacion.csv`, importado mediante `/staff/import`:
+  cinco filas, dos altas y tres rechazos. Sus IDs corresponden a una base nueva;
+  requieren adaptación si los catálogos del destino tienen otros IDs.
+- Guía por rol, casos y criterios en `admin/demo/GUIA_DEMOSTRACION.md`, vinculada
+  desde `admin/README.md`. Se conserva el comando público `seed-db`.
+- Pruebas: `poetry run pytest -q -p no:cacheprovider --tb=short`: **432 aprobadas**,
+  incluidas **9 nuevas**; 22 avisos preexistentes de `Result.tuples()`. También
+  pasaron los tests previos de cupos y sector inactivo. `git diff --check` sin
+  errores de espacios.
+
+Límites: solo se cargaron bases SQLite aisladas de pruebas. No había contenedor
+PostgreSQL activo; no se verificó esta carga en PostgreSQL ni en la cátedra.
+No se ejecutaron seed/reset o migraciones sobre datos de desarrollo/producción.
+La carga no modifica circuitos preexistentes, aunque fueran incompletos en un seed
+anterior. No agrega permisos efectivos ni eventos de auditoría ficticios: CRI-13
+y los pendientes de CRI-06 siguen requiriendo implementación/comprobación propia.
+Las contraseñas públicas se destinan exclusivamente al entorno de evaluación.
+
 ### Verificación del 16/10/2026 — migración y concurrencia de pedidos en PostgreSQL
 
 Actualización de la verificación inicial del PUT: PostgreSQL está disponible.
@@ -340,7 +388,7 @@ CRI-32 y CRI-37; no es evaluación integral.
 #### P3 — trazabilidad, coherencia y cierre técnico
 
 - [ ] **Historial y logging:** registrar las operaciones reales con usuario y timestamp en servidor dentro de la transacción correspondiente. Existen `Operacion` y `TipoOperacion`, pero los servicios no registran sus cambios allí. Ya hay logging de algunos errores; falta cubrir eventos relevantes y errores de forma consistente, sin datos sensibles.
-- [ ] **Seed y estados:** el seed de sectores ya utiliza el atributo actual `activo`. Continúa pendiente corregir residentes creados con sector y datos de pedidos sin solicitudes. El seed y el código del circuito ahora usan `Confirmado`, `Autorizado` y `Rechazado`; resta asegurar ejemplos válidos para los flujos terminados.
+- [x] **Seed y estados — generación comprobada el 16/10:** el seed integral crea Residentes sin sector y pedidos nominados no vacíos, con estados `Confirmado`, `Autorizado` y `Rechazado`. Incluye periodicidades, excepciones, decisiones negativas/positivas, entregas individuales/grupales e historial con menú conservado. Verificación de integridad, idempotencia, rollback, CSV y recorridos HTTP en SQLite; guía en `admin/demo/GUIA_DEMOSTRACION.md`. Conserva datos previos: no corrige residentes o pedidos incompletos que ya hubiera creado una versión anterior del seed. No se ejecutó sobre la base de desarrollo ni la de la cátedra; PostgreSQL sigue sin verificarse para esta nueva carga.
 - [ ] **Modelo de referencia:** actualizar o identificar como obsoleto `schema_main.sql`; no coincide con el ORM actual y contiene una FK incorrecta de tipo de personal. Documentar las asociaciones equivalentes elegidas y corregir los nombres de relaciones `Pedido.Sector`, `Usuario` y `Estado` para mantener las convenciones.
 - [ ] **Capas y documentación del código:** completar docstrings y revisar PEP 8. Mover consultas que aún están en servicios/controladores a `queries.py` y separar los endpoints JSON de los controladores de presentación. Compartir las reglas de negocio entre HTML y API.
 - [ ] **Verificación de los requisitos:** ampliar pruebas a altas/ediciones/bajas de usuarios, permisos y tokens, CSV, personal asociado al retirar sectores y circuito completo. Incluir pruebas de integridad y concurrencia en PostgreSQL para restricciones y entregas duplicadas. La suite actual verifica solo una parte del alcance.
