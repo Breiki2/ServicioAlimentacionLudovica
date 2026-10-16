@@ -34,6 +34,7 @@ def create_app(env=None, static_folder="../../static"):
 
     app.config.from_object(config[env])
 
+    secret = app.config.get("SECRET_KEY")
     clave_env = os.environ.get("SECRET_KEY")
     print(
         "Diagnóstico SECRET_KEY:",
