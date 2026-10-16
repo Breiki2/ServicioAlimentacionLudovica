@@ -1,8 +1,8 @@
 """Validación del cuerpo de la API de entregas."""
 
-from core.authorizations.validators import ID_MAX, _validar_fecha, _validar_id
+from core.authorizations.validators import ID_MAX, _validar_fecha, _validar_id, validar_filtros_autorizacion
 
-CAMPOS_ENTREGA = {"tipo_comida_id", "responsable_id", "personas"}
+CAMPOS_ENTREGA = {"pedido_id", "tipo_comida_id", "responsable_id", "personas"}
 CAMPOS_SERVIDOR = {"fecha", "hora", "usuario_id"}
 CAMPOS_RESUMEN = {
     "fecha",
@@ -47,6 +47,8 @@ def validar_entrega(datos):
     for campo in ("tipo_comida_id", "responsable_id"):
         if not _es_id(datos.get(campo)):
             errores[campo] = "Debe ser un identificador entero positivo."
+    if "pedido_id" in datos and not _es_id(datos["pedido_id"]):
+        errores["pedido_id"] = "Debe ser un identificador entero positivo."
 
     personas = datos.get("personas")
     if not isinstance(personas, list) or not personas:
@@ -78,6 +80,7 @@ def validar_entrega(datos):
     if errores:
         return {}, errores
     return {
+        "pedido_id": datos.get("pedido_id"),
         "tipo_comida_id": datos["tipo_comida_id"],
         "responsable_id": datos["responsable_id"],
         "personas": [
@@ -168,3 +171,21 @@ def validar_filtros_resumen_entregas(args):
                 filtros["sector_id"] = sec_obj.id
 
     return filtros, errores
+def validar_filtros_entregas(args):
+    """Valida fecha, sector, comida y paginacion del listado."""
+    permitidos = {"fecha", "sector_id", "tipo_comida_id", "page"}
+    errores = {
+        campo: "El filtro no esta permitido."
+        for campo in args
+        if campo not in permitidos
+    }
+    base, errores_base = validar_filtros_autorizacion(
+        {campo: args[campo] for campo in permitidos if campo in args}
+    )
+    errores.update(errores_base)
+    return {
+        "fecha": base["fecha"],
+        "sector_id": base["sector_id"],
+        "tipo_comida_id": base["tipo_comida_id"],
+        "pagina": base["pagina"],
+    }, errores
