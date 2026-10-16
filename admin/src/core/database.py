@@ -71,6 +71,14 @@ class SoftDeleteMixin:
         """
         self.fecha_eliminacion = None
 
+def ensure_created():
+    """Crea las tablas registradas en el metadata si todavia no existen."""
+
+    # Importar cada modelo para registrarlo en el metadata de SQLAlchemy.
+    import core.models  # noqa: F401
+
+    BaseModel.metadata.create_all(db.engine)
+
 def reset_db():
     """Reset the database by dropping all tables and recreating them."""
     

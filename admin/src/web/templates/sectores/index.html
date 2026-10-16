@@ -1,0 +1,164 @@
+{#-
+    Listado paginado de sectores con filtros combinables (nombre, estado y
+    Jefe de Servicio) y orden por nombre o fecha de creación.
+-#}
+{% extends "layout.html" %}
+{% set active_page = "sectors" %}
+{% block title %}Sectores y servicios | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro page_url(numero) -%}
+    {{ url_for('.index',
+               nombre=form.nombre or None,
+               activo=form.activo or None,
+               jefe_id=form.jefe_id,
+               orden=form.orden,
+               dir=form.dir,
+               page=numero) }}
+{%- endmacro %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>Sectores y servicios</h1>
+        <a class="btn" href="{{ url_for('.new') }}">Nuevo sector</a>
+    </div>
+
+    <section class="card listado__filtros" aria-labelledby="filtros-titulo">
+        <h2 id="filtros-titulo">Buscar sectores</h2>
+        <form class="filtros" method="get" action="{{ url_for('.index') }}">
+            <div class="form__field">
+                <label for="nombre">Nombre</label>
+                <input id="nombre" name="nombre" type="text" maxlength="50"
+                       value="{{ form.nombre }}"
+                       {% if errores.nombre %}aria-invalid="true" aria-describedby="nombre-error"{% endif %}>
+                {{ field_error("nombre") }}
+            </div>
+
+            <div class="form__field">
+                <label for="activo">Estado</label>
+                <select id="activo" name="activo"
+                        {% if errores.activo %}aria-invalid="true" aria-describedby="activo-error"{% endif %}>
+                    <option value="" {% if not form.activo %}selected{% endif %}>Todos</option>
+                    <option value="activo" {% if form.activo == "activo" %}selected{% endif %}>Activo</option>
+                    <option value="inactivo" {% if form.activo == "inactivo" %}selected{% endif %}>Inactivo</option>
+                </select>
+                {{ field_error("activo") }}
+            </div>
+
+            <div class="form__field">
+                <label for="jefe_id">Jefe de Servicio</label>
+                <select id="jefe_id" name="jefe_id"
+                        {% if errores.jefe_id %}aria-invalid="true" aria-describedby="jefe_id-error"{% endif %}>
+                    <option value="" {% if not form.jefe_id %}selected{% endif %}>Todos</option>
+                    {% for jefe, _sector in jefes_disponibles %}
+                    <option value="{{ jefe.id }}" {% if form.jefe_id == jefe.id %}selected{% endif %}>
+                        {{ jefe.apellido }}, {{ jefe.nombre }} ({{ jefe.email }})
+                    </option>
+                    {% endfor %}
+                </select>
+                {{ field_error("jefe_id") }}
+            </div>
+
+            <div class="form__field">
+                <label for="orden">Ordenar por</label>
+                <select id="orden" name="orden"
+                        {% if errores.orden %}aria-invalid="true" aria-describedby="orden-error"{% endif %}>
+                    <option value="nombre" {% if form.orden == "nombre" %}selected{% endif %}>Nombre</option>
+                    <option value="fecha_creacion" {% if form.orden == "fecha_creacion" %}selected{% endif %}>Fecha de creación</option>
+                </select>
+                {{ field_error("orden") }}
+            </div>
+
+            <div class="form__field">
+                <label for="dir">Sentido</label>
+                <select id="dir" name="dir"
+                        {% if errores.dir %}aria-invalid="true" aria-describedby="dir-error"{% endif %}>
+                    <option value="asc" {% if form.dir == "asc" %}selected{% endif %}>Ascendente</option>
+                    <option value="desc" {% if form.dir == "desc" %}selected{% endif %}>Descendente</option>
+                </select>
+                {{ field_error("dir") }}
+            </div>
+
+            {{ field_error("page") }}
+
+            <div class="filtros__acciones">
+                <a class="btn btn--secondary" href="{{ url_for('.index') }}">Limpiar</a>
+                <button class="btn" type="submit">Buscar</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="resultados-titulo">
+        <h2 id="resultados-titulo">
+            {{ total }} sector{{ "" if total == 1 else "es" }} encontrado{{ "" if total == 1 else "s" }}
+        </h2>
+
+        {% if sectores %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Nombre</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Jefes de Servicio</th>
+                        <th scope="col">Fecha de creación</th>
+                        <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sector in sectores %}
+                    {% set jefes = sector.jefes | selectattr("fecha_eliminacion", "none") | list %}
+                    <tr>
+                        <td>
+                            <strong>{{ sector.nombre }}</strong>
+                            <p class="form__hint">{{ sector.descripcion }}</p>
+                        </td>
+                        <td>
+                            {% if sector.activo %}
+                            <span class="badge badge--activo">Activo</span>
+                            {% else %}
+                            <span class="badge badge--inactivo">Inactivo</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if jefes %}
+                            <ul class="tabla__lista">
+                                {% for jefe in jefes %}
+                                <li>{{ jefe.apellido }}, {{ jefe.nombre }} <span class="form__hint">({{ jefe.email }})</span></li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <span class="form__hint">Sin jefes asignados</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ sector.fecha_creacion.strftime("%d/%m/%Y") }}</td>
+                        <td>
+                            <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                               href="{{ url_for('.edit', sector_id=sector.id) }}">Editar<span class="visually-hidden"> {{ sector.nombre }}</span></a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if total_paginas > 1 %}
+        <nav class="paginacion" aria-label="Paginación de sectores">
+            {% if pagina > 1 %}
+            <a class="btn btn--secondary" href="{{ page_url(pagina - 1) }}">Anterior</a>
+            {% endif %}
+            <span class="paginacion__estado">Página {{ pagina }} de {{ total_paginas }}</span>
+            {% if pagina < total_paginas %}
+            <a class="btn btn--secondary" href="{{ page_url(pagina + 1) }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+
+        {% else %}
+        <p class="form__hint">No se encontraron sectores con los criterios seleccionados.</p>
+        {% endif %}
+    </section>
+{% endblock %}

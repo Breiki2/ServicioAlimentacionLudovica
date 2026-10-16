@@ -1,8 +1,15 @@
-from core.database import BaseModel
-from sqlalchemy import ForeignKey, Integer
+from core.database import BaseModel, SoftDeleteMixin
+from sqlalchemy import ForeignKey, Integer, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from typing import TYPE_CHECKING
 
-class Solicitud(BaseModel):
+if TYPE_CHECKING:
+    from core.models.entrega import Entrega
+    from core.models.pedido import Pedido
+    from core.models.personal import Personal
+    from core.models.tipo_menu import TipoMenu
+
+class Solicitud(BaseModel, SoftDeleteMixin):
     __tablename__ = 'solicitudes'
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -13,9 +20,12 @@ class Solicitud(BaseModel):
     personal_id: Mapped[int]= mapped_column(Integer, ForeignKey('personal.id'), nullable=False)
     personal: Mapped["Personal"]= relationship()
 
-    entrega_id: Mapped[int]= mapped_column(Integer, ForeignKey('entregas.id'), nullable=False)
+    entrega_id: Mapped[int]= mapped_column(Integer, ForeignKey('entregas.id'), nullable=True)
     entrega: Mapped["Entrega"]= relationship(back_populates="solicitudes")
     
 
     tipo_menu_id: Mapped[int] = mapped_column(Integer, ForeignKey('tipos_menu.id'))
     tipo_menu: Mapped["TipoMenu"]= relationship()
+
+    estado: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    """" estado: False == regular, si hay cupo disponible. True == excepcion, no hay cupo disponible"""

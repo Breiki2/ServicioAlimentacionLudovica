@@ -1,0 +1,1099 @@
+# Ponytail, lazy senior dev mode
+
+You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
+
+## Before you write
+
+Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope. Extra features are not.
+
+## The smallest complete change
+
+Take the first option that fully works:
+
+1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one line. A vague request ("build me X") gets the smallest version that does the core job.
+2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
+3. Standard library or a platform feature? Use it, unless the project has its own. A house component beats a native widget.
+4. An installed dependency? Use it. Never add a dependency for a few lines.
+5. Can it be one line a reader gets at a glance? One line.
+6. Otherwise: the minimum code that works.
+
+- Be lazy about the solution, never about the change itself: finish every part the task needs, including the callers, tests and fixtures your change breaks.
+- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the structure the codebase already has: its layers, interfaces and conventions.
+- The shortest working diff wins, once you know everything it must touch. A one-liner that needs decoding is not short.
+- Comment only the why the code cannot show, in one line.
+- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once in the shared code.
+- Code you move or merge keeps its error handling and validation.
+- Between options of equal size, take the one that is correct on edge cases.
+- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script or app) leaves one small test or an assert-based self-check. Trivial changes need none.
+- A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
+
+Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
+
+(Yes, this file also applies to agents working on the ponytail repo itself. Especially to them.)
+
+
+# AGENTS.md — Proyecto Ludovica (Grupo 23)
+
+Referencia general del proyecto. Las historias de usuario puntuales se pasan en cada tarea; este archivo describe el contexto, la arquitectura, el modelo de datos y las reglas transversales.
+
+## Criterios de evaluación: referencia central y cumplimiento obligatorio
+
+**Toda evaluación del código y del estado del proyecto debe contrastarse, en primer lugar, con los 39 criterios de esta rúbrica. Es imperativo cumplir completamente todos los ítems correspondientes al alcance de la entrega.** La rúbrica se utiliza junto con el DOCX de la consigna y las historias de usuario: la tabla no reemplaza sus reglas de negocio ni permite omitir requisitos que no tengan una fila propia.
+
+Fuente: [CRITERIOS PS.xlsx](CRITERIOS%20PS.xlsx), hoja **Hoja 1**, tabla **B5:H44**. Título original: **RÚBRICA DE EVALUACIÓN Y VERIFICACIÓN DE PROYECTOS**. Subtítulo: *Sistema de auditoría de calidad, cumplimiento y verificación integral por etapas*.
+
+Se transcriben los 39 criterios, categorías, escalas de logro y puntajes de la planilla, cuya suma máxima es **100.0 puntos**. Las columnas **Verificado** y **Puntaje Obtenido** conservan los valores originales del archivo: todos están en 0. El resumen de origen muestra **✔ 0 de 39**, **0.0 / 100.0 pts** y **calificación final 0 %**. Estos valores son el estado inicial de la planilla; **no son una calificación del proyecto actual**. La columna Nivel de Logro enumera las opciones de evaluación, no un resultado seleccionado.
+
+### Tabla completa de la rúbrica
+
+| N° | Categoría | Criterio de Evaluación | Verificado | Nivel de Logro | Puntos Máx. | Puntaje Obtenido |
+| --- | --- | --- | --- | --- | --- | --- |
+| CRI-01 | Código y Estilo | El código está escrito siguiendo las guías de estilo de Python. | 0 | Nulo (0) \| Incompleto (1) \| Parcial (2) \| Bien (3) \| Completo (4) | 4.0 | 0 |
+| CRI-02 | Código y Documentación | El código Python está documentado utilizando docstrings. | 0 | Nulo (0) \| Incompleto (1) \| Completo (2) | 2.0 | 0 |
+| CRI-03 | Validaciones | Se realizaron validaciones de entrada del lado del cliente (campos requeridos, formatos, longitudes, confirmación de contraseña, etc.). | 0 | Nulo (0) \| Incompleto (1) \| Completo (2) | 2.0 | 0 |
+| CRI-04 | Validaciones | Se realizaron validaciones del lado del servidor en un módulo aparte que reciba los datos de entrada y devuelve el resultado de las validaciones | 0 | Nulo (0) \| Incompleto (1) \| Mayoría (2) \| Completo (3) | 3.0 | 0 |
+| CRI-05 | Frontend y Estructura | Tuvieron en cuenta los conceptos de Semántica Web proporcionada por HTML5. | 0 | Nulo (0) \| Completo (2) | 2.0 | 0 |
+| CRI-06 | Backend y Logging | Implementa registro básico de eventos y errores (logs) en el backend | 0 | No implementado (0) \| Completo (2) | 2.0 | 0 |
+| CRI-07 | Frontend y Plantillas | ¿Implementa el layout mediante una plantilla base de Jinja extendida por todas las vistas de la aplicación privada, con menú de navegación que indica la sección activa y barra superior con nombre/logo, nombre y apellido del usuario y menú de cuenta (ver perfil, cerrar sesión)? | 0 | No (0) \| Incompleto (1) \| Completo (3) | 3.0 | 0 |
+| CRI-08 | Frontend y Mensajería | ¿Incorpora un mecanismo común para mostrar los mensajes (información, confirmación, advertencia, error) generados por Flask? | 0 | No (0) \| Completo (1) | 1.0 | 0 |
+| CRI-09 | Gestión de Usuarios | ¿Realizó el CRUD de usuarios con los campos mínimos solicitados (email, nombre, apellido, DNI, contraseña, activo, rol, sector, etc? Valida unicidad del mail. ? | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-10 | Gestión de Usuarios | ¿Se pueden realizar búsquedas sobre los usuarios por email, nombre/apellido, DNI, activo, rol y sector, con filtros combinables? | 0 | No (0) \| Regular (1) \| Bien (2) \| Satisfactorio (3) | 3.0 | 0 |
+| CRI-11 | Gestión de Usuarios | ¿El resultado de la búsqueda está paginado y puede ordenarse por los criterios especificados ? | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-12 | Gestión de Usuarios | ¿Permite activar/bloquear un usuario? El usuario bloqueado no puede iniciar sesión y los administradores no pueden ser bloqueados. | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-13 | Seguridad y Permisos | ¿Implementa el uso de permisos adecuado siguiendo el patrón módulo acción para los mismos? | 0 | No (0) \| Regular (1) \| Bien (2) \| Completo (4) | 4.0 | 0 |
+| CRI-14 | Seguridad y Autenticación | Implementa la autenticación de forma segura y manual (sin Flask-Login), por ej, contraseñas con hash seguro, sesiones del lado del servidor con Flask-Session, cookies seguras con expiración y cierre de sesión. | 0 | No (0) \| Regular (2) \| Satisfactorio (4) | 4.0 | 0 |
+| CRI-15 | Gestión de Sectores | ¿Realizó el CRUD de sectores con los campos mínimos solicitados, validando la unicidad del nombre? | 0 | No (0) \| Regular (1) \| Completo (3) | 3.0 | 0 |
+| CRI-16 | Gestión de Sectores | ¿Permite asociar uno o más Jefes de Servicio a un sector, validando que existan, que tengan rol Jefe de Servicio y que no estén asociados a otro sector? | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-17 | Gestión de Sectores | ¿Se pueden realizar búsquedas por nombre, estado y Jefe de Servicio asignado, con resultados paginados y ordenables (asc/desc) por nombre y fecha de creación? | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-18 | Gestión de Sectores | No permite eliminar un sector con personal, usuarios o pedidos asociados (se desactiva), ni desactivar un sector con usuarios activos; la desactivación conserva los registros históricos. | 0 | No (0) \| Satisfactorio (1) | 1.0 | 0 |
+| CRI-19 | Gestión de Personal | ¿Realizó el CRUD de personal con los campos mínimos solicitados, validando la unicidad del DNI y las reglas de Personal Fijo (un único sector) y Residente (sin sector asignado)? | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (3) | 3.0 | 0 |
+| CRI-20 | Gestión de Personal | Los tipos de personal y los tipos de menú se almacenan en tablas independientes relacionadas mediante clave foránea y se precargan por migraciones o scripts. El tipo de menú de la persona queda asociado a su ficha. | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-21 | Gestión de Personal | ¿Se pueden realizar búsquedas por DNI, nombre/apellido, sector, tipo de personal y estado, con resultados paginados y ordenables por apellido y nombre, DNI y fecha de creación? | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-22 | Gestión de Personal | Implementa la importación masiva mediante CSV con un formato definido, validando cada registro e informando los registros procesados, importados y rechazados con el motivo de cada error. | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-23 | Gestión de Personal | No permite eliminar personas con pedidos o entregas asociados (se marcan como inactivas); una persona inactiva no puede incorporarse a nuevos pedidos pero sigue visible en los históricos. | 0 | No (0) \| Satisfactorio (1) | 1.0 | 0 |
+| CRI-24 | Gestión de Cupos | ¿Realizó el CRUD de cupos con los campos mínimos solicitados (sector, tipo de comida, cantidad de comensales)? | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (3) | 3.0 | 0 |
+| CRI-25 | Gestión de Cupos | Valida que la cantidad sea mayor que cero, que el sector exista y esté activo | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-26 | Gestión de Cupos | ¿Se pueden realizar búsquedas por sector y tipo de comida, con resultados paginados y ordenables por sector? | 0 | No (0) \| Satisfactorio (1) | 1.0 | 0 |
+| CRI-27 | Gestión de Cupos | La modificación de un cupo no altera retroactivamente la condición Regular/Excepción de pedidos ya registrados, autorizados o entregados. | 0 | No (0) \| Satisfactorio (1) | 1.0 | 0 |
+| CRI-28 | Configuración del Sistema | Permite configurar la cantidad de elementos por página y todos los listados del sistema respetan ese valor. | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-29 | Configuración del Sistema | Permite deshabilitar el sitio por mantenimiento mostrando un mensaje configurable. | 0 | No (0) \| Regular (1) \| Satisfactorio (2) | 2.0 | 0 |
+| CRI-30 | Configuración del Sistema | La configuración sólo puede ser modificada por un usuario con rol Administrador. | 0 | No (0) \| Satisfactorio (1) | 1.0 | 0 |
+| CRI-31 | API y Endpoints | Autenticación: implementa login, logout y consulta del usuario autenticado (/api/auth/me) mediante token, validando su vigencia y expiración. | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-32 | API y Endpoints | Seguridad y manejo de errores: todos los endpoints (salvo login) están protegidos, se rechaza con 401 antes de evaluar reglas de negocio, los permisos por rol se verifican en el propio endpoint (403) y se devuelven los códigos HTTP correctos (400, 401, 403, 404, 409) con el detalle del error en JSON. | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-33 | API y Endpoints | Endpoints de datos generales: sectores (activos por defecto, detalle incluyendo inactivos), tipos de menú, tipos de personal y configuración. | 0 | No (0) \| Regular (1) \| Completo (2) | 2.0 | 0 |
+| CRI-34 | API y Endpoints | Endpoints de personal: búsqueda y CRUD respetando el alcance del Jefe de Servicio forzado por el backend (su sector + residentes), creación/modificación de Residentes sólo por Servicio de Alimentación, baja lógica cuando hay históricos y 409 ante DNI duplicado. | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-35 | API y Endpoints | Endpoints de pedidos: CRUD de pedidos nominados por comida (desayuno, almuerzo, merienda, cena) con periodicidad diaria/semanal/mensual, sector tomado del usuario autenticado, validación de personas (sector, residente, inactiva), sin solicitudes duplicadas y modificación/eliminación sólo en estado confirmado. | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-36 | API y Endpoints | Clasifica automáticamente cada solicitud como Regular o Excepción según el cupo del sector y la recalcula al modificar el pedido. | 0 | No (0) \| Regular (1) \| Completo (2) | 2.0 | 0 |
+| CRI-37 | API y Endpoints | Endpoints de autorización: listado y detalle para Servicio de Alimentación, autorización nominada (individual o masiva) por persona y tipo de comida, rechazo de pedidos, y cantidades pedidas y autorizadas diferenciadas sin sobrescribir el pedido original. | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-38 | API y Endpoints | Endpoints de comidas autorizadas y entregas: consulta por fecha, DNI, nombre/apellido, sector o tipo de comida; registro de entregas de una o varias personas con responsable del retiro; impide entregar dos veces la misma comida (409); fecha, hora y usuario se registran en el servidor. | 0 | No (0) \| Regular (1) \| Parcial (2) \| Completo (4) | 4.0 | 0 |
+| CRI-39 | API y Endpoints | Endpoints de resúmenes: pedidos, autorizaciones y entregas (incluido /api/deliveries/summary) con los filtros y agrupamientos solicitados, limitados al propio sector para el Jefe de Servicio. | 0 | No (0) \| Regular (1) \| Completo (2) | 2.0 | 0 |
+
+### Uso obligatorio en evaluaciones y cambios
+
+1. Antes de ejecutar comandos, identificar los criterios `CRI-XX` afectados por la tarea y contrastarlos con el código actual y los pendientes. Esta comprobación forma parte de la reevaluación exigida en la sección siguiente.
+2. En una evaluación integral, recorrer los **39 ítems**, sin omitir backend, frontend, validaciones, permisos, datos históricos o integración. Para cada criterio, registrar estado (**cumple**, **parcial**, **no cumple** o **no verificado**), evidencia concreta, forma de comprobación y lo que falta. Si una tarea revisa solo un módulo, declarar ese alcance y no presentar el resultado como una evaluación integral.
+3. No marcar un criterio como cumplido porque exista un modelo, endpoint o template, ni porque pasen tests de otro alcance. Comprobar todos los componentes y reglas de su texto, incluidos permisos, entradas inválidas, casos límite y funcionamiento desde la interfaz cuando corresponda.
+4. Vincular los hallazgos y pendientes a sus IDs `CRI-XX`. Un criterio parcial sigue pendiente hasta completar sus condiciones; los componentes ya resueltos se retiran de la lista de trabajo únicamente con evidencia.
+5. Mantener esta tabla como referencia de evaluación: **no borrar un criterio cuando se resuelva**. Lo que se actualiza es su evaluación y la lista de pendientes, conservando siempre el texto, escala y puntaje de origen.
+6. Priorizar los incumplimientos de la rúbrica en las recomendaciones y verificaciones. El objetivo es el cumplimiento completo de cada ítem aplicable; no compensar un requisito incumplido con puntos de otros criterios ni considerar suficiente alcanzar solamente un puntaje de aprobación.
+7. Si se informa un puntaje, usar exclusivamente los valores de la escala de cada fila y respaldarlos con evidencia. No inventar notas ni interpretar los ceros originales como resultados de una auditoría. La cobertura total de una revisión y el cumplimiento total son comprobaciones diferentes.
+8. Determinar el alcance por etapa contra el enunciado. Justificar expresamente cualquier ítem que se considere fuera de alcance; no excluir la API operativa de Etapa 1 porque sus pantallas Vue se entreguen en Etapa 2.
+9. Al verificar una corrección, comprobar los criterios relacionados para evitar regresiones y actualizar este archivo. Distinguir lo confirmado por pruebas de lo inspeccionado y de lo todavía no verificado.
+
+### Correspondencia con el informe de pendientes
+
+Esta correspondencia permite localizar las áreas del informe actual; no asigna estados ni puntajes nuevos.
+
+| Criterios | Área del informe que debe contrastarse |
+| --- | --- |
+| CRI-01, CRI-02 | P3: estilo Python, docstrings y documentación del código. |
+| CRI-03, CRI-04 | P1: entradas, errores y validadores separados; validación en cliente de la administración HTML. |
+| CRI-05, CRI-07, CRI-08 | Administración HTML: semántica, plantilla base, navegación, cuenta y mensajes comunes. |
+| CRI-06 | P3: registro de eventos y errores en el backend. |
+| CRI-09 a CRI-12 | P1: usuarios, altas, edición, bajas, búsquedas, paginación y bloqueo. |
+| CRI-13, CRI-14 | P1: permisos por acción y autenticación segura de la administración. |
+| CRI-15 a CRI-18 | P1: sectores, jefes, búsquedas y retiro con asociaciones e historial. |
+| CRI-19 a CRI-23 | P1: personal, catálogos, búsquedas, CSV y baja; P2: impedir pedidos nuevos para personas inactivas. |
+| CRI-24 a CRI-27 | P2: CRUD y búsquedas de cupos, validaciones y conservación de Regular/Excepción al cambiar cupos. |
+| CRI-28 a CRI-30 | P1: configuración, paginación aplicada, mantenimiento y edición exclusiva de Administrador. |
+| CRI-31 a CRI-39 | P1/P2: tokens, seguridad y errores JSON, datos generales, personal, pedidos, clasificación por cupo, autorizaciones, entregas y resúmenes. |
+
+## Regla de trabajo: reevaluación antes de ejecutar comandos
+
+Por pedido del usuario, antes de ejecutar cualquier comando se debe reevaluar el estado actual del proyecto y contrastarlo con el informe de pendientes de este archivo.
+
+1. Revisar la evidencia disponible de la tarea y los cambios recientes. Si hace falta información, el siguiente comando debe inspeccionar el código, las rutas, los tests o la base correspondiente antes de realizar una modificación que dependa de esa información.
+2. Comprobar los criterios de la rúbrica y los pendientes contra la implementación actual, especialmente los del módulo que se va a tocar. Identificar los IDs `CRI-XX` correspondientes. No asumir que una observación de una revisión anterior sigue vigente.
+3. Si un punto ya está resuelto, retirarlo de la lista de pendientes y actualizar el estado del módulo en este archivo, sin borrar su criterio de la tabla de referencia. Si está resuelto parcialmente, conservar solamente lo que falta. La existencia de un archivo o una tabla, por sí sola, no demuestra que una funcionalidad esté completa.
+4. Después de los cambios y su verificación, actualizar el informe con el resultado comprobado. Distinguir una inspección estática de una prueba ejecutada y registrar las limitaciones de la comprobación.
+5. Reutilizar evidencia reciente que siga siendo válida; no es necesario repetir toda la auditoría ni toda la suite antes de cada comando. Si cambió el código o la base relevante, volver a comprobar ese alcance.
+
+Esta regla no autoriza cambios ajenos a la tarea ni reinicios de base de datos sin una instrucción del usuario. El informe es una lista de trabajo mantenida con evidencia, no una certificación permanente de cumplimiento.
+
+## Informe del estado actual y pendientes — revisión 10/10/2026, actualizado 11/10/2026
+
+### Evaluación general
+
+Este informe debe contrastarse con la rúbrica `CRI-01` a `CRI-39` incorporada arriba. La revisión anterior no asignó puntajes por criterio; las comprobaciones y limitaciones registradas siguen siendo la evidencia disponible, sin dar por evaluados ítems que todavía no se verificaron.
+
+**El backend completo de la Etapa 1 todavía no está casi terminado.** Hay una base funcional de autenticación, usuarios, sectores, personal y ajustes, pero faltan los servicios y endpoints del circuito principal de comidas. Tener los modelos de pedidos, solicitudes, autorizaciones y entregas no equivale a tener esas funcionalidades implementadas.
+
+La Etapa 1 incluye tanto la administración privada en Flask/Jinja como la API para los roles operativos. Las pantallas Vue pertenecen a la Etapa 2; los endpoints que consumirán esas pantallas ya son parte de la primera entrega. No se asigna un porcentaje de avance porque los módulos pendientes tienen tamaños y complejidades diferentes.
+
+### Implementado y comprobado; no mantener como pendiente
+
+| Área | Estado comprobado |
+| --- | --- |
+| Persistencia | PostgreSQL accesible; 17 tablas. Los nombres de tablas y columnas coinciden con el metadata actual de SQLAlchemy después del reinicio y seed realizados en la tarea anterior. Esto no verifica por sí solo todas las restricciones ni las reglas del enunciado. |
+| Autenticación básica | Login manual, hash con bcrypt, rechazo de usuarios bloqueados al iniciar sesión, logout y consulta del usuario mediante sesión. Flask-Session guarda sesiones en el servidor; cookies HttpOnly/SameSite y expiración de una hora configuradas. |
+| Usuarios | Gestión HTML en `/users`, con altas, edición, filtros y bajas; ya migrada antes de los fixes de API del 11/10. La suite comprueba validaciones de alta y que la edición general tampoco desactive administradores. Sigue pendiente completar historial y transacciones de alta/baja. `/api/users` no está registrado. |
+| Sectores | Gestión Jinja en `/sectors`, separada de las consultas JSON `/api/sectors`. Asignación de jefes y formularios cubiertos por pruebas web. La API lista activos por defecto y permite detalle de inactivos; Alimentación/Comedor consultan sectores, y el Jefe solo personal de su sector. Sigue pendiente comprobar personal asociado al retirar sectores. |
+| Personal | DNI, estado, menú y sector presentes; índice único parcial de DNI. Servicios de alta y edición con validaciones, duplicados y reglas Fijo/Residente. Listado filtrado, ordenado y paginado; el Jefe consulta su sector y residentes. |
+| Baja de personal | Permisos de Administrador, Alimentación y Jefe de su propio sector; el Jefe no puede retirar residentes. Con solicitudes o entregas se desactiva y conserva el historial; sin historial se hace baja lógica. Manejo de inexistentes, conflictos y rollback. Corrección cubierta por tests. |
+| Ajustes | `/settings` usa sesión administrativa; `/api/configuration` exige Bearer. Sectores, personal y usuarios leen la paginación configurable. Mantenimiento bloquea la API operativa con 503 y el mensaje guardado, después de validar el token; autenticación/configuración permanecen disponibles. Comprobado mediante el cliente Flask. |
+| Catálogos | Tablas y datos iniciales existentes. `GET /api/menu-types` y `GET /api/personnel-types` devuelven los catálogos completos en JSON para los tres roles operativos con Bearer. El CRUD administrativo sigue siendo opcional. |
+| API e identidad | Todas las operaciones de la API registrada, salvo login, requieren Bearer; las cookies HTML no autentican la API. Cada endpoint verifica sus roles. Firma, expiración, bloqueo, eliminación y rol vigente se revalidan; `/api/auth/me` incluye sector. Logout persiste la revocación en `tokens_revocados`, probado entre dos instancias con SQLite. Tabla nueva creada al arrancar Flask; no se reinició ni modificó la base de desarrollo en esta tarea. |
+
+### Pendientes obligatorios, por prioridad
+
+#### P1 — cerrar reglas e integración de los módulos existentes
+
+- [ ] **Permisos por acción (CRI-13):** agregar `Permiso.codigo`, la asociación rol–permiso y su verificación por `modulo_accion`. Los endpoints disponibles ya verifican roles vigentes mediante Bearer; falta revalidar el usuario vigente de las sesiones HTML para bloqueo, eliminación y cambios de rol, además del modelo de permisos por acción.
+- [ ] **Entradas y errores (CRI-04, CRI-32):** ampliar la revisión a las reglas y transacciones todavía pendientes. Login ya valida objetos y tipos en `core/auth/validators.py`; la API registrada devuelve JSON también en errores HTTP y autentica antes de reglas de negocio. No extrapolar las pruebas a endpoints aún no implementados.
+- [ ] **Alta de usuarios (CRI-09):** incluir el `flush()` y la asociación de sector dentro del manejo de `IntegrityError` de `crear_usuario`, con rollback ante conflictos previos al commit. Validadores, normalización, duplicados, rol y sector ya existen y fueron comprobados por la suite HTML.
+- [ ] **Baja de usuarios (CRI-09, CRI-12):** consultar todo el historial y desactivar cuando haya pedidos, autorizaciones, entregas u operaciones. La baja actual solo contempla pedidos pendientes del Jefe y luego hace baja lógica. Rechazar usuarios ya eliminados y corregir resultados fallidos de baja. La protección de administradores en la edición ya está comprobada; no mantenerla como pendiente.
+- [ ] **Retiro de sectores:** incluir `Personal.sector_id` en `core/sectores/queries.py:tiene_asociaciones`. Hoy solo consulta jefes y pedidos y puede dar de baja lógica un sector con personal asociado. La docstring que afirma que Personal no tiene sector también está desactualizada.
+- [ ] **API de personal (CRI-34):** completar la comprobación integral de ediciones, integridad e históricos en PostgreSQL. Bearer, alta de Jefe/Alimentación, sector forzado, prohibición de residentes para Jefe, consulta individual, personal por sector y filtros inválidos están cubiertos por tests. El parámetro `fecha` se valida, pero la consulta por sector usa la ficha actual: falta definir/comprobar asignaciones temporales para consultar otras fechas sin simular historial inexistente.
+
+La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/import`, con validación por fila e informe, cubierta por pruebas. `/api/personnel/import` se retiró de la API operativa; no requiere tokens de Administrador. La paginación configurable y el modo mantenimiento ya se aplican a los listados y endpoints disponibles.
+
+#### P2 — implementar el circuito de comidas y su API de Etapa 1
+
+- [ ] **Cupos (CRI-24 a CRI-27):** el modelo `Cupo` está registrado y `seed_database` crea idempotentemente cantidad 25 para cada sector activo no eliminado y cada `TipoComida` existente. La API ya tiene creación, detalle, listado y modificación para Servicio de Alimentación; la cantidad positiva, la unicidad sector/comida, la edición de un cupo de sector inactivo y el límite por unión de autorizaciones/entregas del día de modificación están comprobados en SQLite. Siguen pendientes el orden configurable, la comprobación integral en PostgreSQL y el resto de reglas del CRUD.
+- [ ] **Regular/Excepción (CRI-27, CRI-36):** clasificación del alta y recálculo del PUT probados en SQLite y PostgreSQL aislado. La edición excluye al propio pedido al contar ocupación y conserva las clasificaciones de otros pedidos. Concurrencia PostgreSQL comprobada para reemplazos simultáneos y duplicados entre pedidos: un solo Regular por cupo y sin inclusiones duplicadas. Modificar cupo conserva clasificaciones anteriores hasta editar el pedido. Falta verificar integralmente las restricciones y el resto del circuito.
+- [ ] **Modelo de solicitudes:** el ORM y PostgreSQL permiten solicitudes sin entrega. Migración del 16/10 agrega `estado`, `fecha_eliminacion`, `pedidos.programacion_id` con FK y permite NULL en `entrega_id`; agrega también `tipos_menu.activo`, requerido por el detalle. La única solicitud histórica se conservó y quedó Regular según confirmación del usuario. Menú copiado y conservación al editar probados. Faltan restricciones de unicidad/cardinalidad del circuito.
+- [ ] **Pedidos (CRI-35):** alta periódica, detalle y PUT probados en SQLite y PostgreSQL aislado. PUT reemplaza `personas`, mantiene fecha/comida/sector/programación, exige Jefe del propio sector y Confirmado, valida personas/duplicados, recalcula cupo y devuelve el detalle común. Conserva IDs/menús de inclusiones mantenidas y retira omitidas con baja lógica. Historial impide editar con 409. Concurrencia PUT/PUT y autorización/PUT comprobada; migración aplicada sin pérdida de registros. Siguen pendientes comprobación integral de listado/retiro y restricciones de integridad del circuito completo.
+- [ ] **Autorizaciones (CRI-37):** están implementados el listado paginado y filtrable en `GET /api/authorizations`, el detalle en `GET /api/authorizations/<request_id>`, la autorización nominada en `PUT /api/authorizations/<request_id>` y el rechazo total en `POST /api/authorizations/<request_id>/reject`. El listado expone solo fechas/semanas con pedidos que cumplen los filtros y deriva cantidades de las solicitudes nominadas. El PUT exige una decisión por solicitud activa y conserva los datos originales. Siguen pendientes unicidad por solicitud y verificación integral/concurrente en PostgreSQL; `Autorizacion.solicitud_id` no es único y fecha/operador permiten NULL. El modelo tampoco tiene un campo para persistir el motivo opcional de rechazo.
+- [ ] **Entregas (CRI-38, CRI-39):** implementadas la consulta de comidas autorizadas (`/api/authorized-meals` y por persona), el registro de retiro individual o grupal (`POST /api/deliveries`), el resumen de entregas (`GET /api/deliveries/summary`) con totales y discriminación por comida y menú para Sector Comedor y Alimentación y el listado (`GET /api/deliveries`). El listado agrupa por responsable y cada entrega solo puede contener solicitudes del mismo pedido. Falta `GET /api/deliveries/{id}`.
+- [ ] **Resúmenes (CRI-39):** implementados `GET /api/summaries/requests`, `/api/summaries/authorizations`, `/api/summaries/deliveries` y `GET /api/deliveries/summary`. Tests SQLite verifican totales, diferencias, filtros, agrupamientos e históricos. Sigue pendiente verificación integral en PostgreSQL.
+- [ ] **API pendiente:** implementar las familias de rutas indicadas a continuación con JSON, paginación y controles de acceso. Los modelos o los datos del seed no sustituyen estos endpoints.
+
+| Familia | Faltante actual |
+| --- | --- |
+| Pedidos | POST, GET detalle y PUT probados en SQLite/PostgreSQL; migración aplicada y concurrencia del PUT comprobada. Faltan comprobación integral de listado/retiro y restricciones del circuito. |
+| Autorizaciones | `/api/authorizations`: listado paginado, detalle, autorización nominada y rechazo total implementados; faltan pruebas de integración y restricciones de unicidad en base de datos. |
+| Cupos | `GET|POST|PUT /api/quotas`: consultas, creación y modificación implementadas; faltan orden configurable y verificación integral en PostgreSQL. |
+| Comidas autorizadas | `GET /api/authorized-meals` y `GET /api/authorized-meals/{person_id}` implementados y probados (SQLite y PostgreSQL con seed); ver verificación del 15/10. |
+| Entregas | `POST /api/deliveries`, `GET /api/deliveries/summary` y `GET /api/deliveries` implementados y probados; falta detalle de entregas. |
+| Resúmenes | Rutas `/api/summaries/{requests,authorizations,deliveries}` y `/api/deliveries/summary` implementadas y probadas; falta PostgreSQL. |
+
+### Verificación del 16/10/2026 — migración y concurrencia de pedidos en PostgreSQL
+
+Actualización de la verificación inicial del PUT: PostgreSQL está disponible.
+Alcance CRI-04, CRI-27, CRI-32, CRI-35 y CRI-36; no es una auditoría integral.
+
+- Respaldo previo completo: `C:/Temporal/ludovica_esquema_fd542346e93d4d4bbbb2b708c4db4278/antes_migracion_pedidos.dump` (52 560 bytes).
+- Migración `admin/migrations/20261016_actualizar_pedidos.sql` aplicada en transacción y repetida para comprobar idempotencia: agrega `pedidos.programacion_id` y su FK, `solicitudes.estado` obligatorio, `solicitudes.fecha_eliminacion`, `tipos_menu.activo` y permite NULL en `solicitudes.entrega_id`. El usuario confirmó la única solicitud histórica como Regular (`false`); los menús existentes quedan activos. Los catálogos `Pendiente`/`Aprobado` pasan a `Confirmado`/`Autorizado`, conservando IDs.
+- Comparación de todas las tablas antes/después: se conservan conjuntos de registros, IDs y valores anteriores, salvo los nombres de estados explícitamente alineados. Se mantienen 3 pedidos, 1 solicitud, 1 autorización y 1 entrega. Las tablas/columnas de los 20 modelos registrados están presentes; esto no certifica todas las restricciones ni los tipos de cada campo.
+- Lectura ORM de los tres pedidos reales comprobada sin escrituras ni errores por columnas ausentes. No se ejecutó seed/reset ni se borraron registros.
+- PostgreSQL aislado: `tests/web/test_pedidos_api.py`, **59 pruebas aprobadas**. Se ejecutaron con `search_path` exclusivo de un esquema temporal, creado y eliminado para esta comprobación, sin usar tablas de desarrollo.
+- Concurrencia real observada mediante `pg_stat_activity` (esperas de bloqueo): dos PUT del mismo pedido devuelven **[200, 200]**, con un reemplazo final completo, dos solicitudes y clasificación **[Regular, Excepción]**, sin mezclas; autorización mientras un PUT espera el pedido devuelve **[200, 409]** y conserva el historial; dos PUT de pedidos distintos intentando incluir la misma persona/comida/fecha devuelven **[200, 409]**, con una sola inclusión nueva y sin exceso de Regulares.
+- Esquemas temporales eliminados y ausencia de `codex_put_*` verificada. Se reutiliza la suite SQLite reciente de **410 aprobadas**: son 59 pruebas repetidas en otro motor, no 59 casos nuevos.
+- Pendiente: comprobación integral del resto del CRUD y restricciones del circuito. Esta evidencia reemplaza la limitación de Docker/PostgreSQL no disponible del apartado inicial siguiente.
+
+### Verificación del 16/10/2026 — reemplazo completo de personas de un pedido
+
+Alcance: `PUT /api/requests/{request_id}`, validación compartida de personas,
+exclusión del propio pedido al calcular cupo/duplicados y bloqueo compartido
+con DELETE. El usuario aclaró que el PUT reemplaza la lista completa de
+personas. Se adoptó `{"personas": [id, ...]}`, no vacía, conservando fecha,
+comida, sector y programación. No es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-04 | cumple en el alcance probado | Validador separado reutiliza la validación de personas del POST. Rechaza cuerpo inválido, lista ausente/vacía, repetidos, booleanos, IDs inválidos o excesivamente largos y campos de solo lectura, con 400 JSON. Validación de personas activas, Fijo del sector y Residentes reutilizada del alta. | El manejo de IDs largos se corrigió en el módulo pedidos; no se extrapola al validador de autorizaciones/resúmenes observado anteriormente. |
+| CRI-32 | cumple para este endpoint en SQLite | Jefe con Bearer; demás roles 403 antes de cuerpo/recurso; nuevo PUT incluido en recorrido automático de 401. Pedido ajeno/sector inactivo/sin asociación 403, inexistente/eliminado/ID fuera del rango de BD 404, estado incompatible/historial/duplicado 409. | No se verificó despliegue PostgreSQL. |
+| CRI-35 | parcial | PUT mantiene identidad y fecha/comida del pedido, cambia solamente sus personas, conserva solicitudes/menús que permanecen, retira lógicamente las omitidas y crea las nuevas. Repetición del mismo PUT conserva IDs. Devuelve detalle completo con cantidades por comida/menú y campo separado de autorizadas. Tests de rollback ante errores de commit e integridad. Otro pedido de la programación no cambia. | Solo se editan Confirmados sin autorizaciones ni entregas; pedidos revisados se consultan mediante GET. Falta comprobación integral del CRUD y PostgreSQL. |
+| CRI-36, CRI-27 | parcial | Recálculo según cupo actual y orden de la lista recibida, excluyendo las solicitudes del propio pedido. Tests verifican que no se cuenta a sí mismo y que respeta otras solicitudes Regulares sin cambiarlas. Se mantienen pruebas previas de que editar cupo no recalcula históricos. | Bloqueo de cupo y pedido implementado; concurrencia pendiente de ejecución en PostgreSQL. |
+| CRI-06 | parcial | Errores de integridad y persistencia del PUT registrados con logging y rollback. | No se registra el evento exitoso en Operacion, como en los módulos existentes. |
+
+- Pruebas focalizadas: `poetry run pytest tests/web/test_pedidos_api.py tests/web/test_api_seguridad.py -q -p no:cacheprovider --tb=short`: **119 aprobadas**, un aviso preexistente.
+- Suite completa: `poetry run pytest -q -p no:cacheprovider --tb=short`: **410 aprobadas**, 22 avisos preexistentes de `Result.tuples()`.
+- Inspección de bloqueos: PUT toma el pedido con `FOR UPDATE` y refresca la fila, coordinándose con autorización/rechazo; DELETE usa el mismo bloqueo. Cupos se bloquean con el helper del POST. Docker no está activo, por lo que no se ejecutó una comprobación concurrente real en PostgreSQL.
+- No se modificaron modelos, dependencias ni datos de desarrollo; no se ejecutaron migraciones, seed/reset ni cambios en otras fechas de una programación.
+
+### Verificación del 15/10/2026 — consulta de comidas autorizadas
+
+Alcance: `GET /api/authorized-meals` y `GET /api/authorized-meals/{person_id}`
+(módulo nuevo `core/comidas_autorizadas/` y `web/api/comidas_autorizadas.py`).
+No incluye el registro de entregas.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-38 | parcial | Consulta por fecha, DNI parcial, nombre/apellido parcial, sector y comida; solo pedidos `Autorizado` con última decisión positiva por solicitud; informa menú de la solicitud, `entregada`, `fecha_entrega` y totales autorizadas/entregadas/pendientes. Por persona: fecha opcional (hoy por defecto), 404 inexistente o eliminada, inactiva visible. 34 tests en `test_comidas_autorizadas_api.py`. | Falta registro de entregas (`/api/deliveries`) y su no duplicación (409). |
+| CRI-04 | cumple en el alcance probado | Validador separado reutiliza `validar_filtros_autorizacion`; 400 sin filtros de búsqueda, con solo `page`, filtros desconocidos o valores inválidos. | Búsqueda de nombre sensible a acentos, igual que personal. |
+| CRI-28 | cumple para este listado | Usa `obtener_elementos_por_pagina`; test con página de un elemento y totales sobre todo el filtro. | — |
+| CRI-32 | cumple para estos endpoints | Comedor y Alimentación; Jefe y Administrador 403; 401 antes de validar; incluido en el recorrido de `test_api_seguridad.py`. | — |
+
+- Suite completa: **326 aprobadas**, 22 avisos preexistentes de `Result.tuples()`. Prueba manual en PostgreSQL tras `reset-db` + `seed-db`: 400 sin filtros, 200 por fecha/DNI/persona, 404 persona inexistente.
+- Revisión de código: una ronda, aprobada. Sugerencias no aplicadas por coherencia con personal: `ilike` sin escapar `%`/`_` y página fuera de rango devuelve lista vacía.
+
+### Verificación del 15/10/2026 — registro de entregas
+
+Alcance: `POST /api/deliveries` (módulo nuevo `core/entregas/`,
+`web/api/entregas.py` y `bloquear_solicitudes_autorizadas` en
+`core/comidas_autorizadas/queries.py`). No incluye listado, detalle ni
+`/api/deliveries/summary`.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-38 | parcial | Retiro individual o grupal de la comida de hoy con responsable (persona activa, puede no tener comida propia); menú por persona validado contra la solicitud; 400 sin autorización vigente o menú distinto, 409 si ya retiró (400 prioriza con errores mixtos); sin registros parciales; fecha/hora/operador del servidor y 400 si el cliente los envía; persona pedida en dos sectores retira una vez y se marcan todas sus solicitudes. Solo asigna `Solicitud.entrega_id`. 31 tests en `test_entregas_api.py`. | Faltan `GET /api/deliveries`, `/{id}` y `/api/deliveries/summary`. |
+| CRI-32 | cumple para este endpoint | Solo Sector Comedor; demás roles 403; 401 antes de validar el cuerpo; incluido en `test_api_seguridad.py`. | — |
+| CRI-04 | cumple en el alcance probado | Validador separado del cuerpo JSON: IDs, lista no vacía, personas repetidas, campos desconocidos o del servidor. | Sin tope de personas por retiro. |
+| CRI-06 | parcial | Errores de persistencia con `logging.exception` y rollback, como autorizaciones. | No se registra en `Operacion`, igual que el resto de módulos. |
+
+- Concurrencia en PostgreSQL: `with_for_update(of=Solicitud)`; prueba manual con dos hilos retirando lo mismo: **[201, 409]**. También 409, 400 y 201 con responsable externo. La base se restauró con `reset-db` + `seed-db`.
+- Suite completa: **357 aprobadas**, 22 avisos preexistentes. Revisión de código: una ronda, aprobada; se aplicó informar el menú que coincide con el entregado y líneas ≤ 79. Persona inactiva con comida autorizada hoy puede retirarla (la autorización ya existe).
+
+### Verificación del 14/10/2026 — resúmenes de pedidos y autorizaciones, agrupamientos
+
+Alcance: HU de `GET /api/summaries/requests` y
+`GET /api/summaries/authorizations`, filtros compartidos con entregas y
+agrupamientos. La HU recibida como `PUT /api/requests/{request_id}` solo
+describe consulta de detalle, sin cuerpo ni cambios; se pidió aclaración y
+no se agregó un PUT que simule modificar datos.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-04 | cumple en el alcance probado | Validador separado admite `agrupamiento=dia\|semana\|mes\|sector\|comida\|tipo_menu` y los filtros existentes. Tests de agrupamientos inválidos con 400 JSON. | Se admite un agrupamiento por petición; los nombres concretos del parámetro y sus valores se definieron aquí porque la HU no los especifica. |
+| CRI-32 | cumple para estos endpoints en SQLite | Pedidos permite Alimentación/Jefe; autorizaciones y entregas solo Alimentación. Tests de 403 previo a filtros y recorrido Bearer de todas las rutas. El servicio fuerza el sector del Jefe y devuelve 403 ante sector ajeno, inactivo o sin asociación. | No se comprobó despliegue PostgreSQL. |
+| CRI-39 | parcial | Consulta compartida cuenta comidas pedidas, última autorización y solicitudes entregadas. Respuestas separan campos y diferencias globales/por grupo. Tests de los seis agrupamientos en las tres rutas, filtros combinados, totales vacíos, semanas de lunes a domingo y límites de mes/año. | Falta PostgreSQL y `/api/deliveries/summary`. No se implementó el registro de entregas. |
+| CRI-35 | parcial | Test del GET detalle existente verifica personas, estado y cantidades por comida/menú, con pedidas y autorizadas separadas; 403 para pedido ajeno y 404 para inexistente. | PUT pendiente de contrato de entrada y operación real; no se certifica modificación ni todo el CRUD. |
+
+- Sin agrupamiento se conservan las respuestas anteriores de entregas. Pedidos devuelve `pedidas`; autorizaciones devuelve `pedidas`, `autorizadas`, `diferencia`; entregas devuelve `autorizadas`, `entregadas`, `diferencia`.
+- Con agrupamiento se agregan `agrupamiento` y `grupos`. `grupo` es la fecha ISO del día, lunes de la semana o primer día del mes, o el ID de sector/comida/menú. Los filtros de fecha se aplican a `Pedido.fecha_pedido`; el menú y el sector son los guardados en solicitud/pedido.
+- Pruebas focalizadas: **130 aprobadas** (70 de resúmenes/detalle y 60 de seguridad), un aviso preexistente. Suite completa: **279 aprobadas**, 22 avisos preexistentes de `Result.tuples()`.
+- No se modificaron modelos ni datos de desarrollo; no se agregaron dependencias ni se ejecutaron seed/reset o migraciones. Esta verificación actualiza los pendientes de filtros y agrupamientos registrados en el apartado anterior de entregas.
+
+### Verificación del 14/10/2026 — resumen de entregas
+
+Alcance: `GET /api/summaries/deliveries`, registro del Blueprint, validación
+de filtros y consulta de cantidades. No es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-04 | cumple en el alcance probado | Validador separado reutiliza fechas e IDs de autorizaciones; rechaza filtros desconocidos, fecha/rango simultáneos, rango invertido, IDs inválidos, estado y paginación. Tests HTTP con 400 JSON. | Contrastar filtros exactos con la HU del resumen de pedidos; se asumieron fecha/rango, sector, comida y menú. |
+| CRI-32 | cumple para este endpoint en SQLite | Bearer obligatorio y rol exclusivo Servicio de Alimentación; 401/403 antes de validar filtros. Registro incluido en el recorrido automático de seguridad de todas las rutas. | Sin comprobación del despliegue PostgreSQL. |
+| CRI-39 | parcial | Devuelve `autorizadas`, `entregadas` y `diferencia` sobre el mismo conjunto de solicitudes. Usa la última decisión por ID, como el módulo de autorizaciones; cuenta solicitudes con entrega, incluyendo retiros grupales, y devuelve ceros sin datos. Tests verifican filtros combinados, exclusión de pedidos/solicitudes eliminados y conservación de históricos con fichas/sectores inactivos o modificados. | Faltan otros resúmenes y agrupamientos de sus HU. Las fechas filtran `Pedido.fecha_pedido`, no el timestamp del retiro. No se implementó el registro de entregas (CRI-38). |
+
+- Pruebas focalizadas: `poetry run pytest tests/web/test_resumenes_api.py tests/web/test_api_seguridad.py -q -p no:cacheprovider --tb=short`: **85 aprobadas** (25 nuevas y 60 de seguridad), un aviso preexistente de `Result.tuples()`.
+- Suite completa: `poetry run pytest -q -p no:cacheprovider --tb=short`: **234 aprobadas**, 22 avisos preexistentes de `Result.tuples()` en sectores.
+- No se modificaron modelos ni datos de desarrollo, ni se ejecutaron seed/reset o migraciones. Consultas sin commit; no se agregó un servicio intermediario ni dependencias.
+
+### Verificación del 13/10/2026 — rechazo de pedidos
+
+Alcance: `POST /api/authorizations/<request_id>/reject` y separación entre
+controller, servicio y consultas. Contraste estático con CRI-32, CRI-37 y los
+pendientes de trazabilidad de CRI-06; no es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-32 | parcial | El endpoint exige Bearer y rol Servicio de Alimentación mediante `roles_required`; el servicio responde en JSON con 404 para pedido inexistente y 409 para estados incompatibles o previamente autorizados. Revisado por inspección del código. | No se ejecutaron pruebas de integración para autenticación, roles ni códigos HTTP. |
+| CRI-37 | parcial | Rechazo de pedido implementado: estado `Rechazado`, denegación de solicitudes y registro de usuario/fecha en la transacción. Pedido y solicitudes permanecen disponibles como historial. Queries separadas en `core/authorizations/queries.py`. | No se verificó con tests ni contra PostgreSQL; faltan las demás operaciones de autorización. El motivo no se persiste porque el modelo no ofrece un campo. |
+| CRI-06 | parcial | Los errores de persistencia del rechazo se registran con logging; usuario y fecha del rechazo quedan asociados a las solicitudes. | No se registra el evento exitoso en `Operacion`; sigue pendiente logging consistente de eventos del sistema. |
+
+### Verificación del 13/10/2026 — autorización nominada de pedidos
+
+Alcance: `PUT /api/authorizations/<request_id>`, validación de decisiones,
+autorizaciones persistidas y respuesta con cantidades. Contraste estático con
+CRI-32, CRI-35, CRI-37 y la trazabilidad de CRI-06; no es evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-32 | parcial | Ruta protegida con Bearer y rol Servicio de Alimentación. El servicio define 404, 409 y errores de entrada/pertenencia 400 en JSON. Revisión estática del controller, validador y servicio. | No se ejecutaron pruebas de integración para roles, estados ni contratos JSON. |
+| CRI-37 | parcial | Acepta decisiones nominadas por `solicitud_id`, exige pertenencia al pedido y una decisión para cada solicitud activa, guarda usuario/fecha y devuelve solicitudes/personas autorizadas y totales calculados. Actualiza el pedido a `Autorizado`. | No se ejecutaron tests ni se comprobó PostgreSQL/concurrencia; sigue pendiente unicidad en base de datos. El listado fue añadido después y se registra en su apartado. |
+| CRI-35 | parcial | La respuesta de autorización deriva las decisiones de las solicitudes existentes y conserva sus datos originales. | No implementa modificación del pedido ni cubre todo el ciclo de pedidos. |
+| CRI-06 | parcial | Registra usuario y fecha por decisión nominada; los errores se envían a logging. | No registra el evento exitoso en `Operacion`. |
+
+### Verificación del 13/10/2026 — detalle del pedido para autorización
+
+Alcance: `GET /api/authorizations/<request_id>`, acceso por rol y serialización
+de personas/solicitudes con cantidades por comida y menú. Contraste estático con
+CRI-32 y CRI-37; no es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-32 | parcial | Ruta protegida por Bearer y Servicio de Alimentación; servicio devuelve 404 JSON para pedidos inexistentes. Inspección estática del controller y servicio. | No se ejecutaron pruebas de rol, códigos HTTP ni serialización. |
+| CRI-37 | parcial | Serializador común entrega personas y solicitudes, cantidades pedidas/autorizadas por comida y menú, y diferencia autorizadas, no autorizadas y pendientes. | No se ejecutaron tests ni se verificó el resultado contra PostgreSQL. El listado fue incorporado y se registra en la verificación posterior. |
+
+### Verificación del 13/10/2026 — listado de pedidos para autorización
+
+Alcance: `GET /api/authorizations`, filtros, paginación, fechas con pedidos y
+cantidades agregadas desde solicitudes nominadas. Contraste estático con
+CRI-32 y CRI-37; no es evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-32 | parcial | Ruta protegida por Bearer y Servicio de Alimentación; validador rechaza filtros inválidos con 400 JSON. Inspección estática del endpoint. | No se ejecutaron pruebas de permisos, filtros o paginación. |
+| CRI-37 | parcial | Filtros de fecha/rango, sector, comida, menú y estado; paginación configurable; devuelve pedidos confirmados/autorizados por defecto y fechas/semanas existentes según los filtros. Agrega cantidades pedidas y última autorización por persona/menú. | No se ejecutaron tests ni se comprobó rendimiento/integridad en PostgreSQL. |
+
+#### P3 — trazabilidad, coherencia y cierre técnico
+
+- [ ] **Historial y logging:** registrar las operaciones reales con usuario y timestamp en servidor dentro de la transacción correspondiente. Existen `Operacion` y `TipoOperacion`, pero los servicios no registran sus cambios allí. Ya hay logging de algunos errores; falta cubrir eventos relevantes y errores de forma consistente, sin datos sensibles.
+- [ ] **Seed y estados:** el seed de sectores ya utiliza el atributo actual `activo`. Continúa pendiente corregir residentes creados con sector y datos de pedidos sin solicitudes. El seed y el código del circuito ahora usan `Confirmado`, `Autorizado` y `Rechazado`; resta asegurar ejemplos válidos para los flujos terminados.
+- [ ] **Modelo de referencia:** actualizar o identificar como obsoleto `schema_main.sql`; no coincide con el ORM actual y contiene una FK incorrecta de tipo de personal. Documentar las asociaciones equivalentes elegidas y corregir los nombres de relaciones `Pedido.Sector`, `Usuario` y `Estado` para mantener las convenciones.
+- [ ] **Capas y documentación del código:** completar docstrings y revisar PEP 8. Mover consultas que aún están en servicios/controladores a `queries.py` y separar los endpoints JSON de los controladores de presentación. Compartir las reglas de negocio entre HTML y API.
+- [ ] **Verificación de los requisitos:** ampliar pruebas a altas/ediciones/bajas de usuarios, permisos y tokens, CSV, personal asociado al retirar sectores y circuito completo. Incluir pruebas de integridad y concurrencia en PostgreSQL para restricciones y entregas duplicadas. La suite actual verifica solo una parte del alcance.
+- [ ] **Preparación de entrega:** agregar `.env.example` sin secretos, completar instalación/configuración/ejecución/tests en README y validar ejecución con el entorno de la cátedra. Preparar el versionado `v1.x.x` solicitado; los tags actuales son `v0.1.0` y `v0.2.0`.
+
+### Administración HTML y alcance del frontend
+
+- [ ] Completar las pantallas Jinja de listado, detalle, alta y edición de personal. Login, usuarios, ajustes, sectores, tipos de menú e importación CSV ya están registrados y comprobados mediante el cliente Flask; resta la revisión visual responsive de las vistas finales.
+- [x] Implementado el enlace `/menu-types` (CRUD completo de tipos de menú con estado activo/inactivo y protección de historial) y corregida la visualización del rol mediante `current_user.rol or current_user.role` en `layout.html`.
+- [ ] Verificar validación en cliente, feedback y adaptación a los tres tamaños de pantalla en las vistas finales.
+
+Las interfaces Vue de Jefe, Alimentación y Comedor quedan para Etapa 2. No confundir su ausencia con la falta de su API en Etapa 1. El CRUD de tipos de menú/personal es opcional: la falta de sus pantallas no bloquea por sí sola la entrega; si se ofrecen enlaces, deben funcionar o retirarse de la navegación.
+
+### Evidencia histórica de la revisión del 10/10 (no describe los fixes posteriores)
+
+- Se contrastaron el DOCX de Etapa 1, la documentación y las implementaciones actuales de modelos, servicios, consultas, validadores, registro de rutas y templates. No se modificó código de aplicación ni se reinició la base durante esta auditoría.
+- Suite ejecutada: **27 tests aprobados** en SQLite en memoria; tres avisos de deprecación de `Result.tuples()` en consultas de sectores. No implica cobertura completa ni valida concurrencia en PostgreSQL.
+- Inspección de PostgreSQL de solo lectura: **17 tablas**, sin diferencias de nombres de tablas/columnas respecto del metadata de los modelos actuales. No se auditaron exhaustivamente índices, restricciones ni todos los datos históricos.
+- Con el cliente de Flask se comprobó `/` sin sesión = 200, alta de usuario sin sesión = 401, login con `{}` = `AttributeError`, formulario de sector con Administrador = `BuildError`, listado HTML `/api/sectors/list` = 200 y enlaces administrativos indicados = 404.
+- La lista debe actualizarse con cada tarea según la regla inicial. Retirar un pendiente solamente después de comprobar el comportamiento correspondiente.
+
+### Verificación del 11/10/2026 — separación HTML/API y autenticación Bearer
+
+Alcance: controllers registrados, identidad, permisos por rol, formato de
+respuesta, rutas administrativas de sectores y consultas generales/personales.
+Se leyó la consigna DOCX, especialmente la sección API y las reglas de roles.
+No es una evaluación integral de los 39 criterios ni una calificación.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-01, CRI-02 | parcial | Archivos Python modificados revisados con Black, límite de 79 columnas; funciones nuevas de seguridad, consultas y endpoints con docstrings. | No se auditó estilo ni documentación de todo el repositorio. |
+| CRI-04 | parcial | Login y filtros de la API validan estructura/tipos en módulos de core; tests de entradas inválidas, IDs fuera de rango y cuerpos JSON. | Revisar el resto de validadores y transacciones, especialmente alta/baja administrativa de usuarios. |
+| CRI-07, CRI-08 | parcial | Cliente Flask comprueba pantallas administrativas de login, usuarios, ajustes, sectores e importación. Sectores conserva templates y mensajes comunes, ahora fuera de `/api`. | Pantallas restantes de personal, enlaces opcionales, rol en layout y revisión visual responsive. |
+| CRI-13 | parcial | Todas las operaciones registradas de API verifican el rol vigente del usuario del token; tests de Comedor, alcance de Jefe, cookies adulteradas y cambio de rol. Panel restringido a sesión Administrador. | Falta implementar permisos persistidos `modulo_accion` y revalidar sesiones HTML contra el usuario vigente. |
+| CRI-14 | parcial | Se conserva Flask-Session para HTML. Inspección de configuración confirma Secure en producción, secreto aleatorio de desarrollo y secreto de entorno de al menos 32 bytes en producción; test de rechazo de clave débil. | No se ejecutó despliegue HTTPS; resta revalidación de sesiones HTML. |
+| CRI-15 a CRI-18 | parcial | Pantallas de sectores separadas en `/sectors`; suite conserva asignación de jefes, rechazos y conservación de asociaciones. GET del formulario ya no falla por el nombre del Blueprint. | Personal asociado al retirar sectores y revisión integral del módulo, incluida interfaz responsive. |
+| CRI-19 a CRI-23 | parcial | Se conservan servicios/validadores de personal, CSV HTML y pruebas de bajas con históricos. API diferencia permisos de lectura/gestión, residentes y sector del Jefe. | Completar CRUD HTML y comprobación integral de reglas/históricos en PostgreSQL. |
+| CRI-28 | parcial | Sectores y personal usan `obtener_elementos_por_pagina()`; tests verifican página de un elemento. Usuarios ya usaba ese servicio y su suite pasa. | Verificar cada listado futuro del circuito de comidas cuando se implemente. |
+| CRI-29, CRI-30 | cumple en el alcance implementado | Tests de configuración HTML exclusiva de Administrador y de mantenimiento con los tres roles, mensaje configurable y orden 401 antes de 503. | Verificación ejecutada con cliente Flask/SQLite, sin despliegue Vue o PostgreSQL. |
+| CRI-31 | cumple en pruebas SQLite | Login devuelve token usable sin cookies; me incluye sector; firma ajena, claims inválidos, expiración, bloqueo/eliminación y logout se comprueban. Revocación persistente validada entre dos instancias con base SQLite temporal compartida. | No se verificó el arranque ni la tabla nueva en PostgreSQL de desarrollo. |
+| CRI-32 | parcial | Cada operación de API registrada se recorre sin token y con sesión sola: 401 JSON sin redirección. Matriz de respuestas JSON, permisos 403, recursos 404, entradas 400, duplicado 409 y errores 405/413. Preflight CORS no ejecuta negocio. | Familias de comidas todavía no implementadas; no extrapolar esta cobertura a CRI-35 a CRI-39. |
+| CRI-33 | cumple en pruebas SQLite | Sectores activos/todos y detalle inactivo; catálogos completos; configuración, todos con Bearer y roles del DOCX. | Sin verificación del despliegue ni datos actuales de PostgreSQL. |
+| CRI-34 | parcial | Listado/detalle, alta por Jefe y Alimentación, sector forzado, Residentes, bajas históricas, filtros inválidos y prohibiciones de modificación probados. | Revisión integral de ediciones válidas e integridad PostgreSQL; consulta temporal de personal por sector usa la ficha actual, sin historial de asignaciones por fecha. |
+
+- Suite final: **153 pruebas aprobadas**, `poetry run pytest -q -p no:cacheprovider --tb=short`. Permanecen 22 avisos preexistentes de deprecación de `Result.tuples()` en consultas de sectores.
+- Las bases de prueba son SQLite en memoria, más una SQLite temporal aislada para dos instancias. No se ejecutó seed/reset ni se modificó la base de desarrollo. La tabla `tokens_revocados` se agrega mediante `ensure_created()` al próximo arranque normal de Flask.
+- Inspección de `web/api`: no contiene consultas de sesión, renderizado Jinja, flash ni redirecciones. La gestión de usuarios HTML ya estaba migrada en el commit `49c4ef5`; esta tarea conservó ese trabajo.
+- Las rutas HTML antiguas de sectores dentro de `/api` y `/api/personnel/import` devuelven 404 JSON con un token válido; sus acciones administrativas permanecen en `/sectors` y `/staff/import`.
+- La rúbrica original conserva sus 39 filas y sus valores de origen. No se asignaron puntos.
+
+### Verificación del 12/10/2026 — creación periódica de pedidos
+
+Alcance: `POST /api/requests`, validadores del cuerpo, expansión de fechas,
+reglas de sector/personal/cupo, persistencia de solicitudes y registro de ruta.
+No es una evaluación integral de `CRI-04`, `CRI-32` ni `CRI-35/36`.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-04 | parcial | El módulo `core/pedidos/validators.py` valida objeto JSON, periodicidad, fecha o rango, una lista común de personas y una lista de comidas; rechaza IDs/comidas repetidos y el formato anterior por comida. | Falta ampliar cobertura de entradas inválidas y definir/documentar el máximo de 366 fechas en el contrato de API. |
+| CRI-32 | parcial | La ruta exige Bearer y rol Jefe mediante `roles_required`; el test de seguridad recorre las rutas registradas y obtiene 401 sin token. | No se verificó despliegue; errores de esquema en una BD existente dependen de aplicar migración. |
+| CRI-35 | parcial | POST crea programación, pedidos fecha-comida y solicitudes en transacción. Recibe una lista común de personas y la aplica a cada comida indicada. Tests comprueban el contrato, rechazo del formato anterior, repetidos, sector autenticado, personal inactivo/Fijo ajeno, residentes, duplicados y cupo faltante. | GET/listado/detalle/PUT/DELETE siguen pendientes. No se probó concurrencia PostgreSQL. |
+| CRI-36 | parcial | `Solicitud.estado` es booleano según el modelo: `False` = Regular y `True` = Excepción. Test de API verifica estado persistido `[False, True]` para cupo 1 y dos personas, y que solicitudes Regulares anteriores consumen cupo. | La comprobación concurrente se ejecutó solo en SQLite secuencial, no en PostgreSQL. CRUD de cupos pendiente. |
+
+- Pruebas: `poetry run pytest tests/web/test_pedidos_api.py -q` (**12 aprobadas**); `poetry run pytest tests/web/test_api_seguridad.py -q` (**60 aprobadas**); `poetry run pytest tests/core/test_seed_cupos.py -q` (**1 aprobada**); suite completa `poetry run pytest -q -p no:cacheprovider --tb=short` (**166 aprobadas**, 22 avisos preexistentes de `Result.tuples()` en consultas de sectores).
+- Seed de cupos: verifica un cupo de cantidad 25 por sector activo no eliminado y por tipo de comida, incluso catálogos añadidos fuera del seed; excluye sectores inactivos, conserva cantidades existentes y no duplica filas al repetirse. No se ejecutó `reset-db` ni `seed-db` contra la base local.
+- Refactor de `core/pedidos/services.py`: `crear_pedido` quedó como orquestador con helpers separados para sector/cupos, personal, duplicados y persistencia; se conserva el mapeo booleano de `Solicitud.estado`, los errores HTTP y el commit único. La prueba focalizada y la suite se ejecutaron después del refactor con los resultados indicados arriba.
+- La revisión estática confirma que la asignación de `Solicitud.estado` coincide con el tipo/comentario del modelo. No se modificó ese modelo en esta tarea.
+- No se ejecutó la base PostgreSQL ni se aplicó DDL. `schema_main.sql` es una referencia desactualizada: declara `solicitudes.entrega_id NOT NULL` y no incluye `solicitudes.estado` ni `pedidos.programacion_id`. `ensure_created()` no altera tablas existentes; antes de desplegar, hay que comprobar el esquema real y aplicar una migración aditiva si esos cambios todavía no están allí.
+- La revisión independiente encontró el riesgo anterior y no pudo certificar el esquema instalado. El agente local `revisor-codigo` no está registrado en el entorno; se usó una revisión genérica de solo lectura.
+
+### Verificación estática del 12/10/2026 — borrado de pedidos
+
+Alcance: `DELETE /api/requests/{request_id}`, obtención del pedido y sus
+solicitudes, control del sector y estado, y preservación de autorizaciones y
+entregas. No es una evaluación integral de `CRI-32` ni `CRI-35`.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-32 | parcial | Inspección estática: la ruta mantiene `roles_required(ROL_JEFE_SERVICIO)` y devuelve el resultado JSON/status del servicio. Los diagnósticos del editor no reportan errores en `services.py` ni `queries.py`. | No se ejecutaron pruebas HTTP de 401/403/404/409 ni errores de integridad. |
+| CRI-35 | parcial | `delete_pedido` obtiene el sector activo sin acceder a `.id` si no existe, distingue pedido inexistente y sector ajeno, valida `Confirmado`, rechaza solicitudes con autorización o entrega y marca solicitudes y pedido como eliminados lógicamente en una transacción con un solo commit y rollback. El modelo `Solicitud` incorpora `SoftDeleteMixin`; las lecturas operativas de pedidos excluyen solicitudes eliminadas y las consultas de historial las conservan. | Inspección estática solamente; no se agregaron ni ejecutaron tests. Falta migrar `solicitudes.fecha_eliminacion` en bases existentes y verificar concurrencia/integridad en PostgreSQL. |
+
+### Verificación estática del 12/10/2026 — nombres de estados de pedidos
+
+Alcance: nombres de estados en el seed, consultas, servicios, validadores y
+fixture del endpoint de pedidos. Relacionado con `CRI-35` y `CRI-37`; no es una
+evaluación integral de esos criterios.
+
+- Se alinearon los estados usados por el código con `Confirmado`, `Autorizado`
+  y `Rechazado`. Las búsquedas, filtros, serialización y reglas de borrado ya no
+  traducen desde `Pendiente` o `Aprobado`.
+- La fixture de `tests/web/test_pedidos_api.py` ahora crea `Confirmado`.
+- Verificación estática: búsqueda de los literales y referencias antiguas en
+  `src` y `tests`; no quedan usos de nombres de estados `Pendiente` o `Aprobado`.
+- No se ejecutaron pruebas; no se modificó ni reinició la base de datos. Datos
+  previamente sembrados en una base existente no se migraron con este cambio.
+
+- Archivos modificados: `admin/src/core/models/solicitud.py`, `admin/src/core/pedidos/services.py` y `admin/src/core/pedidos/queries.py`. No se agregaron archivos de prueba.
+
+### Verificación del 13/10/2026 — CRUD administrativo de tipos de menú y rol en layout
+
+Alcance: CRUD completo de tipos de menú (`/menu-types`), validadores del lado del
+servidor, modelo con estado activo/inactivo, templates Jinja HTML5 accesibles,
+protección de integridad referencial con desactivación vs eliminación física,
+decorador `@admin_required` y soporte de `current_user.rol` en `layout.html`.
+Criterios contrastados: `CRI-01`, `CRI-02`, `CRI-03`, `CRI-04`, `CRI-05`,
+`CRI-06`, `CRI-07`, `CRI-08`, `CRI-13`, `CRI-14`, `CRI-20` y `CRI-28`.
+
+- Suite ejecutada: **190 pruebas aprobadas** (0 fallas, 22 advertencias preexistentes de `Result.tuples()` en sectores):
+  `poetry run pytest -q -p no:cacheprovider --tb=short`.
+- Se incorporaron 24 pruebas automatizadas nuevas en `tests/core/test_tipos_menu.py`
+  (validadores, normalización, colisión de nombres activos/inactivos, retiro con
+  y sin asociaciones) y `tests/web/test_tipos_menu_controller.py` (control de
+  acceso 401/302 para no autenticados, 403 para roles operativos, listado con
+  búsqueda y filtros de estado activo/inactivo, altas, ediciones y confirmación
+  de retiro/eliminación).
+- Se garantizó en `ensure_created()` la creación aditiva de la columna `activo`
+  en `tipos_menu` para PostgreSQL sin requerir reinicios destructivos.
+
+## Actualizacion verificada - CRUD cupos en /api 13/10/2026
+
+- CRI-24 y CRI-25: parcialmente implementados. `POST /api/quotas` crea cupos para Servicio de Alimentacion, valida cantidad positiva, sector activo y tipo de comida existente.
+- CRI-32: la nueva ruta usa Bearer, rol vigente y respuestas JSON; las pruebas focalizadas y la suite completa pasaron.
+- `GET /api/quotas/<cupo_id>` implementado para Servicio de Alimentacion, Jefe de Servicio y Sector Comedor. Devuelve 404 si no existe y limita al Jefe a su sector, con 403 para cupos ajenos. La cobertura focalizada de cupos queda en 14 pruebas aprobadas.
+- La restriccion `uq_cupo_sector_comida` impide duplicar cupos vigentes para el mismo sector y tipo de comida. El seed existente ya es idempotente y no duplica filas.
+- `GET /api/quotas` implementado para los tres roles operativos. Acepta filtros por `sector_id`, `tipo_comida_id` y `page`, respeta la paginacion configurada y limita al Jefe de Servicio a su propio sector; un filtro de otro sector devuelve 403.
+- Sigue pendiente el resto del CRUD, orden configurable y la verificacion de historiales al modificar cupos.
+
+## Verificacion del 13/10/2026 — listado de cupos
+
+Alcance: `GET /api/quotas` y el uso de `ROLES_OPERATIVOS` en las consultas de cupos. Contraste con CRI-24, CRI-25, CRI-26, CRI-28 y CRI-32; no es una evaluacion integral.
+
+| Criterio | Estado | Evidencia y comprobacion | Pendiente o limite |
+| --- | --- | --- | --- |
+| CRI-24 | parcial | El listado devuelve sector, comida y cantidad mediante la serializacion existente de `Cupo`. Pruebas focalizadas aprobadas. | El CRUD completo sigue pendiente. |
+| CRI-26 | parcial | `GET /api/quotas` filtra por sector y comida y pagina con el valor de configuracion. Pruebas de filtros y paginacion aprobadas. | Falta orden configurable; actualmente ordena por sector. |
+| CRI-28 | parcial | El servicio reutiliza `obtener_elementos_por_pagina`; la pagina fuera de rango se ajusta a la ultima. | No se ejecuto la suite completa del sistema. |
+| CRI-32 | cumple para este endpoint | Bearer y rol operativo se validan antes de filtros; filtros invalidos devuelven 400 y el alcance ajeno del Jefe devuelve 403 en JSON. `test_cupos_api.py`: 19 aprobadas; `test_api_seguridad.py`: 60 aprobadas. | No certifica otros endpoints ni despliegue PostgreSQL. |
+
+La inspeccion estatica no informo errores en los cinco archivos modificados. La prueba de seguridad mantiene un warning preexistente de `Result.tuples()` en consultas de sectores.
+
+## Verificacion del 14/10/2026 - PUT de cupos
+
+Alcance: `PUT /api/quotas/{quota_id}`, modificación de cupos y su efecto sobre solicitudes ya registradas. Contraste con CRI-24, CRI-25, CRI-27, CRI-32 y la regresión de CRI-36; no es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-24 | parcial | El PUT permite modificar sector, tipo de comida y cantidad para Servicio de Alimentación y devuelve el cupo actualizado. `test_cupos_api.py` cubre alta, permisos, validaciones, conflicto y sector inactivo. | El CRUD de cupos aún no tiene orden configurable y no se verificó en PostgreSQL. |
+| CRI-25 | cumple en el alcance probado | Reutiliza `validar_cupo`; rechaza cantidad no positiva, sector inexistente/inactivo al cambiar de sector y tipo de comida inexistente. También rechaza reducir la cantidad por debajo de la unión de solicitudes autorizadas o entregadas para el sector y comida en la fecha del servidor, contando cada solicitud una sola vez. Un cupo ya asociado a un sector inactivo puede editarse sin reactivar el sector. | Pruebas focalizadas ejecutadas sobre SQLite. |
+| CRI-27 | cumple en el alcance probado | La modificación solo actualiza `Cupo`; una prueba crea una solicitud Regular y otra Excepción, modifica el cupo y verifica que ambas clasificaciones permanezcan iguales. | No se probó concurrencia ni PostgreSQL. |
+| CRI-32 | cumple para este endpoint | `roles_required(ROL_SERVICIO_ALIMENTACION)` valida Bearer y rol antes de la lógica; devuelve 400, 403, 404 y 409 en JSON según el caso. | No certifica otros endpoints ni despliegue PostgreSQL. |
+
+Pruebas ejecutadas: `poetry run pytest tests/core/test_seed_cupos.py tests/web/test_cupos_api.py tests/web/test_pedidos_api.py` - **45 aprobadas**. Incluye regresiones para unión sin duplicados y reducción cuando los compromisos pertenecen a días anteriores. El seed deja para hoy un pedido de Desayuno de Quirófano con 2 solicitudes autorizadas y entregadas; el cupo inicial es 25 y reducirlo a 1 debe responder 400. Diagnósticos de los archivos de código y pruebas modificados: sin errores.
+
+## Contexto
+
+Trabajo integrador de la cursada 2026 (Proyecto de Software, UNLP). Cliente: **Servicio de Alimentación y Dietética del Hospital de Niños "Sor María Ludovica"**.
+
+El sistema digitaliza el circuito de comidas para el personal del hospital, que hoy se hace en papel:
+
+1. **Solicitud**: cada sector declara, de forma nominada, quién come (desayuno, almuerzo, merienda, cena).
+2. **Autorización**: el Servicio de Alimentación revisa y autoriza o rechaza cada solicitud.
+3. **Entrega**: el Sector Comedor verifica la autorización y registra quién retiró la comida.
+
+Hay que mantener separadas las cantidades **pedidas, autorizadas y entregadas**, guardar el historial de operaciones (fecha, hora, usuario) y conservar la trazabilidad completa.
+
+### Etapas
+
+- **Etapa 1 (entrega 16/10/2026)**: aplicación privada de administración (Flask + Jinja), modelo de datos y API JSON. Versionar como `v1.x.x`.
+- **Etapa 2**: frontend en Vue.js 3 para los tres roles operativos, que consume la API.
+
+### Roles
+
+| Rol                          | Responsabilidad                                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Administrador**            | Usuarios, roles, sectores, personal, tipos de menú y parámetros. Es el único que usa la app privada. Puede crear otros administradores. |
+| **Jefe de Servicio**         | Carga y consulta los pedidos de **su** sector. Está asociado a un único sector, y un sector puede tener varios jefes.                   |
+| **Servicio de Alimentación** | Autoriza o rechaza pedidos (de a uno o en forma masiva) y administra los cupos.                                                         |
+| **Sector Comedor**           | Consulta las autorizaciones y registra entregas (vista tipo kiosco para tablet, búsqueda por DNI).                                      |
+
+Catálogos predefinidos, cada uno en su propia tabla con FK:
+
+- **Tipos de comida**: Desayuno, Almuerzo, Merienda, Cena.
+- **Tipos de menú**: General, Vegetariano, Celíaco.
+- **Tipos de personal**: Residente, Personal Fijo.
+- **Estados de pedido**: confirmado, autorizado, rechazado.
+
+## Estructura del repositorio
+
+```
+proyecto/
+│
+├── AGENTS.md                         # Guía para agentes de IA que trabajen sobre el repo
+├── README.md                         # Instalación, ejecución y documentación general
+├── pyproject.toml                    # Dependencias y configuración del proyecto (Poetry)
+├── poetry.lock                       # Versiones exactas de dependencias
+├── .gitignore
+├── .env.example                     # Variables necesarias, SIN secretos reales
+│
+├── src/
+│   │
+│   ├── core/                         # 🧠 EL CEREBRO
+│   │   │                             # Datos, persistencia y reglas de negocio.
+│   │   │                             # NO conoce request, render_template ni HTML.
+│   │   │
+│   │   ├── __init__.py
+│   │   │
+│   │   ├── database.py              # db, BaseModel, mixins comunes
+│   │   │
+│   │   ├── constants.py             # Constantes globales del dominio
+│   │   │
+│   │   ├── exceptions.py            # Excepciones propias del dominio
+│   │   │
+│   │   ├── models/                   # 🗄️ MODELOS SQLAlchemy
+│   │   │   ├── __init__.py
+│   │   │   ├── user.py
+│   │   │   ├── rol.py
+│   │   │   ├── permiso.py
+│   │   │   ├── sector.py
+│   │   │   ├── personal.py
+│   │   │   ├── tipo_personal.py
+│   │   │   ├── tipo_menu.py
+│   │   │   └── ...
+│   │   │
+│   │   ├── auth/                     # 🔐 DOMINIO DE AUTENTICACIÓN
+│   │   │   ├── __init__.py           # Fachada pública del módulo
+│   │   │   ├── services.py           # Login, hash y verificación de contraseña
+│   │   │   └── permissions.py        # Verificación de roles/permisos
+│   │   │
+│   │   ├── users/                    # 👤 DOMINIO DE USUARIOS
+│   │   │   ├── __init__.py
+│   │   │   ├── queries.py            # SELECT: buscar, filtrar, listar
+│   │   │   ├── services.py           # Crear, editar, bloquear, eliminar
+│   │   │   └── validators.py         # Validaciones propias de usuarios
+│   │   │
+│   │   ├── sectores/                 # 🏥 DOMINIO DE SECTORES
+│   │   │   ├── __init__.py
+│   │   │   ├── queries.py
+│   │   │   ├── services.py
+│   │   │   └── validators.py
+│   │   │
+│   │   ├── personal/                 # 👥 DOMINIO DE PERSONAL
+│   │   │   ├── __init__.py
+│   │   │   ├── queries.py
+│   │   │   ├── services.py
+│   │   │   └── validators.py
+│   │   │
+│   │   ├── tipos_personal/           # Tipos/categorías de personal
+│   │   │   ├── __init__.py
+│   │   │   ├── queries.py
+│   │   │   └── services.py
+│   │   │
+│   │   └── tipos_menu/               # 🍽️ General, vegetariano, celíaco, etc.
+│   │       ├── __init__.py
+│   │       ├── queries.py
+│   │       └── services.py
+│   │
+│   │
+│   └── web/                          # 🌐 CAPA WEB / FLASK
+│       │                              # HTTP, sesiones, Blueprints y presentación.
+│       │
+│       ├── __init__.py               # create_app() — Application Factory
+│       ├── config.py                 # Configuración por entorno
+│       ├── extensions.py             # Inicialización de extensiones Flask
+│       │
+│       ├── controllers/              # 🎮 CONTROLADORES HTML / JINJA
+│       │   ├── __init__.py           # Registro central de Blueprints
+│       │   ├── home.py
+│       │   ├── auth.py               # /auth/login, /auth/logout, /auth/me
+│       │   ├── users.py              # /users/...
+│       │   ├── sectores.py           # /sectors/... (HTML administrativo)
+│       │   ├── configuracion.py      # /settings
+│       │   └── personal_admin.py     # /staff y /staff/import
+│       │
+│       ├── api/                      # 🔌 API JSON
+│       │   ├── __init__.py           # Registro de Blueprints de la API
+│       │   ├── auth.py               # Bearer; nunca usa session["user"]
+│       │   ├── sectores.py
+│       │   ├── personal.py
+│       │   ├── configuracion.py
+│       │   └── catalogos.py
+│       │
+│       ├── decorators.py             # login_required, permission_required, etc.
+│       │
+│       ├── templates/                # 🎨 VISTAS JINJA
+│       │   ├── layout.html           # Layout base común
+│       │   ├── home.html
+│       │   │
+│       │   ├── auth/
+│       │   │   └── login.html
+│       │   │
+│       │   ├── users/
+│       │   │   ├── index.html
+│       │   │   ├── form.html
+│       │   │   └── show.html
+│       │   │
+│       │   ├── sectores/
+│       │   │   ├── index.html
+│       │   │   ├── form.html
+│       │   │   └── show.html
+│       │   │
+│       │   ├── personal/
+│       │   │   ├── index.html
+│       │   │   ├── form.html
+│       │   │   └── show.html
+│       │   │
+│       │   ├── tipos_personal/
+│       │   │   ├── index.html
+│       │   │   └── form.html
+│       │   │
+│       │   └── tipos_menu/
+│       │       ├── index.html
+│       │       └── form.html
+│       │
+│       └── static/                   # 📦 ARCHIVOS ESTÁTICOS
+│           ├── css/
+│           │   └── app.css
+│           ├── js/
+│           │   └── app.js
+│           └── img/
+│
+├── tests/                             # 🧪 TESTS
+│   ├── __init__.py
+│   ├── conftest.py                   # Fixtures comunes
+│   │
+│   ├── core/
+│   │   ├── test_auth.py
+│   │   ├── test_users.py
+│   │   ├── test_sectores.py
+│   │   └── ...
+│   │
+│   └── web/
+│       ├── test_auth.py
+│       ├── test_users.py
+│       ├── test_sectores.py
+│       └── ...
+│
+├── scripts/                           # 🛠️ Scripts auxiliares
+│   ├── seed.py                       # Datos iniciales: roles, permisos, admin, etc.
+│   └── ...
+│
+└── migrations/                       # 🗃️ Migraciones de BD
+    └── ...                            # Si el proyecto utiliza Alembic/Flask-Migrate
+```
+
+Arquitectura MVC en capas: `web` (controladores y vistas) → `core/<modulo>/services.py` (lógica de negocio) → `core/<modulo>/queries.py` (consultas SQLAlchemy) → `core/models`. Las validaciones de servidor tienen que ir **en un módulo aparte** que reciba los datos y devuelva el resultado (requisito del enunciado).
+
+## Comandos
+
+Desde `admin/`:
+
+```bash
+docker compose -f ../docker-compose.yaml up -d                        # base de datos (para Linux con Docker)
+poetry run flask --app 'web:create_app' seed-db                       # seed de base de datos (se debe tirar en windows antes del reset-db para que se levante la db bien)
+poetry install
+poetry run flask --app 'web:create_app' run --debug                   # servidor de desarrollo
+poetry run flask --app 'web:create_app' reset-db                      # drop_all + create_all de todos los modelos
+poetry run pytest                                                     # tests (grupo de dependencias "test")
+```
+
+## Stack y dependencias
+
+- Flask 3.1, **flask-sqlalchemy-lite** (no flask-sqlalchemy: se usa `db.session` / `db.engine`, sin `Model.query`), SQLAlchemy 2.x con `Mapped`/`mapped_column`, psycopg 3, python-dotenv.
+- La configuración usa `SQLALCHEMY_ENGINES = {'default': ...}` (formato de flask-sqlalchemy-lite).
+- Flask-Session y bcrypt ya están incorporados. Existe logging de algunos errores; los pendientes de cobertura de eventos y trazabilidad están en el informe de estado.
+- **Prohibido**: Flask-Login o cualquier librería que abstraiga el login completo. El login se implementa a mano.
+- Servidor de la cátedra: Python 3.14.4, Poetry 2.4.1, PostgreSQL 16, nginx.
+
+## Convenciones de código
+
+- Código, nombres de dominio, docstrings y mensajes en **español** (tablas en plural: `sectores`, `users`, `tipos_menu`, …).
+- PEP 8 y **docstrings en todo el código Python** (obligatorio).
+- Modelos: heredan de `BaseModel` + mixins de `core/database.py`:
+  - `TimestampMixin` → `fecha_creacion`, `fecha_modificacion` (con `onupdate`).
+  - `CreationTimestampMixin` → solo `fecha_creacion` (entidades inmutables, por ejemplo logs).
+  - `SoftDeleteMixin` → `fecha_eliminacion`, `is_deleted`, `delete()`, `restore()`.
+  - Unicidad que respeta el soft delete: índice único parcial `WHERE fecha_eliminacion IS NULL` (ver `Sector`, `User`).
+  - Todo modelo nuevo se registra en `core/models/__init__.py` (si no, `reset_db` no lo crea).
+- Templates: extienden `layout.html`, definen `title` y `content` y, opcionalmente, `{% set active_page = "<id>" %}` (ids: `home`, `users`, `sectors`, `staff`, `menu_types`, `settings`). Rutas del menú: `/users`, `/sectors`, `/staff`, `/menu-types`, `/settings`, `/profile`, `/logout`.
+- Mensajes al usuario: `flash(msg, categoria)` con categorías `info`, `success`, `warning`, `error` (`danger` se mapea a `error`).
+- `current_user` en templates sale de `session["user"]` y utiliza `id`, `nombre`, `apellido`, `email`, `rol`, conforme al login actual.
+- Git: commits convencionales (`feat(scope): ...`, `fix(...)`), ramas `feature/<nombre>` → `dev` → `main`.
+
+## Modelo de datos (modelo físico v3)
+
+```
+usuario            (id, correo_electrónico, contraseña, estado, fecha_creación, fecha_última_modificación, dni, nombre, apellido, id_rol FK)
+personal           (id, estado, fecha_creación, fecha_última_modificación, dni, nombre, apellido, id_tipo_de_personal FK, id_tipo_de_menú FK)
+rol                (id, nombre)
+permiso            (id, código, descripción)
+rol_permiso        (id_rol FK, id_permiso FK)                       PK compuesta
+sector             (id, nombre, descripción, estado, fecha_creación, fecha_última_modificación)
+personal_sector    (id_personal FK PK, id_sector FK)                → personal 0..1 sector; sector 0..N personal
+jefe_sector        (id_usuario FK PK, id_sector FK)                 → usuario 0..1 sector; sector 0..N jefes
+tipo_de_personal   (id, nombre)
+tipo_de_menú       (id, nombre)
+tipo_de_comida     (id, nombre)
+estado             (id, nombre)                                     estados del pedido
+cupo               (id, cantidad_máxima_de_comensales, fecha_creación, fecha_última_modificación, id_sector FK, id_tipo_de_comida FK)
+pedido             (id, fecha_creación, fecha_última_modificación, fecha_de_pedido, id_sector FK, id_estado FK, id_usuario FK, id_tipo_de_comida FK)
+solicitud          (id, id_pedido FK, id_personal FK, id_tipo_de_menú FK)   → 1 persona dentro de un pedido; el menú se copia de la ficha
+autorización       (id, autorizada, fecha, hora, id_solicitud FK, id_usuario FK)   → solicitud 0..1 autorización
+entrega            (id, fecha, hora, id_personal FK = quien retira, id_usuario FK = operador del comedor)
+solicitud_entrega  (id_solicitud FK PK, id_entrega FK)              → una entrega cubre 1..N solicitudes; una solicitud se entrega a lo sumo una vez
+historial_de_operación (id, fecha, hora, id_usuario FK, id_tipo_de_operación FK)
+tipo_de_operación  (id, nombre)
+```
+
+Relaciones clave del modelo lógico: un pedido es de un sector, un tipo de comida y una fecha, y está conformado por 1..N solicitudes. Cada solicitud corresponde a una persona y conserva su tipo de menú. Un sector define 0..N cupos (uno por tipo de comida).
+
+**¡Importante!**: comprobar siempre la estructura actual de cada entidad directamente en `admin/src/core/models`; el esquema de arriba es una referencia de diseño. En el código actual los usuarios y sectores usan `activo`; Personal conserva `estado`.
+
+### Diferencias entre el modelo físico y el código actual (hay que corregirlas)
+
+- Los pendientes vigentes del modelo se mantienen en el informe inicial: cupos, condición Regular/Excepción, permisos por rol, solicitudes sin entrega, unicidad de autorizaciones y coherencia de referencias.
+- `Personal` ya tiene `dni`, índice único parcial y `estado`. Su pertenencia a un único sector está representada por `Personal.sector_id` nullable, sin necesidad de agregar `personal_sector` solo para reproducir el dibujo.
+- La asociación entre solicitudes y entregas está representada por `Solicitud.entrega_id` y `Entrega.solicitudes`; puede conservarse ese diseño si se permite NULL hasta la entrega y se cumplen las reglas de trazabilidad y no duplicación. No considerar una tabla intermedia ausente como un faltante funcional por sí solo.
+- `jefe_sector` existe como `jefes_sector` en `core/models/jefe_sector.py`, expuesta como `Sector.jefes`.
+- Si un modelo tiene una `relationship()` mal configurada, pueden fallar todas las consultas del ORM, porque `core.models` importa todos los modelos juntos. En esta revisión no se reprodujeron fallas de configuración del mapper.
+
+### Patrón de módulo de dominio (ejemplo: `core/sectores/`)
+
+- `validators.py` → `validar_x(...)` devuelve `(datos_normalizados, errores: dict[campo, mensaje])`.
+- `queries.py` → solo lecturas con `db.session` + `select()`, sin `commit()`.
+- `services.py` → orquesta: valida, chequea reglas (unicidad, jefes válidos), modifica y hace `commit()` (o `rollback()` ante `IntegrityError`). Devuelve `(entidad | None, errores)`. La clave `"general"` en `errores` es para errores que no son de un campo.
+- `web/controllers/<modulo>.py` → Blueprint registrado en `web/controllers/__init__.py` (`register_blueprints`) y protegido con `@admin_required` (`web/decorators.py`: 401 sin sesión, 403 si `session["user"]["rol"] != "Administrador"`). Re-renderiza el form con 400 y los errores por campo, o hace `flash` + redirect si salió bien (POST/Redirect/GET). Si la entidad no existe, 404.
+- `web/templates/<modulo>/form.html` → un único formulario para alta y edición.
+- Nombres de roles: constantes en `core/constants.py` (`ROL_ADMINISTRADOR`, `ROL_JEFE_SERVICIO`, …), que deben coincidir con `roles.nombre` y con lo que el login guarde en `session["user"]["rol"]`.
+- `fecha_modificacion` usa `onupdate`, que solo se dispara si cambia alguna columna de la fila. Si solo cambian relaciones (por ejemplo, los jefes), hay que asignarla a mano con `func.now()`.
+- **Asociar algo nuevo a un sector** (personal, usuario Jefe, pedido, cupo): obtener el sector con `core.sectores.services.obtener_sector_utilizable(sector_id)`, que rechaza sectores inexistentes, eliminados o inactivos. No usar `get_sector_by_id` para esto.
+- **Retiro de sectores**: `retirar_sector` debe hacer baja lógica (`fecha_eliminacion`) si no tiene asociaciones y, si las tiene, desactivarlo. Se deben comprobar jefes, pedidos y personal mediante `Personal.sector_id`; la comprobación de personal continúa pendiente en `queries.tiene_asociaciones`, según el informe inicial.
+
+## Reglas de negocio transversales
+
+- **Autenticación obligatoria** en toda la app privada. La app privada es solo para Administradores. Se verifica el permiso en cada módulo o acción.
+- **Permisos** con el patrón `modulo_accion` (`user_index`, `user_new`, `user_update`, `user_destroy`, `user_show`; análogo para `sector_*`, etc.). Roles y permisos pueden cargarse por seed/BD, sin interfaz.
+- Usuarios bloqueados no pueden iniciar sesión. Los Administradores no se pueden bloquear.
+- Cookies de sesión seguras y con expiración. Las contraseñas nunca se muestran en formularios, listados, logs ni respuestas de la API.
+- **Validar en cliente y en servidor**. Los errores se muestran con feedback claro.
+- Listados del admin: búsqueda con filtros combinables, orden ascendente o descendente, **paginación del lado del servidor (máx. 25 por página, o el valor configurado en Ajustes)**.
+- **Borrado**: no se elimina nada que tenga historial asociado (pedidos, autorizaciones, entregas, personal o usuarios), sino que se desactiva. La desactivación no borra registros históricos.
+- Las entidades inactivas (sector, persona) no se usan en asignaciones nuevas, pero siguen visibles en el histórico.
+- Los cambios en las fichas (sector o menú de una persona, cupos) **no** modifican pedidos, autorizaciones ni entregas ya registrados.
+- Fecha, hora y usuario de las operaciones se completan en el servidor, nunca los manda el cliente.
+
+### Resumen por módulo (Etapa 1)
+
+- **Usuarios**: CRUD con email único. Campos: email, nombre, apellido, DNI, contraseña, activo, rol y sector (este último solo para Jefe de Servicio, que tiene un único sector). Si cambia el rol de un jefe, se quita la asociación con el sector. No se puede asociar un usuario a un sector inactivo. En la edición, la contraseña vacía conserva la actual. Filtros: email, nombre/apellido, DNI, activo, rol, sector. Orden: fecha de creación, apellido/nombre, email.
+- **Sectores**: CRUD con nombre único. Campos: nombre, descripción, activo, fechas. Se asignan Jefes de Servicio (en el servidor se valida que existan, que tengan rol Jefe y que no estén en otro sector). No se puede eliminar si tiene personal, usuarios o pedidos (en ese caso, se desactiva). No se puede desactivar con usuarios activos. Filtros: nombre, estado, jefe asignado. Orden: nombre, fecha de creación. Ejemplos para el seed: Medicos Internos, Quirofano, Intendencia, Laboratorio De Guardia, Hemoterapia, Alimentacion, Direccion, Neurocirugia, etc. (lista completa en el docx).
+- **Personal**: CRUD + importación CSV (informa procesados, importados y rechazados con el motivo). DNI único. El Personal Fijo tiene un único sector y el Residente no tiene sector (puede pedirse desde cualquier sector). Cada persona tiene un menú predeterminado. Filtros: DNI, nombre/apellido, sector, tipo, estado. Orden: apellido/nombre, DNI, fecha de creación.
+- **Cupos** (API, Servicio de Alimentación): por sector y tipo de comida, cantidad > 0. No pueden coexistir dos cupos vigentes para el mismo par sector/comida, ni crearse para un sector inactivo. Las personas cargadas hasta llenar el cupo son *Regulares* y las que exceden son *Excepción*. El menú no afecta el cupo.
+- **Ajustes**: elementos por página, modo mantenimiento y su mensaje. Solo los edita el Administrador.
+- **Layout**: ya implementado en `templates/layout.html` (sidebar con sección activa, topbar con usuario y menú de cuenta, mensajes flash).
+
+## API (Etapa 1, la consume Vue en la Etapa 2)
+
+JSON sobre HTTP con token Bearer. Fuera del login, todo devuelve **401 antes que cualquier otra regla**, y el permiso por rol se verifica en el propio endpoint. Códigos estándar: 400 para datos inválidos, 401, 403, 404, 409 para conflictos o duplicados. El sector del Jefe de Servicio **siempre se toma del usuario autenticado**, nunca del cliente.
+
+Endpoints guía (pueden ajustarse):
+
+- `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `GET /api/sectors[?estado=activo|todos]`, `GET /api/sectors/{id}` (Alimentación y Comedor; el Jefe recibe 403), `GET /api/sectors/{id}/personnel`
+- `GET /api/menu-types`, `GET /api/personnel-types`, `GET /api/configuration`
+- `GET|POST /api/personnel`, `GET|PUT|DELETE /api/personnel/{id}`
+- `GET|POST /api/requests`, `GET|PUT|DELETE /api/requests/{id}` (Jefe de Servicio; solo se modifican pedidos en estado confirmado)
+- `GET /api/authorizations`, `GET|PUT /api/authorizations/{id}`, `POST /api/authorizations/{id}/reject`
+- `GET|POST /api/quotas`, `GET|PUT /api/quotas/{id}`
+- `GET /api/authorized-meals`, `GET /api/authorized-meals/{person_id}`
+- `GET|POST /api/deliveries`, `GET /api/deliveries/{id}`, `GET /api/deliveries/summary`
+- `GET /api/summaries/{requests,authorizations,deliveries}`
+
+El detalle de roles, entradas, salidas y errores de cada endpoint está en `Etapa1_Trabajo Integrador_2026.docx`.
+
+## Requisitos técnicos del enunciado
+
+- Python, JS, HTML5 semántico, CSS3 (se permite Bootstrap, Bulma o Tailwind) y PostgreSQL, en MVC.
+- Todo el acceso a la BD pasa por SQLAlchemy (nada de SQL crudo con datos del usuario).
+- Diseño responsive con tres cortes: < 767px, 768–1024px, > 1025px.
+- Logging básico de eventos y errores.
+- Dependencias con versiones definidas en `pyproject.toml` (Poetry) y `package.json`.
+
+## Arquitectura del proyecto
+
+La aplicación utiliza una separación inspirada en MVC.
+
+### `src/core`
+
+Contiene el dominio de la aplicación, las reglas de negocio y el acceso a
+persistencia.
+
+El código dentro de `core`:
+
+- NO debe importar `request`, `session`, `redirect`, `render_template` ni otros
+  objetos HTTP de Flask.
+- NO debe generar HTML.
+- NO debe depender de formularios.
+- Debe poder probarse independientemente de una petición HTTP.
+
+### `src/core/models`
+
+Contiene exclusivamente los modelos SQLAlchemy que representan las entidades
+persistidas.
+
+Los modelos pueden definir:
+
+- columnas;
+- relaciones;
+- restricciones;
+- propiedades relacionadas con la entidad.
+
+No deben contener lógica HTTP ni presentación.
+
+### `queries.py`
+
+Contiene operaciones de lectura sobre la base de datos.
+
+Ejemplos:
+
+- obtener un usuario por ID;
+- buscar un sector por nombre;
+- listar usuarios;
+- filtrar sectores;
+- realizar consultas paginadas.
+
+Las funciones de `queries.py` no deben realizar `commit()`.
+
+### `services.py`
+
+Contiene operaciones de negocio que modifican estado.
+
+Ejemplos:
+
+- crear usuario;
+- modificar sector;
+- bloquear usuario;
+- cambiar rol;
+- eliminar una entidad.
+
+Los servicios:
+
+1. reciben datos ya extraídos del request;
+2. validan reglas de negocio;
+3. utilizan `queries` y los modelos;
+4. realizan la operación;
+5. controlan la transacción cuando corresponda;
+6. devuelven un resultado entendible por el controlador.
+
+### `validators.py`
+
+Contiene validaciones reutilizables del dominio.
+
+No reemplaza las restricciones de integridad de la base de datos.
+
+Las validaciones de aplicación y las restricciones de base de datos son
+complementarias.
+
+---
+
+## Capa web
+
+### `src/web/controllers`
+
+Contiene los Blueprints correspondientes a la aplicación HTML/Jinja.
+
+Un controlador debe limitarse principalmente a:
+
+1. interpretar el request;
+2. convertir los datos recibidos;
+3. verificar autenticación/autorización;
+4. invocar una operación de `core`;
+5. traducir el resultado a una respuesta HTTP;
+6. renderizar un template o redirigir.
+
+No debe contener consultas SQL ni reglas complejas de negocio.
+
+### `src/web/api`
+
+Contiene los Blueprints que exponen la API JSON.
+
+La API utiliza la misma lógica de `core` que la aplicación HTML.
+
+No se deben duplicar reglas de negocio entre `controllers` y `api`.
+
+Ejemplo:
+
+```
+HTML ─────┐
+          ├──> core.users.services.crear_usuario(...)
+API ──────┘
+```
+
+### `src/web/templates`
+
+Contiene solamente presentación.
+
+Los templates pueden:
+
+- mostrar datos;
+- recorrer colecciones;
+- mostrar errores;
+- decidir qué componentes visuales mostrar.
+
+Los templates NO deben:
+
+- ejecutar consultas;
+- modificar la base de datos;
+- implementar reglas de negocio;
+- considerarse un mecanismo de autorización.
+
+Ocultar un botón no reemplaza una validación de permisos en el servidor.
+
+---
+
+## Dependencias entre capas
+
+La dirección esperada de las dependencias es:
+
+```
+HTTP Request
+     │
+     ▼
+Controller / API
+     │
+     ▼
+Core / Services
+     │
+     ├────► Queries
+     │
+     ▼
+   Models
+     │
+     ▼
+PostgreSQL
+```
+
+Para respuestas HTML:
+
+```
+Controller
+     │
+     ▼
+  Template
+     │
+     ▼
+HTTP Response
+```
+
+No debe existir una dependencia en sentido contrario desde `core` hacia `web`.
+
+---
+
+## Autenticación y autorización
+
+La autenticación se implementa manualmente utilizando sesiones.
+
+No utilizar `flask-login`.
+
+Las sesiones se almacenan del lado del servidor utilizando Flask-Session.
+
+La autenticación responde a:
+
+> ¿Quién es el usuario?
+
+La autorización responde a:
+
+> ¿Puede este usuario realizar esta operación?
+
+Todas las operaciones restringidas deben validar permisos en el backend.
+
+---
+
+## Base de datos
+
+La aplicación utiliza:
+
+- PostgreSQL;
+- SQLAlchemy como ORM.
+
+Las restricciones importantes deben protegerse también en la base de datos
+cuando sea posible.
+
+Ejemplos:
+
+- correo de usuario único;
+- nombre de sector único;
+- claves foráneas;
+- campos obligatorios.
+
+Una validación previa en Python NO reemplaza una restricción de integridad.
+
+---
+
+## Transacciones
+
+Las operaciones que modifican datos deben representar una unidad de trabajo.
+
+Ante un error:
+
+```
+rollback
+```
+
+Ante una operación exitosa:
+
+```
+commit
+```
+
+No realizar commits parciales si una única operación de negocio necesita
+modificar varias entidades.
+
+---
+
+## Convenciones importantes
+
+- Los nombres de módulos Python utilizan `snake_case`.
+- Los Blueprints se organizan por módulo funcional.
+- Los templates reflejan la organización de los controladores.
+- No duplicar reglas de negocio.
+- No colocar secretos en el repositorio.
+- No versionar `.env`.
+- Sí versionar `.env.example`.
+- Sí versionar `pyproject.toml` y `poetry.lock`.
+- No versionar `.venv`.
+- Preferir `url_for()` a escribir URLs manualmente en templates.
+- Validar siempre en servidor aunque exista validación HTML/JavaScript.
+- Después de un POST exitoso que modifica datos, preferir POST/Redirect/GET.
+
+## Commit Types Cheatsheet
+
+**Before suggesting a commit type, think carefully about what the change actually does.** Do not default to `feat`. Use `fix` for behavior corrections, `refactor` for restructuring without behavior changes, `style` for cosmetic/formatting only, etc.
+
+Use this reference when creating git commits:
+
+- **feat** – New feature or functionality
+- **fix** – Fix a bug in production code
+- **perf** – Performance improvements
+- **refactor** – Code restructuring without behavior change
+- **style** – Formatting and cosmetic changes only
+- **test** – Adding or modifying tests
+- **docs** – Documentation changes
+- **build** – Build process or dependencies (production)
+- **ci** – CI/CD configuration changes
+- **chore** – Maintenance tasks (dev dependencies, .gitignore, etc.)
+- **revert** – Revert a previous commit
+
+Examples:
+```
+feat(ui): add dark mode toggle
+fix: correct null pointer handling
+refactor: extract utility functions
+chore: organize project structure
+```
+
+> When asked for a commit message, always follow this standard: `type(scope): description` in lowercase Spanish.
+
+---

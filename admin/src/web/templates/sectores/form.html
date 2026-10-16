@@ -1,0 +1,90 @@
+{#-
+    Formulario de sector compartido por el alta y la edición.
+    Si `sector` está definido es una edición y se muestran los responsables.
+-#}
+{% extends "layout.html" %}
+{% set active_page = "sectors" %}
+{% set titulo = "Editar sector" if sector else "Nuevo sector o servicio" %}
+{% block title %}{{ titulo }} | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+    <h1>{{ titulo }}</h1>
+    <section class="card">
+        <form class="form" method="post"
+              action="{{ url_for('.update', sector_id=sector.id) if sector else url_for('.create') }}">
+            {{ field_error("general") }}
+
+            <div class="form__field">
+                <label for="nombre">Nombre <span aria-hidden="true">*</span></label>
+                <input id="nombre" name="nombre" type="text" required maxlength="50"
+                       value="{{ form.nombre or '' }}"
+                       {% if errores.nombre %}aria-invalid="true" aria-describedby="nombre-error"{% endif %}>
+                {{ field_error("nombre") }}
+            </div>
+
+            <div class="form__field">
+                <label for="descripcion">Descripción <span aria-hidden="true">*</span></label>
+                <textarea id="descripcion" name="descripcion" rows="3" required maxlength="255"
+                          {% if errores.descripcion %}aria-invalid="true" aria-describedby="descripcion-error"{% endif %}>{{ form.descripcion or '' }}</textarea>
+                {{ field_error("descripcion") }}
+            </div>
+
+            <fieldset class="form__field" {% if errores.activo %}aria-describedby="activo-error"{% endif %}>
+                <legend>Estado <span aria-hidden="true">*</span></legend>
+                <label class="form__option">
+                    <input type="radio" name="activo" value="activo" required
+                           {% if errores.activo %}aria-invalid="true"{% endif %}
+                           {% if form.activo == "activo" %}checked{% endif %}> Activo
+                </label>
+                <label class="form__option">
+                    <input type="radio" name="activo" value="inactivo"
+                           {% if errores.activo %}aria-invalid="true"{% endif %}
+                           {% if form.activo == "inactivo" %}checked{% endif %}> Inactivo
+                </label>
+                {{ field_error("activo") }}
+            </fieldset>
+
+            {% if sector %}
+            <fieldset class="form__field" {% if errores.jefes %}aria-describedby="jefes-error"{% endif %}>
+                <legend>Jefes de Servicio responsables</legend>
+                {% if not sector.activo %}
+                <p class="form__hint">El sector está inactivo: no se pueden asignar nuevos Jefes de Servicio. Activalo y guardá los cambios para poder hacerlo.</p>
+                {% endif %}
+                {% if jefes_disponibles %}
+                {% set ids_asociados = sector.jefes | map(attribute="id") | list %}
+                <div class="form__checklist">
+                    {% for jefe, sector_actual in jefes_disponibles %}
+                    {% set en_otro_sector = sector_actual and sector_actual.id != sector.id %}
+                    {% set marcado = jefe.id | string in form.jefes %}
+                    {#- Los checkbox deshabilitados no se envían: nunca deshabilitar uno marcado o ya asociado. -#}
+                    {% set deshabilitado = not marcado and (en_otro_sector or (not sector.activo and jefe.id not in ids_asociados)) %}
+                    <label class="form__option">
+                        <input type="checkbox" name="jefes" value="{{ jefe.id }}"
+                               {% if errores.jefes %}aria-invalid="true"{% endif %}
+                               {% if marcado %}checked{% endif %}
+                               {% if deshabilitado %}disabled{% endif %}>
+                        {{ jefe.apellido }}, {{ jefe.nombre }}
+                        {% if en_otro_sector %}<span class="form__hint">(responsable de {{ sector_actual.nombre }})</span>{% endif %}
+                    </label>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="form__hint">No hay usuarios con rol Jefe de Servicio.</p>
+                {% endif %}
+                {{ field_error("jefes") }}
+            </fieldset>
+            {% endif %}
+
+            <div class="form__actions">
+                {% if sector %}
+                <a class="btn btn--danger" href="{{ url_for('.confirm_delete', sector_id=sector.id) }}">Eliminar o desactivar</a>
+                {% endif %}
+                <button class="btn" type="submit">{{ "Guardar cambios" if sector else "Crear sector" }}</button>
+            </div>
+        </form>
+    </section>
+{% endblock %}

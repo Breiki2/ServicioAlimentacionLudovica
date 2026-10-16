@@ -1,0 +1,49 @@
+{#-
+    Confirmación para retirar o eliminar un tipo de menú.
+    `accion` es "eliminar" o "desactivar"; si es None, `error` explica el motivo.
+-#}
+{% extends "layout.html" %}
+{% set active_page = "menu_types" %}
+{% block title %}Retirar tipo de menú | Ludovica{% endblock %}
+
+{% block content %}
+    <h1>Retirar tipo de menú "{{ tipo_menu.nombre }}"</h1>
+    <section class="card">
+        {% if error %}
+        <div class="alert alert--error" role="alert">
+            <div class="alert__body">
+                <p class="alert__title">No se puede retirar el tipo de menú</p>
+                <p class="alert__message">{{ error }}</p>
+            </div>
+        </div>
+        <div class="form__actions">
+            <a class="btn" href="{{ url_for('.index') }}">Volver al listado</a>
+        </div>
+        {% else %}
+        <form class="form" method="post" action="{{ url_for('.delete', tipo_menu_id=tipo_menu.id) }}">
+            {% if accion == "eliminar" %}
+            <p>El tipo de menú no tiene personal ni solicitudes asociadas. Se va a <strong>eliminar</strong> permanentemente del sistema.</p>
+            {% else %}
+            <p>
+                El tipo de menú tiene información asociada
+                {% if detalles.personal %}
+                ({{ detalles.personal }} persona{{ "" if detalles.personal == 1 else "s" }}
+                {%- if detalles.solicitudes %} y {{ detalles.solicitudes }} solicitud{{ "" if detalles.solicitudes == 1 else "es" }}{% endif %})
+                {% elif detalles.solicitudes %}
+                ({{ detalles.solicitudes }} solicitud{{ "" if detalles.solicitudes == 1 else "es" }})
+                {% endif %}.
+                No puede eliminarse para proteger la integridad histórica. Se va a <strong>desactivar</strong>:
+                no podrá utilizarse para nuevas asignaciones ni pedidos, y se conserva todo su historial.
+            </p>
+            {% endif %}
+            <div class="form__actions">
+                <a class="btn btn--secondary" href="{{ url_for('.index') }}">Cancelar</a>
+                <button class="btn btn--danger" type="submit">
+                    {{ "Eliminar tipo de menú" if accion == "eliminar" else "Desactivar tipo de menú" }}
+                </button>
+            </div>
+        </form>
+        {% endif %}
+    </section>
+{% endblock %}
+

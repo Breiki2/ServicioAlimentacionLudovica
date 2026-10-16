@@ -1,0 +1,92 @@
+{% extends "layout.html" %}
+{% set active_page = "settings" %}
+{% block title %}Parametros generales | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+    <h1>Parametros generales</h1>
+    {#- En el GET `form` refleja la configuración guardada; tras un error muestra lo enviado. -#}
+    {% if not errores and form.modo_mantenimiento %}
+    <div class="flashes">
+        <div class="alert alert--warning" role="status">
+            <div class="alert__body">
+                <p class="alert__title">Modo mantenimiento activo</p>
+                <p class="alert__message">La API responde con el mensaje «{{ form.mensaje_mantenimiento }}» a los usuarios que no son Administradores.</p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    <section class="card">
+        <form class="form" method="post" action="{{ url_for('configuracion.update') }}">
+            {{ field_error("general") }}
+
+            <div class="form__field">
+                <label for="elementos_por_pagina">Elementos por pagina <span aria-hidden="true">*</span></label>
+                <input id="elementos_por_pagina"
+                       name="elementos_por_pagina"
+                       type="number"
+                       min="1"
+                       max="25"
+                       step="1"
+                       required
+                       value="{{ form.elementos_por_pagina }}"
+                       {% if errores.elementos_por_pagina %}aria-invalid="true" aria-describedby="elementos_por_pagina-error elementos_por_pagina-hint"{% else %}aria-describedby="elementos_por_pagina-hint"{% endif %}>
+                <p class="form__hint" id="elementos_por_pagina-hint">Valor permitido: entre 1 y 25 registros.</p>
+                {{ field_error("elementos_por_pagina") }}
+            </div>
+
+            <div class="form__field">
+                <label class="form__option">
+                    <input id="modo_mantenimiento"
+                           name="modo_mantenimiento"
+                           type="checkbox"
+                           value="1"
+                           {% if form.modo_mantenimiento %}checked{% endif %}>
+                    <span>Modo mantenimiento</span>
+                </label>
+            </div>
+
+            <div class="form__field">
+                <label for="mensaje_mantenimiento">Mensaje de mantenimiento</label>
+                <textarea id="mensaje_mantenimiento"
+                          name="mensaje_mantenimiento"
+                          maxlength="255"
+                          rows="4"
+                          {% if form.modo_mantenimiento %}required{% endif %}
+                          {% if errores.mensaje_mantenimiento %}aria-invalid="true" aria-describedby="mensaje_mantenimiento-error mensaje_mantenimiento-hint"{% else %}aria-describedby="mensaje_mantenimiento-hint"{% endif %}>{{ form.mensaje_mantenimiento }}</textarea>
+                <p class="form__hint" id="mensaje_mantenimiento-hint">Se muestra cuando el modo mantenimiento esta activo.</p>
+                {{ field_error("mensaje_mantenimiento") }}
+            </div>
+
+            <div class="form__actions">
+                <button class="btn" type="submit">Guardar cambios</button>
+            </div>
+        </form>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        (() => {
+            /* El mensaje es obligatorio solo con el modo mantenimiento activo (el servidor también lo valida). */
+            const modo = document.getElementById("modo_mantenimiento");
+            const mensaje = document.getElementById("mensaje_mantenimiento");
+            if (!modo || !mensaje) return;
+
+            const MSG_REQUERIDO = "El mensaje es obligatorio cuando el modo mantenimiento está activo.";
+
+            const validar = () => {
+                mensaje.required = modo.checked;
+                const vacio = modo.checked && mensaje.value.trim() === "";
+                mensaje.setCustomValidity(vacio ? MSG_REQUERIDO : "");
+            };
+
+            modo.addEventListener("change", validar);
+            mensaje.addEventListener("input", validar);
+            validar();
+        })();
+    </script>
+{% endblock %}

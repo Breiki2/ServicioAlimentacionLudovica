@@ -10,7 +10,7 @@ class User(BaseModel, TimestampMixin, SoftDeleteMixin):
     dni: Mapped[int] = mapped_column(Integer, nullable=False)
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    estado: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     nombre: Mapped[str] = mapped_column(String(50), nullable=False)
     apellido: Mapped[str] = mapped_column(String(50), nullable=False)
 
@@ -21,8 +21,15 @@ class User(BaseModel, TimestampMixin, SoftDeleteMixin):
     __table_args__ = (
         Index(
             'uq_user_email_activo', 
-            'email', 
+            text("lower(email)"),
             unique=True, 
+            postgresql_where=text("fecha_eliminacion is NULL"),
+            sqlite_where=text("fecha_eliminacion is NULL")
+        ),
+        Index(
+            'uq_user_dni_activo',
+            'dni',
+            unique=True,
             postgresql_where=text("fecha_eliminacion is NULL"),
             sqlite_where=text("fecha_eliminacion is NULL")
         ),

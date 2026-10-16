@@ -1,0 +1,137 @@
+{#-
+    Listado paginado de tipos de menú con filtros (nombre y estado) y orden.
+-#}
+{% extends "layout.html" %}
+{% set active_page = "menu_types" %}
+{% block title %}Tipos de menú | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro page_url(numero) -%}
+    {{ url_for('.index',
+               nombre=form.nombre or None,
+               activo=form.activo or None,
+               orden=form.orden,
+               dir=form.dir,
+               page=numero) }}
+{%- endmacro %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>Tipos de menú</h1>
+        <a class="btn" href="{{ url_for('.new') }}">Nuevo tipo de menú</a>
+    </div>
+
+    <section class="card listado__filtros" aria-labelledby="filtros-titulo">
+        <h2 id="filtros-titulo">Buscar tipos de menú</h2>
+        <form class="filtros" method="get" action="{{ url_for('.index') }}">
+            <div class="form__field">
+                <label for="nombre">Nombre</label>
+                <input id="nombre" name="nombre" type="text" maxlength="50"
+                       value="{{ form.nombre }}"
+                       {% if errores.nombre %}aria-invalid="true" aria-describedby="nombre-error"{% endif %}>
+                {{ field_error("nombre") }}
+            </div>
+
+            <div class="form__field">
+                <label for="activo">Estado</label>
+                <select id="activo" name="activo"
+                        {% if errores.activo %}aria-invalid="true" aria-describedby="activo-error"{% endif %}>
+                    <option value="" {% if not form.activo %}selected{% endif %}>Todos</option>
+                    <option value="activo" {% if form.activo == "activo" %}selected{% endif %}>Activo</option>
+                    <option value="inactivo" {% if form.activo == "inactivo" %}selected{% endif %}>Inactivo</option>
+                </select>
+                {{ field_error("activo") }}
+            </div>
+
+            <div class="form__field">
+                <label for="orden">Ordenar por</label>
+                <select id="orden" name="orden"
+                        {% if errores.orden %}aria-invalid="true" aria-describedby="orden-error"{% endif %}>
+                    <option value="nombre" {% if form.orden == "nombre" %}selected{% endif %}>Nombre</option>
+                    <option value="id" {% if form.orden == "id" %}selected{% endif %}>Identificador</option>
+                </select>
+                {{ field_error("orden") }}
+            </div>
+
+            <div class="form__field">
+                <label for="dir">Sentido</label>
+                <select id="dir" name="dir"
+                        {% if errores.dir %}aria-invalid="true" aria-describedby="dir-error"{% endif %}>
+                    <option value="asc" {% if form.dir == "asc" %}selected{% endif %}>Ascendente</option>
+                    <option value="desc" {% if form.dir == "desc" %}selected{% endif %}>Descendente</option>
+                </select>
+                {{ field_error("dir") }}
+            </div>
+
+            {{ field_error("page") }}
+
+            <div class="filtros__acciones">
+                <a class="btn btn--secondary" href="{{ url_for('.index') }}">Limpiar</a>
+                <button class="btn" type="submit">Buscar</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="resultados-titulo">
+        <h2 id="resultados-titulo">
+            {{ total }} tipo{{ "" if total == 1 else "s" }} de menú encontrado{{ "" if total == 1 else "s" }}
+        </h2>
+
+        {% if tipos_menu %}
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Nombre</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tipo in tipos_menu %}
+                    <tr>
+                        <td>
+                            <strong>{{ tipo.nombre }}</strong>
+                        </td>
+                        <td>
+                            {% if tipo.activo %}
+                            <span class="badge badge--activo">Activo</span>
+                            {% else %}
+                            <span class="badge badge--inactivo">Inactivo</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+                                <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                   href="{{ url_for('.edit', tipo_menu_id=tipo.id) }}">Editar<span class="visually-hidden"> {{ tipo.nombre }}</span></a>
+                                <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                   href="{{ url_for('.confirm_delete', tipo_menu_id=tipo.id) }}">Retirar<span class="visually-hidden"> {{ tipo.nombre }}</span></a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if total_paginas > 1 %}
+        <nav class="paginacion" aria-label="Paginación de tipos de menú">
+            {% if pagina > 1 %}
+            <a class="btn btn--secondary" href="{{ page_url(pagina - 1) }}">Anterior</a>
+            {% endif %}
+            <span class="paginacion__estado">Página {{ pagina }} de {{ total_paginas }}</span>
+            {% if pagina < total_paginas %}
+            <a class="btn btn--secondary" href="{{ page_url(pagina + 1) }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+
+        {% else %}
+        <p class="form__hint">No se encontraron tipos de menú con los criterios seleccionados.</p>
+        {% endif %}
+    </section>
+{% endblock %}
+

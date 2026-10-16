@@ -1,33 +1,80 @@
+from datetime import timedelta
 import os
+import secrets
+from dotenv import load_dotenv
+from cachelib import FileSystemCache
+from sqlalchemy.engine import URL
+
+load_dotenv()
+
 
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY', 'mysecretkey')
+    # En desarrollo, una clave aleatoria evita un secreto público de respaldo.
+    # Para conservar sesiones/tokens entre reinicios, definir SECRET_KEY estable.
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(
+        ","
+    )
+    CORS_SUPPORTS_CREDENTIALS = (
+        os.getenv("CORS_SUPPORTS_CREDENTIALS", "false").lower() == "true"
+    )
     TESTING = False
-    SESSION_TYPE = 'filesystem'
+    DEBUG = False
+
+    SESSION_TYPE = "cachelib"
+
+    # cada sesión es un archivo en flask_session/ con un máximo de 500
+    SESSION_CACHELIB = FileSystemCache(
+        cache_dir="flask_session", threshold=500
+    )
+    # para que la cookie no muera al cerrar el navegador
+    SESSION_PERMANENT = True
+
+    # duración de la sesión
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=1)
+
+    # para que js no pueda leer la cookie (protección ante XSS)
+    SESSION_COOKIE_HTTPONLY = True
+
+    # no se envía la cookie desde formularios de otros sitios (anti CSRF)
+    SESSION_COOKIE_SAMESITE = "Lax"
+
 
 class DevelopmentConfig(Config):
-    TESTING = True
-    DB_USER = os.environ.get('DB_USER', 'user')
-    DB_PASSWORD = os.environ.get('DB_PASSWORD', 'password')
-    DB_HOST = os.environ.get('DB_HOST', 'localhost')
-    DB_PORT = os.environ.get('DB_PORT', '5432')
-    DB_NAME = os.environ.get('DB_NAME', 'my_database')
+    DEBUG = True
+    DB_USER = os.environ.get("DB_USER", "user")
+    DB_PASSWORD = os.environ.get("DB_PASSWORD", "password")
+    DB_HOST = os.environ.get("DB_HOST", "localhost")
+    DB_PORT = os.environ.get("DB_PORT", "5432")
+    DB_NAME = os.environ.get("DB_NAME", "my_database")
+    DB_CONNECT_TIMEOUT = os.environ.get("DB_CONNECT_TIMEOUT", "5")
     SQLALCHEMY_ENGINES = {
-        'default': f'postgresql+psycopg://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}'
+        "default": URL.create(
+            "postgresql+psycopg",
+            username=DB_USER,
+            password=DB_PASSWORD,
+            host=DB_HOST,
+            port=int(DB_PORT),
+            database=DB_NAME,
+            query={"connect_timeout": DB_CONNECT_TIMEOUT},
+        )
     }
 
 
+class ProductionConfig(Config):
+    SECRET_KEY = os.environ.get("SECRET_KEY")
+    SESSION_COOKIE_SECURE = True
+    SQLALCHEMY_ENGINES = {"default": os.environ.get("DATABASE_URL")}
 
-class ProductionConfig(Config) :
-    SQLALCHEMY_ENGINES = {
-        'default': os.environ.get('DATABASE_URL')
-    }
 
-class TestingConfig(Config) :
+class TestingConfig(Config):
+    SECRET_KEY = "clave-exclusiva-para-pruebas-de-ludovica-2026"
     TESTING = True
+    SQLALCHEMY_ENGINES = {"default": "sqlite+pysqlite:///:memory:"}
+
 
 config = {
-    'development': DevelopmentConfig, 
-    'production': ProductionConfig,
-    'testing' : TestingConfig
+    "development": DevelopmentConfig,
+    "production": ProductionConfig,
+    "testing": TestingConfig,
 }
