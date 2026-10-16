@@ -51,7 +51,8 @@ Es SQL PostgreSQL independiente de Python: requiere las tablas actuales en
 
 El Administrador inicia sesión mediante el formulario `/auth/login`. El panel
 usa sesiones de servidor y devuelve páginas Jinja: `/users`, `/sectors`, `/staff`
-y `/settings`. La importación CSV se realiza con `POST /staff/import`.
+y `/settings`. Personal se lista y administra en `/staff`; la importación CSV se
+realiza con `GET /staff/import` y `POST /staff/import`.
 
 Los roles Jefe de Servicio, Servicio de Alimentación y Sector Comedor ingresan
 por `POST /api/auth/login`, enviando un objeto JSON con `email` y `password`.

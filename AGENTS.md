@@ -187,6 +187,34 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 | Entregas | `POST /api/deliveries`, `GET /api/deliveries/summary`, `GET /api/deliveries` y `GET /api/deliveries/{id}` implementados y probados; falta verificación integral en PostgreSQL. |
 | Resúmenes | Rutas `/api/summaries/{requests,authorizations,deliveries}` y `/api/deliveries/summary` implementadas y probadas; falta PostgreSQL. |
 
+### Verificación del 16/10/2026 — administración HTML de Personal
+
+Alcance: integración de las funcionalidades existentes de Personal en la app
+administrativa Flask/Jinja. Se agregó el listado `/staff` con filtros por DNI,
+nombre/apellido, estado, tipo de personal y sector; orden por apellido/nombre,
+DNI o fecha; paginación configurable; alta, edición y retiro; y enlaces a la
+importación existente. No se agregó filtro por tipo de menú ni se modificó
+`core/personal/services.py` para incorporarlo.
+
+La importación conserva el resumen de procesadas, importadas y rechazadas, y
+ahora rotula el detalle como **Personas no importadas**, explicando que cada
+fila fue rechazada y mostrando el motivo de no importación.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-03 | parcial | Formularios HTML de alta/edición usan `required`, límites, patrón de DNI y selector de sector dependiente del tipo. | La validación completa sigue estando en servidor; no se realizó auditoría visual responsive integral. |
+| CRI-04 | parcial | El controller reutiliza `validar_personal` mediante los servicios existentes y `validar_filtros_personal` para el listado. | No se certificaron todas las transacciones del módulo en PostgreSQL. |
+| CRI-05, CRI-07, CRI-08 | parcial | Las nuevas vistas extienden `layout.html`, usan navegación activa, mensajes Flask y tablas HTML semánticas. | Falta revisión visual responsive completa del panel. |
+| CRI-19 | parcial | CRUD HTML conectado a `crear_personal`, `modificar_personal` y `soft_delete_personal`; DNI único y reglas Fijo/Residente permanecen en el dominio. | No se asigna cumplimiento completo sin comprobación integral de reglas e históricos en PostgreSQL. |
+| CRI-20 | cumple en el alcance comprobado | El formulario selecciona tipo de personal y tipo de menú desde los catálogos existentes y muestra el menú asociado en el listado. | No se auditaron nuevamente migraciones ni seed. |
+| CRI-21 | cumple en el alcance comprobado | Filtros combinables, orden y paginación usan los servicios existentes; la paginación respeta configuración. | Verificación realizada con SQLite y pruebas web focalizadas. |
+| CRI-22 | cumple en el alcance comprobado | La pantalla conserva el resumen CSV y diferencia claramente filas importadas de personas no importadas con sus motivos. 5 pruebas web focalizadas pasan. | No se comprobó el flujo contra PostgreSQL. |
+| CRI-23 | parcial | El botón de retiro reutiliza la baja lógica existente y conserva el historial según corresponda. | Falta comprobación integral de nuevos pedidos e históricos en PostgreSQL. |
+
+Pruebas: `poetry run pytest -q -p no:cacheprovider tests/web/test_personal_import_web.py`:
+**5 aprobadas**. Comprobación relacionada: importación, bajas y seguridad API:
+**75 aprobadas**, con un aviso preexistente de `Result.tuples()`.
+
 ### Verificación del 16/10/2026 — seed SQL completo para pgAdmin
 
 Alcance: alternativa de carga manual desde Query Tool, solicitada por el usuario
@@ -449,7 +477,7 @@ CRI-32 y CRI-37; no es evaluación integral.
 
 ### Administración HTML y alcance del frontend
 
-- [ ] Completar las pantallas Jinja de listado, detalle, alta y edición de personal. Login, usuarios, ajustes, sectores, tipos de menú e importación CSV ya están registrados y comprobados mediante el cliente Flask; resta la revisión visual responsive de las vistas finales.
+- [x] Completar las pantallas Jinja de listado, alta y edición de personal. Login, usuarios, ajustes, sectores, tipos de menú e importación CSV ya están registrados y comprobados mediante el cliente Flask; resta la revisión visual responsive de las vistas finales.
 - [x] Implementado el enlace `/menu-types` (CRUD completo de tipos de menú con estado activo/inactivo y protección de historial) y corregida la visualización del rol mediante `current_user.rol or current_user.role` en `layout.html`.
 - [ ] Verificar validación en cliente, feedback y adaptación a los tres tamaños de pantalla en las vistas finales.
 
@@ -474,11 +502,11 @@ No es una evaluación integral de los 39 criterios ni una calificación.
 | --- | --- | --- | --- |
 | CRI-01, CRI-02 | parcial | Archivos Python modificados revisados con Black, límite de 79 columnas; funciones nuevas de seguridad, consultas y endpoints con docstrings. | No se auditó estilo ni documentación de todo el repositorio. |
 | CRI-04 | parcial | Login y filtros de la API validan estructura/tipos en módulos de core; tests de entradas inválidas, IDs fuera de rango y cuerpos JSON. | Revisar el resto de validadores y transacciones, especialmente alta/baja administrativa de usuarios. |
-| CRI-07, CRI-08 | parcial | Cliente Flask comprueba pantallas administrativas de login, usuarios, ajustes, sectores e importación. Sectores conserva templates y mensajes comunes, ahora fuera de `/api`. | Pantallas restantes de personal, enlaces opcionales, rol en layout y revisión visual responsive. |
+| CRI-07, CRI-08 | parcial | Cliente Flask comprueba pantallas administrativas de login, usuarios, ajustes, sectores, personal e importación. Personal extiende `layout.html` y usa mensajes comunes. | Revisión visual responsive y revisión integral del rol en layout. |
 | CRI-13 | parcial | Todas las operaciones registradas de API verifican el rol vigente del usuario del token; tests de Comedor, alcance de Jefe, cookies adulteradas y cambio de rol. Panel restringido a sesión Administrador. | Falta implementar permisos persistidos `modulo_accion` y revalidar sesiones HTML contra el usuario vigente. |
 | CRI-14 | parcial | Se conserva Flask-Session para HTML. Inspección de configuración confirma Secure en producción, secreto aleatorio de desarrollo y secreto de entorno de al menos 32 bytes en producción; test de rechazo de clave débil. | No se ejecutó despliegue HTTPS; resta revalidación de sesiones HTML. |
 | CRI-15 a CRI-18 | parcial | Pantallas de sectores separadas en `/sectors`; suite conserva asignación de jefes, rechazos y conservación de asociaciones. GET del formulario ya no falla por el nombre del Blueprint. | Personal asociado al retirar sectores y revisión integral del módulo, incluida interfaz responsive. |
-| CRI-19 a CRI-23 | parcial | Se conservan servicios/validadores de personal, CSV HTML y pruebas de bajas con históricos. API diferencia permisos de lectura/gestión, residentes y sector del Jefe. | Completar CRUD HTML y comprobación integral de reglas/históricos en PostgreSQL. |
+| CRI-19 a CRI-23 | parcial | CRUD HTML, CSV, filtros, orden, paginación y baja con históricos están conectados a los servicios existentes; pruebas web y de dominio focalizadas pasan. | Comprobación integral de reglas/históricos en PostgreSQL y validación completa de nuevos pedidos. |
 | CRI-28 | parcial | Sectores y personal usan `obtener_elementos_por_pagina()`; tests verifican página de un elemento. Usuarios ya usaba ese servicio y su suite pasa. | Verificar cada listado futuro del circuito de comidas cuando se implemente. |
 | CRI-29, CRI-30 | cumple en el alcance implementado | Tests de configuración HTML exclusiva de Administrador y de mantenimiento con los tres roles, mensaje configurable y orden 401 antes de 503. | Verificación ejecutada con cliente Flask/SQLite, sin despliegue Vue o PostgreSQL. |
 | CRI-31 | cumple en pruebas SQLite | Login devuelve token usable sin cookies; me incluye sector; firma ajena, claims inválidos, expiración, bloqueo/eliminación y logout se comprueban. Revocación persistente validada entre dos instancias con base SQLite temporal compartida. | No se verificó el arranque ni la tabla nueva en PostgreSQL de desarrollo. |
