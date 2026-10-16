@@ -1,4 +1,4 @@
-"""Validaciones de estructura para la creación de pedidos periódicos."""
+"""Validaciones de entrada para crear, consultar y modificar pedidos."""
 
 from datetime import date
 
@@ -18,7 +18,10 @@ def _validar_id_persona(valor):
 		texto = valor.strip()
 		if not texto.isascii() or not texto.isdigit():
 			return None
-		numero = int(texto)
+		try:
+			numero = int(texto)
+		except ValueError:
+			return None
 	else:
 		return None
 	return numero if 0 < numero <= ID_MAX else None
@@ -137,7 +140,21 @@ def validar_datos_pedido(entrada):
 			else:
 				comidas.append(nombre_normalizado)
 
-	personas_entrada = entrada.get("personas")
+	personas, errores_personas = _validar_personas(entrada.get("personas"))
+	errores.update(errores_personas)
+	datos = {
+		"periodicidad": periodicidad,
+		"fecha_inicio": fecha_inicio,
+		"fecha_fin": fecha_fin,
+		"comidas": comidas,
+		"personas": personas,
+	}
+	return datos, errores
+
+
+def _validar_personas(personas_entrada):
+	"""Valida la lista nominada compartida por el alta y el reemplazo."""
+	errores = {}
 	personas = []
 	if not isinstance(personas_entrada, list) or not personas_entrada:
 		errores["personas"] = "Indicá una lista con al menos una persona."
@@ -155,14 +172,18 @@ def validar_datos_pedido(entrada):
 				personas.append(persona_id)
 				personas_vistas.add(persona_id)
 
-	datos = {
-		"periodicidad": periodicidad,
-		"fecha_inicio": fecha_inicio,
-		"fecha_fin": fecha_fin,
-		"comidas": comidas,
-		"personas": personas,
-	}
-	return datos, errores
+	return personas, errores
+
+
+def validar_reemplazo_pedido(entrada):
+	"""Exige la lista completa de personas, sin campos de solo lectura."""
+	if not isinstance(entrada, dict):
+		return [], {"general": "El cuerpo debe ser un objeto JSON."}
+	personas, errores = _validar_personas(entrada.get("personas"))
+	for campo in entrada:
+		if campo != "personas":
+			errores[campo] = "El campo no está permitido."
+	return personas, errores
 
 
 def validar_filtros_pedidos(args):

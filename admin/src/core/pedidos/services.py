@@ -1,16 +1,21 @@
-"""Reglas de negocio para la creación de pedidos periódicos."""
+"""Reglas de negocio para la creación y gestión de pedidos nominados."""
 
 import logging
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.models import Pedido, ProgramacionPedido, Solicitud
 from core.pedidos import queries
-from core.pedidos.validators import validar_datos_pedido
+from core.pedidos.validators import (
+    ID_MAX,
+    validar_datos_pedido,
+    validar_reemplazo_pedido,
+)
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,7 +30,7 @@ def delete_pedido(request_id, usuario):
     if sector is None:
         return {"error": "El Jefe de Servicio no tiene un sector activo."}, 403
 
-    pedido = queries.obtener_pedido_por_id(request_id)
+    pedido = queries.obtener_pedido_por_id(request_id, bloquear=True)
     if pedido is None:
         return {"error": "El pedido no existe."}, 404
     if pedido.sector_id != sector.id:
@@ -328,7 +333,7 @@ class _ErrorPedido(Exception):
 
 
 def _rechazar(mensaje, estado, errores=None):
-    """Interrumpe la creación con un error de negocio controlado."""
+    """Interrumpe la operación con un error de negocio controlado."""
     raise _ErrorPedido(mensaje, estado, errores)
 
 
@@ -424,6 +429,7 @@ def _obtener_regulares_y_validar_duplicados(
     fechas,
     fecha_inicio,
     fecha_fin,
+    pedido_excluido=None,
 ):
     """Cuenta solicitudes regulares existentes y rechaza las duplicadas."""
     fechas_programadas = set(fechas)
@@ -436,7 +442,7 @@ def _obtener_regulares_y_validar_duplicados(
 
     for comida in comidas:
         filas = queries.obtener_solicitudes_del_periodo(
-            sector.id, comida.id, fecha_inicio, fecha_fin
+            sector.id, comida.id, fecha_inicio, fecha_fin, pedido_excluido
         )
         existentes = set()
         regulares_por_fecha = {fecha: 0 for fecha in fechas}
@@ -623,3 +629,86 @@ def crear_pedido(datos_entrada, usuario):
         db.session.rollback()
         _LOGGER.exception("Error al crear una programación de pedidos")
         return {"error": "Ocurrió un error interno al crear el pedido."}, 500
+
+
+def modificar_pedido(request_id, datos_entrada, usuario):
+    """Reemplaza las personas de un pedido confirmado en una transacción."""
+    if request_id > ID_MAX:
+        return {"error": "El pedido no existe."}, 404
+    try:
+        pedido = queries.obtener_pedido_por_id(request_id, bloquear=True)
+        if pedido is None:
+            _rechazar("El pedido no existe.", 404)
+        sector = _obtener_sector(usuario.id)
+        if pedido.sector_id != sector.id:
+            _rechazar("El pedido no pertenece a tu sector.", 403)
+        if pedido.estado_id != _obtener_estado_confirmado().id:
+            _rechazar("Solo se pueden modificar pedidos confirmados.", 409)
+
+        personas, errores = validar_reemplazo_pedido(datos_entrada)
+        if errores:
+            return _respuesta_error("Datos inválidos.", 400, errores)
+        if queries.pedido_tiene_historial(pedido.id):
+            _rechazar(
+                "No se puede modificar un pedido con autorizaciones "
+                "o entregas.",
+                409,
+            )
+
+        nombre_comida = pedido.tipo_comida.nombre.strip().lower()
+        comidas_solicitadas = {nombre_comida: personas}
+        comidas, cupos = _obtener_comidas_y_cupos(sector, comidas_solicitadas)
+        personal = _obtener_personal_valido(set(personas), sector)
+        fecha = _fecha_de_registro(pedido.fecha_pedido)
+        regulares = _obtener_regulares_y_validar_duplicados(
+            sector, comidas, comidas_solicitadas, [fecha], fecha, fecha,
+            pedido_excluido=pedido.id,
+        )
+        _reemplazar_solicitudes(
+            pedido, personas, personal, cupos[pedido.tipo_comida_id].cantidad,
+            regulares[pedido.tipo_comida_id][fecha],
+        )
+        pedido.fecha_modificacion = func.now()
+        db.session.flush()
+        resultado, status = obtener_detalle_pedido(pedido.id, usuario)
+        if status != 200:
+            _rechazar(resultado["error"], status)
+        db.session.commit()
+        return resultado, 200
+    except _ErrorPedido as error:
+        return _respuesta_error(error.mensaje, error.estado, error.errores)
+    except IntegrityError:
+        db.session.rollback()
+        _LOGGER.exception("Conflicto al modificar el pedido %s", request_id)
+        return {"error": "Conflicto al guardar el pedido."}, 409
+    except Exception:
+        db.session.rollback()
+        _LOGGER.exception("Error al modificar el pedido %s", request_id)
+        return {
+            "error": "Ocurrió un error interno al modificar el pedido."
+        }, 500
+
+
+def _reemplazar_solicitudes(pedido, personas, personal, cupo, regulares):
+    """Conserva IDs y menús; retira y agrega personas según el reemplazo."""
+    existentes = {
+        solicitud.personal_id: solicitud
+        for solicitud in queries.obtener_solicitudes_por_pedido(pedido.id)
+    }
+    for persona_id, solicitud in existentes.items():
+        if persona_id not in personal:
+            solicitud.delete()
+    for persona_id in personas:
+        solicitud = existentes.get(persona_id)
+        if solicitud is None:
+            solicitud = Solicitud(
+                pedido_id=pedido.id, personal_id=persona_id,
+                tipo_menu_id=personal[persona_id].tipo_menu_id,
+            )
+            db.session.add(solicitud)
+        solicitud.estado = (
+            ESTADO_SOLICITUD_EXCEPCION if regulares >= cupo
+            else ESTADO_SOLICITUD_REGULAR
+        )
+        if solicitud.estado is ESTADO_SOLICITUD_REGULAR:
+            regulares += 1
