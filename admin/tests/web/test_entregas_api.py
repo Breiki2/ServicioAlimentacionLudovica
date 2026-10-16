@@ -140,7 +140,7 @@ def test_entrega_individual(app, usuarios_api, bearer_headers, datos_entrega):
     )
     assert respuesta.status_code == 201
     entrega = respuesta.json["entrega"]
-    assert entrega["usuario"]["id"] == usuarios_api[ROL_SECTOR_COMEDOR]
+    assert set(entrega["usuario"]) == {"nombre", "apellido"}
     assert entrega["responsable"]["id"] == datos_entrega["personas"][0]
     assert entrega["tipo_comida"]["nombre"] == "Almuerzo"
     assert [p["id"] for p in entrega["personas"]] == [
@@ -513,6 +513,50 @@ def test_listar_entregas_separa_responsable_y_receptor(
     assert grupo["entregas"][0]["entregado_a"] == [
         {"nombre": "Persona", "apellido": "0"},
     ]
+
+
+def test_detalle_entrega_devuelve_la_estructura_del_registro(
+    app, usuarios_api, bearer_headers, datos_entrega,
+):
+    """El detalle reutiliza la estructura completa del registro."""
+    respuesta_post = _post(
+        app, usuarios_api, bearer_headers,
+        _cuerpo(datos_entrega, 4, (0, "general")),
+    )
+    entrega_id = respuesta_post.json["entrega"]["id"]
+
+    respuesta = app.test_client().get(
+        f"{RUTA}/{entrega_id}",
+        headers=bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION]),
+    )
+
+    assert respuesta.status_code == 200
+    assert respuesta.json["entrega"] == respuesta_post.json["entrega"]
+    assert set(respuesta.json["entrega"]["usuario"]) == {"nombre", "apellido"}
+
+
+def test_detalle_entrega_inexistente_responde_404(
+    app, usuarios_api, bearer_headers,
+):
+    """Una entrega inexistente responde 404."""
+    respuesta = app.test_client().get(
+        f"{RUTA}/99999",
+        headers=bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR]),
+    )
+    assert respuesta.status_code == 404
+    assert respuesta.json["error"] == "Entrega no encontrada."
+
+
+def test_detalle_entrega_respeta_roles_y_autenticacion(
+    app, usuarios_api, bearer_headers,
+):
+    """El detalle conserva la protección común de la API."""
+    cliente = app.test_client()
+    assert cliente.get(f"{RUTA}/1").status_code == 401
+    assert cliente.get(
+        f"{RUTA}/1",
+        headers=bearer_headers(usuarios_api[ROL_JEFE_SERVICIO]),
+    ).status_code == 403
 
 
 @pytest.mark.parametrize("filtros", [

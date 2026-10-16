@@ -5,6 +5,7 @@ from flask import Blueprint, g, jsonify, request
 from core.constants import ROL_SECTOR_COMEDOR, ROL_SERVICIO_ALIMENTACION
 from core.entregas.services import (
     listar_entregas,
+    obtener_detalle_entrega,
     obtener_resumen_entregas,
     registrar_entrega,
 )
@@ -26,6 +27,14 @@ def list_entregas():
     if errores:
         return jsonify({"error": "Filtros invalidos.", "errores": errores}), 400
     resultado, status = listar_entregas(filtros, g.current_user)
+    return jsonify(resultado), status
+
+
+@bp.get("/<int:delivery_id>")
+@roles_required(ROL_SECTOR_COMEDOR, ROL_SERVICIO_ALIMENTACION)
+def get_entrega(delivery_id):
+    """Devuelve el detalle completo de una entrega."""
+    resultado, status = obtener_detalle_entrega(delivery_id)
     return jsonify(resultado), status
 
 
