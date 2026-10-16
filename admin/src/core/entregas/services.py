@@ -4,9 +4,12 @@ import logging
 from datetime import date
 
 from core.comidas_autorizadas.queries import bloquear_solicitudes_autorizadas
+from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.entregas.queries import consultar_resumen_entregas
+from core.entregas import queries
 from core.entregas.validators import validar_entrega
+from core.constants import ROL_SECTOR_COMEDOR
 from core.models import Entrega
 from core.personal.queries import find_personal_by_id
 
@@ -48,6 +51,7 @@ def registrar_entrega(datos, usuario):
         [persona["personal_id"] for persona in personas],
         entrada["tipo_comida_id"],
         date.today(),
+        entrada["pedido_id"],
     )
     # Una persona pedida desde dos sectores puede tener más de una solicitud.
     por_persona = {}
@@ -83,6 +87,19 @@ def registrar_entrega(datos, usuario):
             "errores": entregadas,
         }, 409
 
+    pedido_ids = {solicitud.pedido_id for solicitud in solicitudes}
+    if len(pedido_ids) > 1:
+        db.session.rollback()
+        return {
+            "error": "Una entrega solo puede incluir solicitudes del mismo pedido.",
+            "errores": {
+                "pedido_id": (
+                    "Indicá el pedido cuando la persona tenga solicitudes "
+                    "en más de un pedido."
+                )
+            },
+        }, 400
+
     try:
         entrega = Entrega(personal_id=responsable.id, usuario_id=usuario.id)
         db.session.add(entrega)
@@ -90,7 +107,7 @@ def registrar_entrega(datos, usuario):
         for solicitud in solicitudes:
             solicitud.entrega_id = entrega.id
         db.session.flush()
-        resultado = _serializar_entrega(
+        resultado = _serializar_entrega_registro(
             entrega,
             responsable,
             usuario,
@@ -122,12 +139,26 @@ def _serializar_persona(persona):
     }
 
 
-def _serializar_entrega(entrega, responsable, usuario, retiros):
+def _serializar_entrega_registro(
+    entrega, responsable=None, usuario=None, retiros=None
+):
     """Convierte la entrega registrada con sus personas en JSON.
 
     `retiros` es una lista de (solicitudes de la persona, menú entregado);
     se informa la solicitud cuyo menú coincide con el entregado.
     """
+    if responsable is None:
+        responsable = entrega.personal
+    if usuario is None:
+        usuario = entrega.usuario
+    if retiros is None:
+        por_persona = {}
+        for solicitud in entrega.solicitudes:
+            por_persona.setdefault(solicitud.personal_id, []).append(solicitud)
+        retiros = [
+            (solicitudes, solicitudes[0].tipo_menu_id)
+            for solicitudes in por_persona.values()
+        ]
     comida = retiros[0][0][0].pedido.tipo_comida
     db.session.refresh(entrega)
     entregadas = [
@@ -209,3 +240,57 @@ def obtener_resumen_entregas(filtros):
     }
 
     return resumen, 200
+
+
+def serializar_entrega(entrega):
+    """Serializa una entrega grupal del mismo pedido."""
+    solicitudes = list(entrega.solicitudes)
+    solicitud = solicitudes[0]
+    return {
+        "id": entrega.id,
+        "fecha": entrega.fecha.isoformat(),
+        "pedido_id": solicitud.pedido_id,
+        "tipo_comida": solicitud.pedido.tipo_comida.nombre,
+        "cantidad_solicitudes": len(solicitudes),
+        "entregado_a": [
+            {
+                "nombre": solicitud.personal.nombre,
+                "apellido": solicitud.personal.apellido,
+            }
+            for solicitud in solicitudes
+        ],
+    }
+
+
+def listar_entregas(filtros, usuario):
+    """Lista entregas; Sector Comedor usa hoy si no recibe fecha."""
+    filtros = dict(filtros)
+    if usuario.rol.nombre == ROL_SECTOR_COMEDOR and filtros["fecha"] is None:
+        filtros["fecha"] = date.today()
+
+    pagina = filtros.pop("pagina")
+    por_pagina = obtener_elementos_por_pagina()
+    entregas, total = queries.listar_entregas(filtros, pagina, por_pagina)
+    responsables = {}
+    for entrega in entregas:
+        responsable = responsables.setdefault(
+            entrega.personal_id,
+            {
+                "responsable": {
+                    "nombre": entrega.personal.nombre,
+                    "apellido": entrega.personal.apellido,
+                },
+                "entregas": [],
+            },
+        )
+        responsable["entregas"].append(serializar_entrega(entrega))
+
+    return {
+        "responsables": list(responsables.values()),
+        "paginacion": {
+            "total": total,
+            "pagina": pagina,
+            "por_pagina": por_pagina,
+            "total_paginas": max(1, (total + por_pagina - 1) // por_pagina),
+        },
+    }, 200
