@@ -34,21 +34,6 @@ def create_app(env=None, static_folder="../../static"):
 
     app.config.from_object(config[env])
 
-    secret = app.config.get("SECRET_KEY")
-    clave_env = os.environ.get("SECRET_KEY")
-    print(
-        "Diagnóstico SECRET_KEY:",
-        {
-            "env_bytes": len((clave_env or "").encode("utf-8")),
-            "config_bytes": (
-                len(secret.encode("utf-8"))
-                if isinstance(secret, str)
-                else 0
-            ),
-        },
-        flush=True,
-    )
-
     if env == "production":
         secret = app.config.get("SECRET_KEY")
         if not isinstance(secret, str) or len(secret.encode("utf-8")) < 32:

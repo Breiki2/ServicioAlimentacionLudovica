@@ -6,30 +6,10 @@ from cachelib import FileSystemCache
 from sqlalchemy.engine import URL
 from pathlib import Path
 
-# Ruta base de admin/ (funciona en tu PC local y en /home/grupo23/app/current/admin)
-admin_dir = Path(__file__).resolve().parents[2]
-candidate_paths = [
-    admin_dir / ".env",                       # admin/.env (local y en current/admin)
-    admin_dir.parent / ".env",                # /home/grupo23/app/current/.env
-    Path("/home/grupo23/app/.env"),           # /home/grupo23/app/.env
-    Path("/home/grupo23/.env"),               # /home/grupo23/.env
-    Path("/home/grupo23/data/.env"),          # por si la cátedra realmente usó esa ruta
-]
-loaded_path = None
-for path in candidate_paths:
-    if path.is_file():
-        load_dotenv(path)
-        loaded_path = str(path)
-        print(loaded_path, flush=True)
-        break
-    else:
-        load_dotenv()
-        
-
 class Config:
     # En desarrollo, una clave aleatoria evita un secreto público de respaldo.
     # Para conservar sesiones/tokens entre reinicios, definir SECRET_KEY estable.
-    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(48)
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(
         ","
     )
@@ -80,7 +60,7 @@ class DevelopmentConfig(Config):
 
 
 class ProductionConfig(Config):
-    SECRET_KEY = os.environ.get("SECRET_KEY")
+    SECRET_KEY = os.environ.get(".ENV_SECRET_KEY")
     SESSION_COOKIE_SECURE = True
     SQLALCHEMY_ENGINES = {"default": os.environ.get("DATABASE_URL")}
 
