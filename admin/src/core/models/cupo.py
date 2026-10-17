@@ -1,8 +1,16 @@
+"""Modelo de cupos por sector y tipo de comida."""
+
 from core.database import BaseModel
 from sqlalchemy import ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 class Cupo(BaseModel):
+    """Cantidad máxima de comensales de un sector para un tipo de comida.
+
+    Las solicitudes que entran dentro del cupo son Regulares y las que lo
+    exceden, Excepción. No puede haber dos cupos para el mismo par
+    sector/comida.
+    """
     __tablename__ = 'cupos'
 
     __table_args__ = (

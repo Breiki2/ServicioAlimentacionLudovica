@@ -1,3 +1,5 @@
+"""Modelo de programaciones periódicas de pedidos."""
+
 from datetime import date
 
 from core.database import BaseModel, CreationTimestampMixin

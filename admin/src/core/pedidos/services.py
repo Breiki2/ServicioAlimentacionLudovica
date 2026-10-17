@@ -63,6 +63,18 @@ def delete_pedido(request_id, usuario):
         return {"error": "Ocurrió un error interno al eliminar el pedido."}, 500
 
 def obtener_pedidos(usuario, filtros, pagina=1):
+    """Lista los pedidos del sector del Jefe de Servicio autenticado.
+
+    Args:
+        usuario (User): Jefe de Servicio autenticado; el sector se toma de él.
+        filtros (dict): Filtros ya validados del listado.
+        pagina (int): Número de página.
+
+    Returns:
+        tuple[dict, int]: Pedidos, totales por comida y menú y datos de
+            paginación con 200, o un error con 403 si el Jefe no tiene un
+            sector activo.
+    """
     sector = queries.obtener_sector_activo_de_jefe(usuario.id)
     if sector is None:
         return (
@@ -326,6 +338,9 @@ class _ErrorPedido(Exception):
     """Error de regla de negocio con su respuesta HTTP asociada."""
 
     def __init__(self, mensaje, estado, errores=None):
+        """Guarda el mensaje, el código HTTP y los errores por campo, si los
+        hay.
+        """
         super().__init__(mensaje)
         self.mensaje = mensaje
         self.estado = estado

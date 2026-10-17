@@ -72,6 +72,7 @@ def datos(app):
 
 
 def _login_admin(client, admin_id=1):
+    """Simula una sesión HTML de Administrador."""
     with client.session_transaction() as session:
         session["user"] = {
             "id": admin_id,
@@ -83,6 +84,7 @@ def _login_admin(client, admin_id=1):
 
 
 def _login_jefe(client, jefe_id=2):
+    """Simula una sesión HTML de Jefe de Servicio."""
     with client.session_transaction() as session:
         session["user"] = {
             "id": jefe_id,

@@ -1,3 +1,5 @@
+"""Decoradores de acceso para las vistas HTML de la administración."""
+
 from functools import wraps
 
 from flask import abort, redirect, session, url_for
@@ -20,6 +22,7 @@ def admin_required(view):
 
     @wraps(view)
     def wrapper(*args, **kwargs):
+        """Responde 401 sin sesión y 403 si el usuario no es Administrador."""
         user = session.get("user")
         if not user:
             abort(401)
@@ -35,6 +38,7 @@ def login_required(view):
 
     @wraps(view)
     def wrapper(*args, **kwargs):
+        """Redirige al login si no hay una sesión iniciada."""
         user = session.get("user")
         if not user:
             return redirect(url_for("auth.login"))

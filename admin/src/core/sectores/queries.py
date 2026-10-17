@@ -1,3 +1,5 @@
+"""Consultas de lectura del dominio de sectores."""
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 

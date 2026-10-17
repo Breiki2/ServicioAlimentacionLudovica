@@ -1,3 +1,6 @@
+"""Endpoints de autenticación de la API: login, logout y usuario autenticado.
+"""
+
 from core.auth.exceptions import IncorrectPasswordError
 from core.users.exceptions import (
     AdminCannotUseApiError,

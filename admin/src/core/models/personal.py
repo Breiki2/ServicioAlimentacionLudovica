@@ -1,9 +1,17 @@
+"""Modelo del personal del hospital."""
+
 from core.database import BaseModel, SoftDeleteMixin, TimestampMixin
 from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
 class Personal(BaseModel, TimestampMixin, SoftDeleteMixin):
+    """Persona que puede recibir comidas.
+
+    Tiene DNI único entre los registros no eliminados, tipo de personal, menú
+    predeterminado y, si es Personal Fijo, un único sector (los Residentes no
+    tienen sector).
+    """
     __tablename__ = 'personal'
 
     id: Mapped[int]= mapped_column(primary_key=True)

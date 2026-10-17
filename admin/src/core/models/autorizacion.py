@@ -1,9 +1,16 @@
+"""Modelo de autorizaciones de solicitudes."""
+
 from datetime import datetime
 from core.database import BaseModel
 from sqlalchemy import Boolean, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 class Autorizacion(BaseModel):
+    """Decisión del Servicio de Alimentación sobre una solicitud nominada.
+
+    Guarda si fue autorizada, cuándo y qué usuario la decidió, sin modificar la
+    solicitud original.
+    """
     __tablename__ = "autorizaciones"
 
     id: Mapped[int] = mapped_column(primary_key=True)

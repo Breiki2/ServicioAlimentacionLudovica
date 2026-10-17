@@ -1,3 +1,5 @@
+"""Servicios del dominio de sectores: altas, ediciones, jefes y retiro."""
+
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 

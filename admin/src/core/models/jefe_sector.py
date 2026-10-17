@@ -1,3 +1,5 @@
+"""Tabla de asociación entre Jefes de Servicio y sectores."""
+
 from core.database import BaseModel
 from sqlalchemy import Column, ForeignKey, Table
 

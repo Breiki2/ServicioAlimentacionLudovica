@@ -47,6 +47,9 @@ def datos_entrega(app, usuarios_api):
     hoy = datetime.combine(date.today(), time(12, 0))
 
     def pedido(sector, comida, fecha, estado):
+        """Crea un pedido de prueba del Jefe con la fecha, comida y estado
+        indicados.
+        """
         nuevo = Pedido(
             fecha_pedido=fecha, sector_id=sector.id, tipo_comida_id=comida.id,
             estado_id=estado.id, usuario_id=usuarios_api[ROL_JEFE_SERVICIO],

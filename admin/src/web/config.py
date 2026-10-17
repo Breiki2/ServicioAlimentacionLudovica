@@ -1,3 +1,5 @@
+"""Configuración de la aplicación por entorno."""
+
 from datetime import timedelta
 import os
 import secrets
@@ -7,6 +9,7 @@ from sqlalchemy.engine import URL
 from pathlib import Path
 
 class Config:
+    """Configuración común: secreto, CORS y sesiones del lado del servidor."""
     # En desarrollo, una clave aleatoria evita un secreto público de respaldo.
     # Para conservar sesiones/tokens entre reinicios, definir SECRET_KEY estable.
     SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(48)
@@ -39,6 +42,9 @@ class Config:
 
 
 class DevelopmentConfig(Config):
+    """Configuración de desarrollo: modo debug y PostgreSQL local según
+    variables de entorno.
+    """
     DEBUG = True
     DB_USER = os.environ.get("DB_USER", "user")
     DB_PASSWORD = os.environ.get("DB_PASSWORD", "password")
@@ -60,12 +66,16 @@ class DevelopmentConfig(Config):
 
 
 class ProductionConfig(Config):
+    """Configuración de producción: cookies seguras y base de datos de
+    DATABASE_URL.
+    """
     SECRET_KEY = os.environ.get(".ENV_SECRET_KEY")
     SESSION_COOKIE_SECURE = True
     SQLALCHEMY_ENGINES = {"default": os.environ.get("DATABASE_URL")}
 
 
 class TestingConfig(Config):
+    """Configuración de pruebas: SQLite en memoria y secreto fijo."""
     SECRET_KEY = "clave-exclusiva-para-pruebas-de-ludovica-2026"
     TESTING = True
     SQLALCHEMY_ENGINES = {"default": "sqlite+pysqlite:///:memory:"}

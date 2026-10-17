@@ -51,6 +51,7 @@ def token_required(view):
 
     @wraps(view)
     def wrapped(*args, **kwargs):
+        """Ejecuta la vista solo si la petición trae un token Bearer válido."""
         error = autenticar_peticion_api()
         if error is not None:
             return error
@@ -63,9 +64,13 @@ def roles_required(*roles):
     """Verifica autenticación y rol vigente antes de ejecutar el endpoint."""
 
     def decorate(view):
+        """Envuelve la vista con la verificación de token y de rol."""
         @wraps(view)
         @token_required
         def wrapped(*args, **kwargs):
+            """Responde 403 si el rol del usuario autenticado no está
+            permitido.
+            """
             if g.current_user.rol.nombre not in roles:
                 return (
                     jsonify({"error": "No autorizado para esta operación."}),

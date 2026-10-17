@@ -1,3 +1,5 @@
+"""Consultas de lectura del dominio de personal."""
+
 from sqlalchemy import String, asc, cast, desc, func, select
 
 from core.constants import TIPO_PERSONAL_RESIDENTE, PAGE_SIZE_DEFAULT

@@ -1,3 +1,8 @@
+"""Registro de todos los modelos.
+
+Importarlos acá asegura que `reset-db` y `create_all` creen todas las tablas.
+"""
+
 from core.models.autorizacion import Autorizacion
 from core.models.entrega import Entrega
 from core.models.estado import Estado

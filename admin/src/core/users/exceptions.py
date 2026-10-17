@@ -1,3 +1,5 @@
+"""Excepciones del dominio de usuarios."""
+
 class UserError(Exception):
     """Clase base para errores relacionados con usuarios."""
     pass

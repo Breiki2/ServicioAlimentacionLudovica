@@ -1,9 +1,16 @@
+"""Modelo de sectores del hospital."""
+
 from core.database import BaseModel, TimestampMixin, SoftDeleteMixin
 from core.models.jefe_sector import jefes_sector
 from sqlalchemy import Boolean, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 class Sector(BaseModel, TimestampMixin, SoftDeleteMixin):
+    """Sector o servicio del hospital.
+
+    Tiene nombre único entre los no eliminados, estado activo/inactivo y cero o
+    más Jefes de Servicio asociados.
+    """
 
     __tablename__ = 'sectores'
 

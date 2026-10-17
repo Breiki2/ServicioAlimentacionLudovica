@@ -1,3 +1,5 @@
+"""Controlador HTML de autenticación de la administración."""
+
 from core.auth.exceptions import IncorrectPasswordError
 from core.constants import ROL_ADMINISTRADOR
 from core.users.exceptions import (
