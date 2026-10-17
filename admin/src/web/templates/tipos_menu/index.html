@@ -81,7 +81,7 @@
         </h2>
 
         {% if tipos_menu %}
-        <div class="tabla-contenedor">
+        <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Tabla de tipos de menú">
             <table class="tabla">
                 <thead>
                     <tr>
@@ -103,11 +103,11 @@
                             <span class="badge badge--inactivo">Inactivo</span>
                             {% endif %}
                         </td>
-                        <td>
-                            <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-                                <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                        <td class="tabla__acciones">
+                            <div class="acciones">
+                                <a class="btn btn--secondary btn--sm"
                                    href="{{ url_for('.edit', tipo_menu_id=tipo.id) }}">Editar<span class="visually-hidden"> {{ tipo.nombre }}</span></a>
-                                <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                <a class="btn btn--secondary btn--sm"
                                    href="{{ url_for('.confirm_delete', tipo_menu_id=tipo.id) }}">Retirar<span class="visually-hidden"> {{ tipo.nombre }}</span></a>
                             </div>
                         </td>

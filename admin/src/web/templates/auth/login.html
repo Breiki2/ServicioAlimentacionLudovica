@@ -5,9 +5,7 @@
 
 {% macro icon(name, class="icon") -%}
 <svg class="{{ class }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-    {%- if name == "logo" -%}
-    <circle cx="12" cy="13" r="7"/><circle cx="12" cy="13" r="3.5"/><path d="M12 2v2.5"/>
-    {%- elif name == "log-in" -%}
+    {%- if name == "log-in" -%}
     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>
     {%- elif name == "eye" -%}
     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
@@ -47,6 +45,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Iniciar sesión | Servicio de alimentación</title>
     <script>document.documentElement.classList.add("js");</script>
+    <link rel="icon" type="image/webp" href="{{ url_for('static', filename='favicon.webp') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
 
@@ -57,7 +56,7 @@
         <main id="main-content" class="login-wrapper" tabindex="-1">
             <header class="login-brand">
                 <div class="login-brand__logo" aria-hidden="true">
-                    {{ icon("logo") }}
+                    <img src="{{ url_for('static', filename='favicon.webp') }}" alt="" width="56" height="56">
                 </div>
                 <h1 class="login-brand__title">Hospital de Niños Sor María Ludovica</h1>
                 <p class="login-brand__subtitle">Servicio de Alimentación</p>
