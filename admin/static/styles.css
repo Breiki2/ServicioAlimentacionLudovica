@@ -48,7 +48,79 @@
     --touch-target: 2.75rem;
     --card-padding: 1.25rem;
 
+    /* Duotono del login: sombras y luces de la foto del hospital. */
+    --login-sombra: #0A2E2C;
+    --login-luz: #86B5AE;
+    --login-brillo: 0.82;
+
     --transition: 180ms ease;
+
+    color-scheme: light;
+}
+
+/* Tema oscuro: elegido en el menú de cuenta, o según el sistema si no se eligió uno.
+   Los mismos tokens se repiten en los dos bloques porque CSS no permite compartirlos. */
+
+:root[data-theme="dark"] {
+    --color-primary: #5CC2BA;
+    --color-primary-dark: #8FDCD5;
+    --color-primary-light: #173B39;
+
+    --color-background: #0F1719;
+    --color-surface: #172124;
+    --color-surface-muted: #1C282B;
+
+    /* Contrastes: texto 15.3:1, secundario 7.6:1, bordes de controles 3.2:1. */
+    --color-text: #E6EDEF;
+    --color-text-secondary: #A3B3B9;
+    --color-border: #2A383C;
+    --color-border-strong: #5E7177;
+
+    --color-success: #6FD39A;
+    --color-warning: #F0B054;
+    --color-error: #F2867A;
+    --color-info: #7FB4F0;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 65%), 0 2px 6px rgb(0 0 0 / 30%);
+
+    --login-sombra: #051716;
+    --login-luz: #4A7F79;
+    --login-brillo: 0.7;
+
+    color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --color-primary: #5CC2BA;
+        --color-primary-dark: #8FDCD5;
+        --color-primary-light: #173B39;
+
+        --color-background: #0F1719;
+        --color-surface: #172124;
+        --color-surface-muted: #1C282B;
+
+        /* Contrastes: texto 15.3:1, secundario 7.6:1, bordes de controles 3.2:1. */
+        --color-text: #E6EDEF;
+        --color-text-secondary: #A3B3B9;
+        --color-border: #2A383C;
+        --color-border-strong: #5E7177;
+
+        --color-success: #6FD39A;
+        --color-warning: #F0B054;
+        --color-error: #F2867A;
+        --color-info: #7FB4F0;
+
+        --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+        --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 65%), 0 2px 6px rgb(0 0 0 / 30%);
+
+        --login-sombra: #051716;
+        --login-luz: #4A7F79;
+        --login-brillo: 0.7;
+
+        color-scheme: dark;
+    }
 }
 
 /* Base
@@ -194,11 +266,12 @@ a:hover {
 .brand__mark {
     display: grid;
     place-items: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.875rem;
+    height: 2.875rem;
     flex-shrink: 0;
-    padding: 0.25rem;
-    background-color: var(--color-surface);
+    padding: 0.125rem;
+    /* El logo es una figura negra: siempre sobre blanco, también en el tema oscuro. */
+    background-color: #FFFFFF;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
 }
@@ -319,6 +392,7 @@ a:hover {
 
 .account__meta {
     overflow: hidden;
+    white-space: nowrap;
     font-size: 0.875rem;
     color: var(--color-text-secondary);
     text-overflow: ellipsis;
@@ -333,6 +407,56 @@ a:hover {
     color: var(--color-primary-dark);
     background-color: var(--color-primary-light);
     border-radius: 999px;
+}
+
+/* Selector de apariencia (tema) */
+
+.account__tema {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    margin-bottom: 0.375rem;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.account__tema-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+
+.segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+    padding: 0.25rem;
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.segmented button {
+    min-height: var(--touch-target);
+    padding: 0 0.5rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-text);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color var(--transition), color var(--transition);
+}
+
+.segmented button:hover {
+    background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.segmented button[aria-pressed="true"] {
+    font-weight: 600;
+    color: var(--color-surface);
+    background-color: var(--color-primary);
 }
 
 .account__list {
@@ -403,7 +527,7 @@ a:hover {
     position: fixed;
     inset: var(--topbar-height) 0 0;
     z-index: 10;
-    background-color: rgb(38 50 56 / 40%);
+    background-color: rgb(0 0 0 / 45%);
 }
 
 .sidebar__section + .sidebar__section {
@@ -511,6 +635,11 @@ a:hover {
 .content > .card + .card,
 .content > section + section {
     margin-top: 1.25rem;
+}
+
+/* Códigos largos (por ejemplo, el formato del CSV) cortan en lugar de salirse en móviles. */
+.content code {
+    overflow-wrap: anywhere;
 }
 
 .content p + p {
@@ -640,7 +769,7 @@ a:hover {
 
 .alert__close:hover {
     color: var(--color-text);
-    background-color: rgb(38 50 56 / 6%);
+    background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
 .alert__close .icon {
@@ -653,8 +782,17 @@ a:hover {
 
 .form {
     display: grid;
+    /* minmax(0, 1fr): ningún control puede ensanchar el formulario más que la pantalla. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     max-width: 40rem;
+}
+
+.form__field input[type="file"] {
+    width: 100%;
+    max-width: 100%;
+    min-height: var(--touch-target);
+    font: inherit;
 }
 
 .form__field {
@@ -835,9 +973,28 @@ a:hover {
         padding: 0 1.25rem;
     }
 
-    .nav-toggle,
     .backdrop {
         display: none !important;
+    }
+
+    /* Desde tablet el botón oculta o muestra la barra lateral; siempre muestra el ícono de menú. */
+    .nav-toggle[aria-expanded="true"] .nav-toggle__open {
+        display: block;
+    }
+
+    .nav-toggle[aria-expanded="true"] .nav-toggle__close {
+        display: none;
+    }
+
+    .sidebar-oculta .app {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+            "topbar"
+            "main";
+    }
+
+    .sidebar-oculta .sidebar {
+        display: none;
     }
 
     .sidebar,
@@ -1002,6 +1159,7 @@ a:hover {
 
 .filtros {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
 }
 
@@ -1035,6 +1193,9 @@ a:hover {
 }
 
 .tabla-contenedor {
+    /* Contenedor posicionado: los textos .visually-hidden (absolutos) de las celdas
+       se recortan acá en lugar de ensanchar toda la página. */
+    position: relative;
     /* La tabla ocupa todo el ancho de la card. */
     margin: 0 calc(-1 * var(--card-padding));
     overflow-x: auto;
@@ -1191,45 +1352,93 @@ a:hover {
 }
 
 /* Página de inicio de sesión (autenticación)
+   Fondo: fachada del hospital en duotono (gris → verde de marca), apagada y con
+   bordes oscurecidos para que el formulario sea siempre lo más legible.
    ========================================================================== */
 
 .login-page {
+    position: relative;
+    isolation: isolate;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    align-items: center;
-    padding: 2.5rem 1rem 1.5rem;
-    background-color: var(--color-background);
+    padding: 1.5rem 1rem 1.25rem;
+}
+
+.login-fondo {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background-color: var(--login-sombra);
+    isolation: isolate;
+}
+
+/* Foto en escala de grises: "screen" sobre el verde oscuro fija el tono de las sombras. */
+.login-fondo::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("hospital_fondo.jpg") 62% 60% / cover no-repeat;
+    filter: grayscale(1) contrast(0.92) brightness(var(--login-brillo));
+    mix-blend-mode: screen;
+}
+
+/* "multiply" con un verde claro fija el tono de las luces. */
+.login-fondo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: var(--login-luz);
+    mix-blend-mode: multiply;
+}
+
+.login-fondo__velo {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(ellipse 85% 90% at 68% 46%, rgb(8 36 35 / 0%) 45%, rgb(8 36 35 / 55%) 100%),
+        linear-gradient(90deg, rgb(8 36 35 / 40%) 0%, rgb(8 36 35 / 0%) 48%),
+        linear-gradient(rgb(10 46 44 / 30%), rgb(10 46 44 / 30%));
 }
 
 .login-wrapper {
-    width: 100%;
-    max-width: 30rem;
-    margin: auto 0;
+    flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    justify-content: center;
+    align-items: stretch;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 32.5rem;
+    margin-inline: auto;
+    padding: 2rem 1.5rem 1.75rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 18px;
+    box-shadow: 0 32px 80px -24px rgb(6 30 29 / 55%), 0 2px 8px rgb(6 30 29 / 12%);
 }
 
 .login-brand {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    text-align: center;
-    gap: 0.625rem;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
 }
 
 .login-brand__logo {
     display: grid;
     place-items: center;
-    width: 4.5rem;
-    height: 4.5rem;
-    padding: 0.5rem;
-    background-color: var(--color-surface);
+    width: 4rem;
+    height: 4rem;
+    flex-shrink: 0;
+    padding: 0.25rem;
+    background-color: #FFFFFF;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
+    border-radius: 14px;
 }
 
 .login-brand__logo img {
@@ -1239,34 +1448,156 @@ a:hover {
     object-fit: contain;
 }
 
+.login-brand__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.login-brand__eyebrow {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-primary);
+}
+
 .login-brand__title {
     margin: 0;
-    font-size: 1.625rem;
+    font-size: 1.0625rem;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
     color: var(--color-text);
-    letter-spacing: -0.02em;
-}
-
-.login-brand__subtitle {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-text-secondary);
-}
-
-.login-card {
-    padding: 2rem 1.75rem;
-    background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
 }
 
 .login-card__header {
     margin-bottom: 1.5rem;
 }
 
-.login-card__badge {
+.login-card__title {
+    margin: 0 0 0.5rem;
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    color: var(--color-text);
+}
+
+.login-card__description {
+    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--color-text-secondary);
+}
+
+.login-card__form {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.login-card__form .form__field input {
+    min-height: 3.125rem;
+    padding-left: 1rem;
+    border-radius: 10px;
+}
+
+.password-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.password-input-wrapper input {
+    padding-right: 3.25rem !important;
+}
+
+.password-toggle {
+    position: absolute;
+    right: 0.1875rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    padding: 0;
+    color: var(--color-text-secondary);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: color var(--transition), background-color var(--transition);
+}
+
+.password-toggle:hover {
+    color: var(--color-text);
+    background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.password-toggle .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.login-card__submit {
+    width: 100%;
+    min-height: 3.25rem;
+    margin-top: 0.375rem;
+    font-size: 1rem;
+    border-radius: 10px;
+}
+
+.login-notice {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    font-size: 0.8125rem;
+    color: var(--color-text-secondary);
+    border-top: 1px solid var(--color-border);
+}
+
+.login-footer {
+    padding-top: 1.25rem;
+    font-size: 0.8125rem;
+    color: #FFFFFF;
+    text-align: center;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+}
+
+@media (min-width: 768px) {
+    .login-page {
+        padding: 3.5rem clamp(2rem, 7vw, 7rem) 1.75rem;
+    }
+
+    /* Cuadro a la izquierda: deja la fachada visible a la derecha. */
+    .login-wrapper {
+        align-items: flex-start;
+    }
+
+    .login-card {
+        margin-inline: 0;
+        padding: 3rem 2.75rem 2.25rem;
+    }
+
+    .login-brand__logo {
+        width: 4.5rem;
+        height: 4.5rem;
+    }
+
+    .login-brand__title {
+        font-size: 1.125rem;
+    }
+
+    .login-card__title {
+        font-size: 1.875rem;
+    }
+
+    .login-footer {
+        text-align: right;
+    }
+
+    .login-card__badge {
     display: inline-block;
     margin-bottom: 0.5rem;
     padding: 0.2rem 0.625rem;
@@ -1279,81 +1610,6 @@ a:hover {
     border-radius: 999px;
 }
 
-.login-card__title {
-    margin: 0 0 0.375rem;
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: var(--color-text);
-}
-
-.login-card__description {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--color-text-secondary);
-}
-
-.login-card__form {
-    display: grid;
-    gap: 1.25rem;
-}
-
-.password-input-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-}
-
-.password-input-wrapper input {
-    padding-right: 2.75rem !important;
-}
-
-.password-toggle {
-    position: absolute;
-    right: 0.25rem;
-    top: 50%;
-    transform: translateY(-50%);
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    padding: 0;
-    color: var(--color-text-secondary);
-    background: none;
-    border: 0;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition: color var(--transition), background-color var(--transition);
-}
-
-.password-toggle:hover {
-    color: var(--color-text);
-    background-color: rgb(38 50 56 / 6%);
-}
-
-.password-toggle .icon {
-    width: 1.25rem;
-    height: 1.25rem;
-}
-
-.login-card__submit {
-    width: 100%;
-    margin-top: 0.5rem;
-}
-
-.login-notice {
-    margin-top: 1rem;
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    text-align: center;
-}
-
-.login-footer {
-    width: 100%;
-    max-width: 32rem;
-    padding-top: 1.5rem;
-    font-size: 0.8125rem;
-    color: var(--color-text-secondary);
-    text-align: center;
 }
 
 /* Botón de cierre de sesión

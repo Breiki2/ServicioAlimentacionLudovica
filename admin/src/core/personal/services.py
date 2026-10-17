@@ -1,3 +1,7 @@
+"""Servicios del dominio de personal: altas, ediciones, bajas e importación
+CSV.
+"""
+
 import csv
 import io
 

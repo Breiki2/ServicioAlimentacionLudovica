@@ -2,6 +2,9 @@
 
 
 def _id_valido(valor):
+    """Indica si el valor es un entero positivo (los booleanos no cuentan como
+    enteros).
+    """
     return isinstance(valor, int) and not isinstance(valor, bool) and valor > 0
 
 
@@ -30,6 +33,9 @@ def validar_cupo(datos):
 
 
 def _filtro_id(valor):
+    """Convierte un filtro de la query string en un id positivo, o devuelve
+    None si no es válido.
+    """
     try:
         valor = int(str(valor).strip())
     except (TypeError, ValueError):

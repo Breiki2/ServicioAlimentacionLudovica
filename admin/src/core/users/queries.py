@@ -1,3 +1,5 @@
+"""Consultas de lectura del dominio de usuarios."""
+
 from core.database import db
 from core.models.estado import Estado
 from core.models.jefe_sector import jefes_sector

@@ -1,3 +1,5 @@
+"""Fachada pública del dominio de personal."""
+
 from core.personal.queries import find_personal_by_id, listar_personal, get_personal_by_dni_excluyendo_id
 from core.personal.services import (
     crear_personal,

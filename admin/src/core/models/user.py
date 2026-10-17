@@ -1,8 +1,15 @@
+"""Modelo de usuarios del sistema."""
+
 from core.database import BaseModel, TimestampMixin, SoftDeleteMixin
 from sqlalchemy import Boolean, Index, String, text, Integer, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 class User(BaseModel, TimestampMixin, SoftDeleteMixin):
+    """Usuario del sistema.
+
+    El email es único (sin distinguir mayúsculas) entre los registros no
+    eliminados. Solo se guarda el hash de la contraseña.
+    """
 
     __tablename__ = 'users'
 

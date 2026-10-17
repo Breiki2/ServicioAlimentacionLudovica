@@ -1,3 +1,5 @@
+"""Controlador HTML de autenticación de la administración."""
+
 from core.auth.exceptions import IncorrectPasswordError
 from core.constants import ROL_ADMINISTRADOR
 from core.users.exceptions import (
@@ -67,12 +69,20 @@ def login_post():
         return render_template("auth/login.html"), 401
 
     except UserIsNotAdminError:
-        flash("Este usuario no tiene permisos de administrador.", "error")
-        return render_template("auth/login.html"), 403
+        # dejo los errores diferenciados pero con la misma salida para no revelar información.
+        # eventualmente se podría poner un logger para registrar intentos fallidos y su motivo.
+        flash("Correo electrónico o contraseña incorrectos.", "error")
+        return render_template("auth/login.html"), 401
+
+# TODO: REFACTOR.
+# un administrador nunca puede estar bloqueado así que esta excepción nunca se levantaría en la app web.
+# ahora el autenticar admin usa el método autenticar de la api que sí levanta la excepción de UserBlocked.
 
     except UserBlockedError:
-        flash("Este usuario se encuentra bloqueado.", "error")
-        return render_template("auth/login.html"), 403
+        # ídem excepción de arriba
+        # si el usuario común está bloqueado se le informará en el login de la api.
+        flash("Correo electrónico o contraseña incorrectos.", "error")
+        return render_template("auth/login.html"), 401
 
 
 @bp.post("/logout")

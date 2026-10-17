@@ -1,3 +1,5 @@
+"""Validaciones de entrada del dominio de personal."""
+
 import re
 from datetime import date
 

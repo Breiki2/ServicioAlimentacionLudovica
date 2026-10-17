@@ -1,3 +1,5 @@
+"""Registro de los manejadores de errores en la aplicación."""
+
 from .error import *
 from werkzeug.exceptions import HTTPException
 

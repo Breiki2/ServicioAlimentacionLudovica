@@ -1,3 +1,5 @@
+"""Application factory de la aplicación Flask."""
+
 from datetime import datetime
 import os
 
@@ -26,6 +28,23 @@ def _error_conexion_bd() -> click.ClickException:
 
 
 def create_app(env=None, static_folder="../../static"):
+    """Crea y configura la aplicación Flask.
+
+    Registra sesiones del lado del servidor, CORS de la API, base de datos,
+    manejadores de errores, Blueprints HTML y API, hooks, modo mantenimiento y
+    los comandos de CLI.
+
+    Args:
+        env (str | None): Entorno de configuración; por defecto, FLASK_ENV o
+            "development".
+        static_folder (str): Carpeta de archivos estáticos.
+
+    Returns:
+        Flask: La aplicación configurada.
+
+    Raises:
+        ValueError: Si en producción SECRET_KEY tiene menos de 32 bytes.
+    """
 
     if env is None:
         env = os.environ.get("FLASK_ENV", "development")
@@ -83,10 +102,12 @@ def create_app(env=None, static_folder="../../static"):
 
     @app.route("/")
     def home():
+        """Muestra la página de inicio de la administración."""
         return render_template("home.html")
 
     @app.cli.command("reset-db")
     def reset_db():
+        """Comando `reset-db`: borra y vuelve a crear todas las tablas."""
         try:
             db.reset_db()
         except OperationalError as error:
@@ -95,6 +116,9 @@ def create_app(env=None, static_folder="../../static"):
 
     @app.cli.command("seed-db")
     def seed_db():
+        """Comando `seed-db`: carga los datos iniciales sin duplicar los
+        existentes.
+        """
         from core.seed import seed_database
 
         print("Iniciando carga del seed...", flush=True)

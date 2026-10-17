@@ -1,8 +1,15 @@
+"""Modelo de pedidos de comidas."""
+
 from core.database import BaseModel, SoftDeleteMixin, TimestampMixin
 from sqlalchemy import ForeignKey, Integer, DateTime
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 class Pedido(BaseModel, SoftDeleteMixin, TimestampMixin):
+    """Pedido de un sector para una fecha y un tipo de comida.
+
+    Está formado por solicitudes nominadas (una por persona) y puede pertenecer
+    a una programación periódica. Se elimina de forma lógica.
+    """
     __tablename__ = 'pedidos'
 
     id: Mapped[int] = mapped_column(primary_key=True)

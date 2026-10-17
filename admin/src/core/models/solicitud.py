@@ -1,3 +1,5 @@
+"""Modelo de solicitudes nominadas."""
+
 from core.database import BaseModel, SoftDeleteMixin
 from sqlalchemy import ForeignKey, Integer, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -10,6 +12,11 @@ if TYPE_CHECKING:
     from core.models.tipo_menu import TipoMenu
 
 class Solicitud(BaseModel, SoftDeleteMixin):
+    """Inclusión de una persona en un pedido.
+
+    Conserva el menú copiado de la ficha al momento del pedido, la condición
+    Regular/Excepción según el cupo y, cuando se retira, la entrega asociada.
+    """
     __tablename__ = 'solicitudes'
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

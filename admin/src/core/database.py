@@ -1,3 +1,5 @@
+"""Extensión de base de datos, modelo base y mixins comunes de los modelos."""
+
 from datetime import datetime
 from flask_sqlalchemy_lite import SQLAlchemy
 from sqlalchemy import DateTime, func
@@ -6,6 +8,14 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 db = SQLAlchemy()
 
 def init_app(app):
+    """Inicializa la extensión de base de datos sobre la aplicación Flask.
+
+    Args:
+        app (Flask): Aplicación a configurar.
+
+    Returns:
+        SQLAlchemy: La extensión `db` ya asociada a la aplicación.
+    """
     db.init_app(app)
     return db
 

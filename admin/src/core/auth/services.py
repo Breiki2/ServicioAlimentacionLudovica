@@ -1,3 +1,5 @@
+"""Servicios de autenticación: login, contraseñas y tokens de la API."""
+
 import uuid
 
 import bcrypt

@@ -1,9 +1,14 @@
+"""Manejadores de errores HTTP con respuesta JSON para la API o HTML para la
+web.
+"""
+
 from dataclasses import dataclass
 from flask import jsonify, render_template, request
 
 
 @dataclass
 class HTTPError:
+    """Datos de un error HTTP para armar la respuesta."""
     code: int
     message: str
     description: str
@@ -27,6 +32,7 @@ def _build_response(error: HTTPError):
 
 
 def not_found(e):
+    """Responde un error 404."""
     error = HTTPError(
         code=404, message="Recurso no encontrado", description=e.description
     )
@@ -34,6 +40,7 @@ def not_found(e):
 
 
 def unauthorized(e):
+    """Responde un error 401."""
     error = HTTPError(
         code=401, message="No autorizado", description=e.description
     )
@@ -41,6 +48,7 @@ def unauthorized(e):
 
 
 def forbidden(e):
+    """Responde un error 403."""
     error = HTTPError(
         code=403, message="Acceso denegado", description=e.description
     )
@@ -48,6 +56,7 @@ def forbidden(e):
 
 
 def internal_server_error(e):
+    """Responde un error 500 sin exponer detalles internos."""
     error = HTTPError(
         code=500,
         message="Error interno del servidor",

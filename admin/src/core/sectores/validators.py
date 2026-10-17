@@ -1,3 +1,5 @@
+"""Validaciones de entrada del dominio de sectores."""
+
 NOMBRE_MAX = 50
 DESCRIPCION_MAX = 255
 ESTADOS_VALIDOS = {"activo": True, "inactivo": False}

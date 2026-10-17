@@ -1,3 +1,5 @@
+"""Servicios del dominio de usuarios: altas, ediciones, bloqueo y bajas."""
+
 from sqlalchemy import delete, func, insert
 from sqlalchemy.exc import IntegrityError
 
