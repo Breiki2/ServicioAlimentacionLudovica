@@ -112,7 +112,7 @@
         </h2>
 
         {% if usuarios %}
-        <div class="tabla-contenedor">
+        <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Tabla de usuarios">
             <table class="tabla">
                 <thead>
                     <tr>
@@ -144,25 +144,25 @@
                             {% endif %}
                         </td>
                         <td>{{ u.fecha_creacion[:10] if u.fecha_creacion else "-" }}</td>
-                        <td>
-                            <div class="form__actions" style="justify-content: flex-start; gap: 0.5rem;">
-                                <a class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
-                                   href="{{ url_for('users.edit', user_id=u.id) }}">Editar</a>
+                        <td class="tabla__acciones">
+                            <div class="acciones">
+                                <a class="btn btn--secondary btn--sm"
+                                   href="{{ url_for('users.edit', user_id=u.id) }}">Editar<span class="visually-hidden"> {{ u.apellido }}, {{ u.nombre }}</span></a>
 
                                 {% if u.rol != "Administrador" %}
-                                <form method="post" action="{{ url_for('users.toggle_block', user_id=u.id) }}" style="display: inline;">
-                                    <button class="btn btn--secondary" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                <form method="post" action="{{ url_for('users.toggle_block', user_id=u.id) }}">
+                                    <button class="btn btn--secondary btn--sm"
                                             type="submit"
                                             onclick="return confirm('¿Confirmás que querés {% if u.activo %}bloquear{% else %}desbloquear{% endif %} a este usuario?');">
-                                        {% if u.activo %}Bloquear{% else %}Desbloquear{% endif %}
+                                        {% if u.activo %}Bloquear{% else %}Desbloquear{% endif %}<span class="visually-hidden"> {{ u.apellido }}, {{ u.nombre }}</span>
                                     </button>
                                 </form>
 
-                                <form method="post" action="{{ url_for('users.delete', user_id=u.id) }}" style="display: inline;">
-                                    <button class="btn btn--danger" style="min-height: auto; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                                <form method="post" action="{{ url_for('users.delete', user_id=u.id) }}">
+                                    <button class="btn btn--danger-outline btn--sm"
                                             type="submit"
                                             onclick="return confirm('¿Estás seguro de que deseás eliminar este usuario?');">
-                                        Eliminar
+                                        Eliminar<span class="visually-hidden"> {{ u.apellido }}, {{ u.nombre }}</span>
                                     </button>
                                 </form>
                                 {% endif %}

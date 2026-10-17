@@ -1,0 +1,168 @@
+{#- Listado administrativo de personal con filtros y paginación. -#}
+{% extends "layout.html" %}
+{% set active_page = "staff" %}
+{% block title %}Personal | Ludovica{% endblock %}
+
+{% macro field_error(name) -%}
+    {% if errores and errores[name] %}<p class="form__error" id="{{ name }}-error">{{ errores[name] }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro page_url(numero) -%}
+    {{ url_for('personal_admin.index',
+               dni=form.dni or None,
+               nombre=form.nombre or None,
+               estado=form.estado or None,
+               tipo_personal_id=form.tipo_personal_id or None,
+               sector_id=form.sector_id or None,
+               orden=form.orden,
+               dir=form.dir,
+               page=numero) }}
+{%- endmacro %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>Personal</h1>
+        <div class="form__actions">
+            <a class="btn btn--secondary" href="{{ url_for('personal_admin.import_page') }}">Importar CSV</a>
+            <a class="btn" href="{{ url_for('personal_admin.new') }}">Nueva persona</a>
+        </div>
+    </div>
+
+    <section class="card listado__filtros" aria-labelledby="filtros-titulo">
+        <h2 id="filtros-titulo">Buscar personal</h2>
+        <form class="filtros" method="get" action="{{ url_for('personal_admin.index') }}">
+            <div class="form__field">
+                <label for="dni">DNI</label>
+                <input id="dni" name="dni" type="text" inputmode="numeric" maxlength="8" value="{{ form.dni }}">
+                {{ field_error("dni") }}
+            </div>
+
+            <div class="form__field">
+                <label for="nombre">Nombre o apellido</label>
+                <input id="nombre" name="nombre" type="text" maxlength="101" value="{{ form.nombre }}">
+                {{ field_error("nombre") }}
+            </div>
+            
+            <div class="form__field">
+                <label for="sector_id">Sector</label>
+                <select id="sector_id" name="sector_id">
+                    <option value="">Todos</option>
+                    {% for sector in sectores %}
+                    <option value="{{ sector.id }}" {% if form.sector_id|string == sector.id|string %}selected{% endif %}>{{ sector.nombre }}</option>
+                    {% endfor %}
+                </select>
+                {{ field_error("sector_id") }}
+            </div>
+            
+            <div class="form__field">
+                <label for="tipo_personal_id">Tipo de personal</label>
+                <select id="tipo_personal_id" name="tipo_personal_id">
+                    <option value="">Todos</option>
+                    {% for tipo in tipos_personal %}
+                    <option value="{{ tipo.id }}" {% if form.tipo_personal_id|string == tipo.id|string %}selected{% endif %}>{{ tipo.nombre }}</option>
+                    {% endfor %}
+                </select>
+                {{ field_error("tipo_personal_id") }}
+            </div>
+            
+            <div class="form__field">
+                <label for="estado">Estado</label>
+                <select id="estado" name="estado">
+                    <option value="todos" {% if form.estado in ("", "todos", "all") %}selected{% endif %}>Todos</option>
+                    <option value="activo" {% if form.estado == "activo" %}selected{% endif %}>Activo</option>
+                    <option value="inactivo" {% if form.estado == "inactivo" %}selected{% endif %}>Inactivo</option>
+                </select>
+                {{ field_error("estado") }}
+            </div>
+
+
+            <h2 class="filtros__subtitulo" id="ordenamiento-titulo">Ordenar por</h2>
+            <div class="form__field">
+                <label for="orden">Criterio</label>
+                <select id="orden" name="orden">
+                    <option value="apellido_nombre" {% if form.orden == "apellido_nombre" %}selected{% endif %}>Apellido y nombre</option>
+                    <option value="dni" {% if form.orden == "dni" %}selected{% endif %}>DNI</option>
+                    <option value="fecha_creacion" {% if form.orden == "fecha_creacion" %}selected{% endif %}>Fecha de creación</option>
+                </select>
+                {{ field_error("orden") }}
+            </div>
+
+            <div class="form__field">
+                <label for="dir">Sentido</label>
+                <select id="dir" name="dir">
+                    <option value="asc" {% if form.dir == "asc" %}selected{% endif %}>Ascendente</option>
+                    <option value="desc" {% if form.dir == "desc" %}selected{% endif %}>Descendente</option>
+                </select>
+                {{ field_error("direccion") }}
+            </div>
+
+            {{ field_error("page") }}
+            <div class="filtros__acciones">
+                <a class="btn btn--secondary" href="{{ url_for('personal_admin.index') }}">Limpiar</a>
+                <button class="btn" type="submit">Buscar</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="resultados-titulo">
+        <h2 id="resultados-titulo">
+            {{ paginacion.total }} persona{{ "" if paginacion.total == 1 else "s" }} encontrada{{ "" if paginacion.total == 1 else "s" }}
+        </h2>
+
+        {% if personal %}
+        <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Tabla de personal">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th scope="col">Apellido y nombre</th>
+                        <th scope="col">DNI</th>
+                        <th scope="col">Tipo</th>
+                        <th scope="col">Menú</th>
+                        <th scope="col">Sector</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Fecha de registro</th>
+                        <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for persona in personal %}
+                    <tr>
+                        <td><strong>{{ persona.apellido }}, {{ persona.nombre }}</strong></td>
+                        <td>{{ persona.dni }}</td>
+                        <td>{{ persona.tipo_personal.nombre }}</td>
+                        <td>{{ persona.tipo_menu.nombre }}</td>
+                        <td>{{ persona.sector.nombre if persona.sector else "Residente" }}</td>
+                        <td>
+                            {% if persona.activo %}
+                            <span class="badge badge--activo">Activo</span>
+                            {% else %}
+                            <span class="badge badge--inactivo">Inactivo</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ persona.fecha_creacion[:10] if persona.fecha_creacion else "-" }}</td>
+                        <td class="tabla__acciones">
+                            <div class="acciones">
+                                <a class="btn btn--secondary btn--sm" href="{{ url_for('personal_admin.edit', personal_id=persona.id) }}">Editar<span class="visually-hidden"> {{ persona.apellido }}, {{ persona.nombre }}</span></a>
+                                <form method="post" action="{{ url_for('personal_admin.delete', personal_id=persona.id) }}">
+                                    <button class="btn btn--danger-outline btn--sm" type="submit" onclick="return confirm('¿Confirmás que querés eliminar a esta persona?');">Eliminar<span class="visually-hidden"> {{ persona.apellido }}, {{ persona.nombre }}</span></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if paginacion.total_paginas > 1 %}
+        <nav class="paginacion" aria-label="Paginación de personal">
+            {% if paginacion.pagina > 1 %}<a class="btn btn--secondary" href="{{ page_url(paginacion.pagina - 1) }}">Anterior</a>{% endif %}
+            <span class="paginacion__estado">Página {{ paginacion.pagina }} de {{ paginacion.total_paginas }}</span>
+            {% if paginacion.pagina < paginacion.total_paginas %}<a class="btn btn--secondary" href="{{ page_url(paginacion.pagina + 1) }}">Siguiente</a>{% endif %}
+        </nav>
+        {% endif %}
+        {% else %}
+        <p class="form__hint">No se encontraron personas con los criterios seleccionados.</p>
+        {% endif %}
+    </section>
+{% endblock %}

@@ -18,8 +18,8 @@ poetry run flask --app 'web:create_app("production")' seed-db
 El proceso debe recibir las variables que lee `ProductionConfig`: actualmente
 `.ENV_SECRET_KEY` y `DATABASE_URL`, del entorno del despliegue.
 Guardar un secreto en Vault no ejecuta el seed. Si no tienen acceso a la consola
-del servidor de la cátedra, deben solicitar su ejecución mediante el mecanismo
-que la cátedra habilite para el despliegue.
+del servidor de la cátedra, pueden usar la alternativa SQL de pgAdmin descrita
+más abajo o solicitar su ejecución por el mecanismo de despliegue habilitado.
 
 No hace falta ejecutar `reset-db`. El seed agrega datos en una transacción y,
 ante un error de carga, revierte esas altas. Crea tablas faltantes, pero **no
@@ -36,6 +36,48 @@ del seed ni utiliza el reinicio de base como solución.
 Las cantidades siguientes corresponden a una **base inicialmente vacía**, justo
 después de la primera carga. En una base con datos previos pueden variar.
 Todos los nombres, DNIs y cuentas representan datos ficticios de demostración.
+
+## Carga directa desde pgAdmin
+
+El archivo completo para copiar y pegar es
+[`seed_integral_pgadmin.sql`](seed_integral_pgadmin.sql). No requiere Python,
+Poetry, acceso SSH ni extensiones como `pgcrypto`. Los hashes bcrypt de las
+contraseñas de evaluación ya están incluidos.
+
+1. Abrir el archivo local y copiar **todo** su contenido.
+2. En pgAdmin seleccionar la base de la cátedra (`grupo23` en la captura del
+   usuario) y abrir Query Tool en una pestaña nueva.
+3. Pegar el contenido completo y ejecutar el script completo con el botón ▶.
+4. Revisar Messages: debe aparecer `Seed completo: ... pedidos nuevos; ... omitidos`.
+5. Revisar las dos consultas finales: la primera identifica base, fecha, zona
+   horaria y cantidades; la última muestra pedidas/autorizadas/entregadas de hoy.
+   En una base nueva devuelve **40 / 30 / 6**, con diferencias **10 / 24**.
+
+Las tablas y columnas actuales del ORM deben existir en el esquema `public`.
+Este archivo carga datos: no reemplaza el script del esquema ni las migraciones.
+No contiene `TRUNCATE` ni bajas de registros. Los IDs primarios los asignan las
+secuencias del esquema, salvo `configuracion.id = 1`, que es un registro único
+del sistema. Los demás vínculos se resuelven por nombres, email o DNI.
+
+Toda la carga está entre `BEGIN` y `COMMIT`. Si falla, ejecutar `ROLLBACK;` antes
+de corregir la causa y reintentar: no continuar pegando instrucciones sueltas.
+Si un DNI o email ya pertenece a otro registro incompatible, se conserva y el
+conflicto puede detener la carga; el script no fuerza una reasignación.
+
+Mientras carga, bloquea brevemente escrituras sobre las tablas involucradas para
+evitar carreras entre las comprobaciones y las altas; las consultas siguen
+disponibles. Si no consigue los bloqueos en cinco segundos, falla sin carga parcial.
+Los bloqueos de esta transacción se liberan al confirmar o revertir.
+
+Al repetirlo conserva los circuitos ya existentes, sus decisiones y entregas.
+Si un rol, sector o ficha fue cambiado, omite los ejemplos incompatibles e informa
+el total de pedidos omitidos. Por eso las cifras exactas solo corresponden a la
+base nueva. Usa `CURRENT_DATE` de PostgreSQL; la primera consulta final permite
+comprobar qué día utilizó antes de filtrar los resúmenes de la aplicación.
+
+La carga manual por pgAdmin no requiere otro push ni otra fusión a `main`:
+se ejecuta directamente sobre la base seleccionada. No inicia mantenimiento ni
+modifica claves de configuración del despliegue.
 
 ## Cuentas
 

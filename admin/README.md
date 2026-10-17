@@ -42,11 +42,17 @@ Consultar la [guía de demostración](demo/GUIA_DEMOSTRACION.md) para las cuenta
 los casos, los resultados esperados y su correspondencia con la rúbrica.
 Las credenciales son públicas y están destinadas al entorno de evaluación.
 
+Si solo se dispone de pgAdmin, abrir y ejecutar completo
+[`demo/seed_integral_pgadmin.sql`](demo/seed_integral_pgadmin.sql) en Query Tool.
+Es SQL PostgreSQL independiente de Python: requiere las tablas actuales en
+`public`, conserva los registros existentes y muestra los totales al terminar.
+
 ## Acceso HTML y API operativa
 
 El Administrador inicia sesión mediante el formulario `/auth/login`. El panel
 usa sesiones de servidor y devuelve páginas Jinja: `/users`, `/sectors`, `/staff`
-y `/settings`. La importación CSV se realiza con `POST /staff/import`.
+y `/settings`. Personal se lista y administra en `/staff`; la importación CSV se
+realiza con `GET /staff/import` y `POST /staff/import`.
 
 Los roles Jefe de Servicio, Servicio de Alimentación y Sector Comedor ingresan
 por `POST /api/auth/login`, enviando un objeto JSON con `email` y `password`.

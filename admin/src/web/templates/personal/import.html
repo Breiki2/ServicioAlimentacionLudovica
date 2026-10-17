@@ -5,6 +5,7 @@
 {% block content %}
 <div class="page-header">
     <h1>Importar personal</h1>
+    <a class="btn btn--secondary" href="{{ url_for('personal_admin.index') }}">Volver al listado</a>
 </div>
 
 <section class="card" aria-labelledby="formato-titulo">
@@ -43,17 +44,19 @@
     <p>
         Procesados: <strong>{{ informe.procesados }}</strong> ·
         Importados: <strong>{{ informe.importados }}</strong> ·
-        Rechazados: <strong>{{ informe.rechazados }}</strong>
+        No importados: <strong>{{ informe.rechazados }}</strong>
     </p>
 
     {% if informe.rechazos %}
-    <div class="tabla-contenedor">
+    <h3>Personas no importadas</h3>
+    <p class="form__hint">Estas filas fueron rechazadas. El motivo indica por qué cada persona no fue importada.</p>
+    <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Personas no importadas">
         <table class="tabla">
             <thead>
                 <tr>
-                    <th scope="col">Línea</th>
+                    <th scope="col">Línea del archivo</th>
                     <th scope="col">DNI</th>
-                    <th scope="col">Motivo</th>
+                    <th scope="col">Motivo de no importación</th>
                 </tr>
             </thead>
             <tbody>
@@ -74,7 +77,7 @@
         </table>
     </div>
     {% else %}
-    <p class="form__hint">Todas las filas fueron importadas correctamente.</p>
+    <p class="form__hint">Todas las filas fueron importadas correctamente; no hay personas no importadas.</p>
     {% endif %}
 </section>
 {% endif %}
