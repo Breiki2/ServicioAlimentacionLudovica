@@ -37,7 +37,6 @@ def _autenticar(email: str, password: str) -> User:
     Raises:
         UserNotFoundError: Si el email ingresado no se encuentra registrado en la base de datos.
         IncorrectPasswordError: Si la contraseña es incorrecta.
-        UserBlockedError: Si las credenciales son válidas pero el usuario está bloqueado.
     """
 
     user = find_user_by_email(email.strip().lower())
@@ -48,20 +47,23 @@ def _autenticar(email: str, password: str) -> User:
     if not _check_password(password, user.password_hash):
         raise IncorrectPasswordError(f"La contraseña es incorrecta.")
 
-    if not user.activo:
-        raise UserBlockedError(f"El usuario con email {email} está bloqueado.")
-
     return user
 
 
 def autenticar_api(email: str, password: str) -> User:
     """Autentica a un usuario para la API operativa.
-    Verifica credenciales y que el usuario tenga un rol operativo habilitado
+    Verifica credenciales, que el usuario no esté bloqueado
+    y que tenga un rol operativo habilitado
     para la API (no permite administradores).
     Raises:
+        UserBlockedError: Si las credenciales son válidas pero el usuario está bloqueado.
         AdminCannotUseApiError: Si el usuario tiene rol Administrador.
     """
     user = _autenticar(email, password)
+
+    if not user.activo:
+        raise UserBlockedError(f"El usuario con email {email} está bloqueado.")
+
     if user.rol.nombre == ROL_ADMINISTRADOR:
         raise AdminCannotUseApiError(
             "Los administradores deben acceder desde el panel de administración."
@@ -80,7 +82,6 @@ def autenticar_admin(email: str, password: str) -> User:
     Raises:
         UserNotFoundError: Si el email ingresado no se encuentra registrado en la base de datos.
         IncorrectPasswordError: Si la contraseña es incorrecta.
-        UserBlockedError: Si las credenciales son válidas pero el usuario está bloqueado.
         UserIsNotAdminError: Si el usuario no posee rol administrador.
     """
 
