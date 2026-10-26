@@ -130,6 +130,13 @@ Por pedido del usuario, antes de ejecutar cualquier comando se debe reevaluar el
 
 Esta regla no autoriza cambios ajenos a la tarea ni reinicios de base de datos sin una instrucción del usuario. El informe es una lista de trabajo mantenida con evidencia, no una certificación permanente de cumplimiento.
 
+## Regla de trabajo: consulta del grafo de conocimiento (graphify)
+
+El repositorio cuenta con un grafo de conocimiento estructurado en `graphify-out/` (`graph.json`, `graph.html`, `GRAPH_REPORT.md`).
+
+1. **Consulta antes de explorar:** Ante cualquier duda o tarea sobre arquitectura, flujos entre módulos, dependencias o trazabilidad de modelos, el agente **debe consultar primero el grafo** mediante `graphify query "<pregunta>"` (o `graphify path "<A>" "<B>"`, `graphify explain "<nodo>"`, o inspeccionando `graphify-out/graph.json` y `graphify-out/GRAPH_REPORT.md`), antes de hacer búsquedas masivas (`grep`/`find`) o lecturas archivo por archivo a ciegas.
+2. **Actualización incremental:** Al finalizar modificaciones no triviales en el código o modelos, el agente debe ejecutar `graphify update .` (o valerse del hook `post-commit` instalado) para mantener el grafo sincronizado sin costo de tokens.
+
 ## Informe del estado actual y pendientes — revisión 10/10/2026, actualizado 11/10/2026
 
 ### Evaluación general
