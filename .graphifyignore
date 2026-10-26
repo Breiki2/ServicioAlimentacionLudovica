@@ -1,0 +1,7 @@
+.agents/
+.claude/
+skills/
+skills-lock.json
+
+package.json
+pnpm-lock.yaml
