@@ -2,14 +2,14 @@
   "admin/demo/seed_integral_pgadmin.sql": {
     "mtime": 1792853717.164538,
     "seen": 1793030109.4968681,
-    "ast_hash": "69432f830f8380aba4162d95851308d3",
-    "semantic_hash": "69432f830f8380aba4162d95851308d3"
+    "ast_hash": "",
+    "semantic_hash": ""
   },
   "admin/migrations/20261016_actualizar_pedidos.sql": {
     "mtime": 1792853717.164538,
     "seen": 1793030109.4968743,
-    "ast_hash": "1404025bb80acfe980f294afeb0003de",
-    "semantic_hash": "1404025bb80acfe980f294afeb0003de"
+    "ast_hash": "",
+    "semantic_hash": ""
   },
   "admin/pyproject.toml": {
     "mtime": 1792126600.2410188,
@@ -830,14 +830,14 @@
   "schema_main.sql": {
     "mtime": 1792126600.2475169,
     "seen": 1793030109.4970083,
-    "ast_hash": "9fca10ba227cf792c06d62771fc8f59c",
-    "semantic_hash": "9fca10ba227cf792c06d62771fc8f59c"
+    "ast_hash": "",
+    "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1792853717.1556761,
-    "seen": 1793030109.497009,
-    "ast_hash": "73e9db609d9a227ff419d8fbcd4824a8",
-    "semantic_hash": "73e9db609d9a227ff419d8fbcd4824a8"
+    "mtime": 1793032825.756182,
+    "seen": 1793033278.9854248,
+    "ast_hash": "ff5703975dcabf043bde4af55dd1b59f",
+    "semantic_hash": ""
   },
   "CLAUDE.md": {
     "mtime": 1792126600.2260332,
