@@ -222,6 +222,24 @@ Pruebas: `poetry run pytest -q -p no:cacheprovider tests/web/test_personal_impor
 **5 aprobadas**. Comprobación relacionada: importación, bajas y seguridad API:
 **75 aprobadas**, con un aviso preexistente de `Result.tuples()`.
 
+### Verificación del 26/10/2026 - nombres en la importación CSV
+
+Alcance: cambio del formato del CSV administrativo para resolver `tipo_personal`,
+`tipo_menu` y `sector` por nombre, sin modificar los contratos de la API ni las
+pantallas de demostración. Se mantiene la regla de ignorar el sector de los
+Residentes y se rechaza la cabecera anterior basada en IDs.
+
+- Los nombres se normalizan quitando espacios exteriores, agrupando espacios
+  internos e ignorando mayúsculas/minúsculas antes de resolver los catálogos.
+- Los sectores inexistentes o inactivos siguen pasando por las validaciones del
+  servicio existente; no se agregaron migraciones ni cambios de esquema.
+- `tests/core/test_personal_import.py` y `tests/web/test_personal_import_web.py`:
+  **10 pruebas aprobadas**.
+- La comprobación estática de los archivos modificados no reportó errores y
+  `git diff --check` no encontró errores de espacios.
+
+Límite: no se ejecutó la suite completa ni una comprobación contra PostgreSQL.
+
 ### Verificación del 16/10/2026 — seed SQL completo para pgAdmin
 
 Alcance: alternativa de carga manual desde Query Tool, solicitada por el usuario
@@ -305,9 +323,11 @@ No es una evaluación integral ni una declaración de cumplimiento de esos crite
   Conserva cupos, contraseñas, bloqueos, configuración y asociaciones previas de
   Jefes; localiza emails sin distinguir mayúsculas. Un fallo simulado de commit
   revierte todas las altas y conserva los registros anteriores.
-- CSV en `admin/demo/personal_evaluacion.csv`, importado mediante `/staff/import`:
-  cinco filas, dos altas y tres rechazos. Sus IDs corresponden a una base nueva;
-  requieren adaptación si los catálogos del destino tienen otros IDs.
+- La importación CSV administrativa en `/staff/import` acepta la cabecera
+  `dni,nombre,apellido,estado,tipo_personal,tipo_menu,sector` y resuelve los
+  nombres de los catálogos internamente. Ignora mayúsculas/minúsculas y espacios
+  redundantes; el formato anterior basado en IDs se rechaza. Para Residentes el
+  sector informado se ignora y se persiste como NULL.
 - Guía por rol, casos y criterios en `admin/demo/GUIA_DEMOSTRACION.md`, vinculada
   desde `admin/README.md`. Se conserva el comando público `seed-db`.
 - Pruebas: `poetry run pytest -q -p no:cacheprovider --tb=short`: **432 aprobadas**,
