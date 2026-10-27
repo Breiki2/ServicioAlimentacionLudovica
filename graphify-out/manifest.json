@@ -1,16 +1,4 @@
 {
-  "admin/demo/seed_integral_pgadmin.sql": {
-    "mtime": 1792853717.164538,
-    "seen": 1793030109.4968681,
-    "ast_hash": "",
-    "semantic_hash": ""
-  },
-  "admin/migrations/20261016_actualizar_pedidos.sql": {
-    "mtime": 1792853717.164538,
-    "seen": 1793030109.4968743,
-    "ast_hash": "",
-    "semantic_hash": ""
-  },
   "admin/pyproject.toml": {
     "mtime": 1792126600.2410188,
     "seen": 1793030109.4968767,
@@ -829,8 +817,8 @@
   },
   "schema_main.sql": {
     "mtime": 1792126600.2475169,
-    "seen": 1793030109.4970083,
-    "ast_hash": "",
+    "seen": 1793076342.734854,
+    "ast_hash": "9fca10ba227cf792c06d62771fc8f59c",
     "semantic_hash": ""
   },
   "AGENTS.md": {
@@ -856,12 +844,6 @@
     "seen": 1793030109.497012,
     "ast_hash": "8d93430f3ee7fb29c90e61a68e88e0c9",
     "semantic_hash": "8d93430f3ee7fb29c90e61a68e88e0c9"
-  },
-  "admin/demo/GUIA_DEMOSTRACION.md": {
-    "mtime": 1792853717.163777,
-    "seen": 1793030109.4970129,
-    "ast_hash": "d217dc902bf39cf678fd2898d5db7893",
-    "semantic_hash": "d217dc902bf39cf678fd2898d5db7893"
   },
   "admin/src/web/templates/auth/login.html": {
     "mtime": 1793025524.3278832,
@@ -970,24 +952,6 @@
     "seen": 1793030109.4970288,
     "ast_hash": "14d60ab706a889038e3c679abfa800fd",
     "semantic_hash": "14d60ab706a889038e3c679abfa800fd"
-  },
-  "admin/modelo conceptual v3.jpg": {
-    "mtime": 1792126600.2327912,
-    "seen": 1793030109.4970295,
-    "ast_hash": "75357722774d4d1dbcbd086222621b98",
-    "semantic_hash": "75357722774d4d1dbcbd086222621b98"
-  },
-  "admin/modelo f\u00edsico v3.jpg": {
-    "mtime": 1792126600.2348738,
-    "seen": 1793030109.4970317,
-    "ast_hash": "6e79e915388a234e42207a92c00b1a15",
-    "semantic_hash": "6e79e915388a234e42207a92c00b1a15"
-  },
-  "admin/modelo l\u00f3gico v3.jpg": {
-    "mtime": 1792126600.240435,
-    "seen": 1793030109.4970326,
-    "ast_hash": "32ec348506d0628690fb5c95d08c8140",
-    "semantic_hash": "32ec348506d0628690fb5c95d08c8140"
   },
   "admin/static/favicon.webp": {
     "mtime": 1792853717.171219,
