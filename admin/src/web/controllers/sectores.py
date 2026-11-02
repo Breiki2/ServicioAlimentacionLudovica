@@ -30,13 +30,13 @@ def _form_data():
         "jefes": request.form.getlist("jefes"),
     }
 
-
 def _get_sector_or_404(sector_id):
     """Obtiene el sector o corta la petición con 404 si no existe."""
     sector = queries.get_sector_by_id(sector_id)
     if sector is None:
         abort(404)
     return sector
+
 
 
 def _render_form(form, errores, sector=None, status=200):
