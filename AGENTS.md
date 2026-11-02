@@ -130,6 +130,13 @@ Por pedido del usuario, antes de ejecutar cualquier comando se debe reevaluar el
 
 Esta regla no autoriza cambios ajenos a la tarea ni reinicios de base de datos sin una instrucción del usuario. El informe es una lista de trabajo mantenida con evidencia, no una certificación permanente de cumplimiento.
 
+## Regla de trabajo: consulta del grafo de conocimiento (graphify)
+
+El repositorio cuenta con un grafo de conocimiento estructurado en `graphify-out/` (`graph.json`, `graph.html`, `GRAPH_REPORT.md`).
+
+1. **Consulta antes de explorar:** Ante cualquier duda o tarea sobre arquitectura, flujos entre módulos, dependencias o trazabilidad de modelos, el agente **debe consultar primero el grafo** mediante `graphify query "<pregunta>"` (o `graphify path "<A>" "<B>"`, `graphify explain "<nodo>"`, o inspeccionando `graphify-out/graph.json` y `graphify-out/GRAPH_REPORT.md`), antes de hacer búsquedas masivas (`grep`/`find`) o lecturas archivo por archivo a ciegas.
+2. **Actualización incremental:** Al finalizar modificaciones no triviales en el código o modelos, el agente debe ejecutar `graphify update .` (o valerse del hook `post-commit` instalado) para mantener el grafo sincronizado sin costo de tokens.
+
 ## Informe del estado actual y pendientes — revisión 10/10/2026, actualizado 11/10/2026
 
 ### Evaluación general
@@ -215,6 +222,24 @@ Pruebas: `poetry run pytest -q -p no:cacheprovider tests/web/test_personal_impor
 **5 aprobadas**. Comprobación relacionada: importación, bajas y seguridad API:
 **75 aprobadas**, con un aviso preexistente de `Result.tuples()`.
 
+### Verificación del 26/10/2026 - nombres en la importación CSV
+
+Alcance: cambio del formato del CSV administrativo para resolver `tipo_personal`,
+`tipo_menu` y `sector` por nombre, sin modificar los contratos de la API ni las
+pantallas de demostración. Se mantiene la regla de ignorar el sector de los
+Residentes y se rechaza la cabecera anterior basada en IDs.
+
+- Los nombres se normalizan quitando espacios exteriores, agrupando espacios
+  internos e ignorando mayúsculas/minúsculas antes de resolver los catálogos.
+- Los sectores inexistentes o inactivos siguen pasando por las validaciones del
+  servicio existente; no se agregaron migraciones ni cambios de esquema.
+- `tests/core/test_personal_import.py` y `tests/web/test_personal_import_web.py`:
+  **10 pruebas aprobadas**.
+- La comprobación estática de los archivos modificados no reportó errores y
+  `git diff --check` no encontró errores de espacios.
+
+Límite: no se ejecutó la suite completa ni una comprobación contra PostgreSQL.
+
 ### Verificación del 16/10/2026 — seed SQL completo para pgAdmin
 
 Alcance: alternativa de carga manual desde Query Tool, solicitada por el usuario
@@ -298,9 +323,11 @@ No es una evaluación integral ni una declaración de cumplimiento de esos crite
   Conserva cupos, contraseñas, bloqueos, configuración y asociaciones previas de
   Jefes; localiza emails sin distinguir mayúsculas. Un fallo simulado de commit
   revierte todas las altas y conserva los registros anteriores.
-- CSV en `admin/demo/personal_evaluacion.csv`, importado mediante `/staff/import`:
-  cinco filas, dos altas y tres rechazos. Sus IDs corresponden a una base nueva;
-  requieren adaptación si los catálogos del destino tienen otros IDs.
+- La importación CSV administrativa en `/staff/import` acepta la cabecera
+  `dni,nombre,apellido,estado,tipo_personal,tipo_menu,sector` y resuelve los
+  nombres de los catálogos internamente. Ignora mayúsculas/minúsculas y espacios
+  redundantes; el formato anterior basado en IDs se rechaza. Para Residentes el
+  sector informado se ignora y se persiste como NULL.
 - Guía por rol, casos y criterios en `admin/demo/GUIA_DEMOSTRACION.md`, vinculada
   desde `admin/README.md`. Se conserva el comando público `seed-db`.
 - Pruebas: `poetry run pytest -q -p no:cacheprovider --tb=short`: **432 aprobadas**,

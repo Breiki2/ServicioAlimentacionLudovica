@@ -21,11 +21,11 @@ def _crear_catalogos():
     return tipo_fijo.id, menu.id, sector.id
 
 
-def _csv(tipo_personal_id, tipo_menu_id, sector_id):
+def _csv():
     """Construye el archivo de prueba."""
     contenido = (
-        "dni,nombre,apellido,estado,tipo_personal_id,tipo_menu_id,sector_id\n"
-        f"30123456,Ana,Gomez,activo,{tipo_personal_id},{tipo_menu_id},{sector_id}\n"
+        "dni,nombre,apellido,estado,tipo_personal,tipo_menu,sector\n"
+        "30123456,Ana,Gomez,activo,personal fijo,general,laboratorio\n"
     )
     return io.BytesIO(contenido.encode("utf-8"))
 
@@ -48,13 +48,13 @@ def test_importacion_administrativa_no_se_expone_en_api(
 ):
     """La importación del Administrador queda exclusivamente en HTML."""
     with app.app_context():
-        tipo_id, menu_id, sector_id = _crear_catalogos()
+        _crear_catalogos()
 
     client = app.test_client()
     respuesta = client.post(
         "/api/personnel/import",
         headers=bearer_headers(usuarios_api["Servicio de Alimentación"]),
-        data={"archivo": (_csv(tipo_id, menu_id, sector_id), "personal.csv")},
+        data={"archivo": (_csv(), "personal.csv")},
         content_type="multipart/form-data",
     )
 
@@ -65,13 +65,13 @@ def test_importacion_administrativa_no_se_expone_en_api(
 def test_pantalla_html_muestra_informe(app):
     """La pantalla administrativa permite cargar el archivo y muestra el resumen."""
     with app.app_context():
-        tipo_id, menu_id, sector_id = _crear_catalogos()
+        _crear_catalogos()
 
     client = app.test_client()
     _sesion_admin(client)
     respuesta = client.post(
         "/staff/import",
-        data={"archivo": (_csv(tipo_id, menu_id, sector_id), "personal.csv")},
+        data={"archivo": (_csv(), "personal.csv")},
         content_type="multipart/form-data",
     )
 
@@ -127,11 +127,11 @@ def test_pantalla_html_muestra_listado_y_alta(app):
 def test_pantalla_html_identifica_personas_no_importadas(app):
     """El informe explica que las filas rechazadas no fueron importadas."""
     with app.app_context():
-        tipo_id, menu_id, _sector_id = _crear_catalogos()
+        _tipo_id, _menu_id, _sector_id = _crear_catalogos()
 
     contenido = (
-        "dni,nombre,apellido,estado,tipo_personal_id,tipo_menu_id,sector_id\n"
-        f"30123456,Ana,Gomez,activo,{tipo_id},{menu_id},\n"
+        "dni,nombre,apellido,estado,tipo_personal,tipo_menu,sector\n"
+        "30123456,Ana,Gomez,activo,residente,general,laboratorio\n"
     )
     client = app.test_client()
     _sesion_admin(client)

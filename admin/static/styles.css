@@ -1477,6 +1477,19 @@ a:hover {
     margin-bottom: 1.5rem;
 }
 
+.login-card__badge {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    padding: 0.2rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-primary);
+    background-color: var(--color-primary-light);
+    border-radius: 999px;
+}
+
 .login-card__title {
     margin: 0 0 0.5rem;
     font-size: 1.625rem;
@@ -1594,22 +1607,8 @@ a:hover {
     }
 
     .login-footer {
-        text-align: right;
+        text-align: left;
     }
-
-    .login-card__badge {
-    display: inline-block;
-    margin-bottom: 0.5rem;
-    padding: 0.2rem 0.625rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--color-primary);
-    background-color: var(--color-primary-light);
-    border-radius: 999px;
-}
-
 }
 
 /* Botón de cierre de sesión

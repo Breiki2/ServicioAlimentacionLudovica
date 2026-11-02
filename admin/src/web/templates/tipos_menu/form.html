@@ -43,7 +43,7 @@
             <div class="form__actions">
                 <a class="btn btn--secondary" href="{{ url_for('.index') }}">Volver al listado</a>
                 {% if tipo_menu %}
-                <a class="btn btn--danger" href="{{ url_for('.confirm_delete', tipo_menu_id=tipo_menu.id) }}">Eliminar o desactivar</a>
+                <a class="btn btn--danger" href="{{ url_for('.confirm_delete', tipo_menu_id=tipo_menu.id) }}">Eliminar</a>
                 {% endif %}
                 <button class="btn" type="submit">{{ "Guardar cambios" if tipo_menu else "Crear tipo de menú" }}</button>
             </div>

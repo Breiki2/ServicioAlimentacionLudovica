@@ -11,11 +11,15 @@
 <section class="card" aria-labelledby="formato-titulo">
     <h2 id="formato-titulo">Formato del archivo</h2>
     <p>El archivo debe ser CSV UTF-8, separado por comas, con esta cabecera:</p>
-    <code>dni,nombre,apellido,estado,tipo_personal_id,tipo_menu_id,sector_id</code>
+    <code>dni,nombre,apellido,estado,tipo_personal,tipo_menu,sector</code>
+    <p> </p>
+    <p class="form__hint"> El estado debe ser <strong>activo</strong> o <strong>inactivo</strong>.</p>
     <p class="form__hint">
-        El sector es obligatorio para Personal Fijo. Para Residentes, cualquier valor
-        informado en sector_id se descarta y se guarda como NULL.
-        El estado debe ser <code>activo</code> o <code>inactivo</code>.
+        Se recomienda escribir todos los nombres de tipos y sectores en minúsculas, sin tildes y con un solo espacio,
+        por ejemplo: <strong>personal fijo</strong> o <strong> quirofano</strong>.
+    </p>
+    <p class="form__hint">
+        El sector es obligatorio para personal fijo. Para residentes, cualquier valor informado en sector será ignorado.
     </p>
 </section>
 

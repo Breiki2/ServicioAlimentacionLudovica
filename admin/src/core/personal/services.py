@@ -4,6 +4,7 @@ CSV.
 
 import csv
 import io
+import unicodedata
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -17,6 +18,9 @@ from core.constants import (
 )
 from core.models.jefe_sector import jefes_sector
 from core.models.personal import Personal
+from core.models.sector import Sector
+from core.models.tipo_menu import TipoMenu
+from core.models.tipo_personal import TipoPersonal
 from core.personal import queries
 from core.personal.queries import (
     find_personal_by_id,
@@ -39,9 +43,9 @@ CSV_COLUMNAS_PERSONAL = (
     "nombre",
     "apellido",
     "estado",
-    "tipo_personal_id",
-    "tipo_menu_id",
-    "sector_id",
+    "tipo_personal",
+    "tipo_menu",
+    "sector",
 )
 
 
@@ -574,6 +578,7 @@ def importar_personal_csv(archivo):
         "rechazados": 0,
         "rechazos": [],
     }
+    catalogos = _catalogos_para_importacion()
 
     for numero_linea, valores in filas:
         informe["procesados"] += 1
@@ -587,16 +592,20 @@ def importar_personal_csv(archivo):
             continue
 
         datos = dict(zip(CSV_COLUMNAS_PERSONAL, valores))
+        datos_resueltos, errores_resolucion = _resolver_fila_csv(
+            datos, catalogos
+        )
         try:
             _, errores = crear_personal(
-                datos["dni"],
-                datos["nombre"],
-                datos["apellido"],
-                datos["estado"],
-                datos["tipo_personal_id"],
-                datos["tipo_menu_id"],
-                datos["sector_id"],
+                datos_resueltos["dni"],
+                datos_resueltos["nombre"],
+                datos_resueltos["apellido"],
+                datos_resueltos["estado"],
+                datos_resueltos["tipo_personal_id"],
+                datos_resueltos["tipo_menu_id"],
+                datos_resueltos["sector_id"],
             )
+            errores.update(errores_resolucion)
         except Exception:
             # La sesión debe quedar limpia para que un problema aislado no
             # impida intentar las filas posteriores.
@@ -613,6 +622,79 @@ def importar_personal_csv(archivo):
 
     informe["rechazados"] = len(informe["rechazos"])
     return informe
+
+
+def _normalizar_nombre_csv(valor):
+    """Normaliza un nombre de catálogo, también sin tildes."""
+    texto = unicodedata.normalize("NFD", valor.strip().casefold())
+    texto = "".join(
+        caracter
+        for caracter in texto
+        if unicodedata.category(caracter) != "Mn"
+    )
+    return " ".join(texto.split())
+
+
+def _catalogos_para_importacion():
+    """Carga los catálogos necesarios para resolver nombres del CSV."""
+    tipos_personal = db.session.scalars(
+        select(TipoPersonal).order_by(TipoPersonal.id)
+    )
+    tipos_menu = db.session.scalars(select(TipoMenu).order_by(TipoMenu.id))
+    sectores = db.session.scalars(
+        select(Sector)
+        .where(Sector.fecha_eliminacion.is_(None))
+        .order_by(Sector.id)
+    )
+    return {
+        "tipo_personal": {
+            _normalizar_nombre_csv(tipo.nombre): tipo for tipo in tipos_personal
+        },
+        "tipo_menu": {
+            _normalizar_nombre_csv(menu.nombre): menu for menu in tipos_menu
+        },
+        "sector": {
+            _normalizar_nombre_csv(sector.nombre): sector for sector in sectores
+        },
+    }
+
+
+def _resolver_fila_csv(datos, catalogos):
+    """Convierte nombres de catálogo de una fila CSV a IDs internos."""
+    nombre_tipo = _normalizar_nombre_csv(datos["tipo_personal"])
+    nombre_menu = _normalizar_nombre_csv(datos["tipo_menu"])
+    nombre_sector = _normalizar_nombre_csv(datos["sector"])
+    tipo_personal = catalogos["tipo_personal"].get(nombre_tipo)
+    tipo_menu = catalogos["tipo_menu"].get(nombre_menu)
+    sector = catalogos["sector"].get(nombre_sector)
+    errores = {}
+
+    if nombre_tipo and tipo_personal is None:
+        errores["tipo_personal_id"] = MSG_TIPO_PERSONAL_INEXISTENTE
+    if nombre_menu and tipo_menu is None:
+        errores["tipo_menu_id"] = MSG_TIPO_MENU_INEXISTENTE
+
+    es_residente = tipo_personal and (
+        _normalizar_nombre_csv(tipo_personal.nombre)
+        == _normalizar_nombre_csv(TIPO_PERSONAL_RESIDENTE)
+    )
+    if es_residente:
+        sector_id = None
+    elif nombre_sector and sector is None:
+        errores["sector_id"] = "El sector seleccionado no existe."
+        sector_id = None
+    else:
+        sector_id = sector.id if sector else datos["sector"]
+
+    return {
+        "dni": datos["dni"],
+        "nombre": datos["nombre"],
+        "apellido": datos["apellido"],
+        "estado": datos["estado"],
+        "tipo_personal_id": tipo_personal.id if tipo_personal else None,
+        "tipo_menu_id": tipo_menu.id if tipo_menu else None,
+        "sector_id": sector_id,
+    }, errores
 
 
 def _agregar_rechazo(informe, numero_linea, dni, motivos):
