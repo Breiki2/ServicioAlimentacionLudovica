@@ -1,0 +1,64 @@
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+
+import * as authService from '@/services/authService'
+import type { Usuario } from '@/services/authService'
+
+// sessionStorage: sobrevive a recargas (kiosco) pero no a cerrar la pestaña, y no
+// se comparte entre pestañas. Riesgo: legible por JS ante un XSS (ver README).
+const CLAVE_TOKEN = 'ludovica.token'
+
+function leerToken(): string | null {
+  try {
+    return sessionStorage.getItem(CLAVE_TOKEN)
+  } catch {
+    return null
+  }
+}
+
+function guardarToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(CLAVE_TOKEN, token)
+    else sessionStorage.removeItem(CLAVE_TOKEN)
+  } catch {
+    // Sin almacenamiento disponible: el token vive solo en memoria.
+  }
+}
+
+export const useAuthStore = defineStore('auth', () => {
+  const token = ref<string | null>(leerToken())
+  const usuario = ref<Usuario | null>(null)
+
+  const autenticado = computed(() => token.value !== null)
+
+  async function login(email: string, password: string): Promise<Usuario> {
+    const respuesta = await authService.login(email, password)
+    token.value = respuesta.token
+    guardarToken(respuesta.token)
+    usuario.value = await authService.obtenerUsuarioActual()
+    return usuario.value
+  }
+
+  async function cargarUsuario(): Promise<Usuario | null> {
+    if (!token.value) return null
+    usuario.value ??= await authService.obtenerUsuarioActual()
+    return usuario.value
+  }
+
+  /** Limpia la sesión local sin llamar a la API (p. ej. ante un 401). */
+  function cerrarSesionLocal(): void {
+    token.value = null
+    usuario.value = null
+    guardarToken(null)
+  }
+
+  async function logout(): Promise<void> {
+    try {
+      if (token.value) await authService.logout()
+    } finally {
+      cerrarSesionLocal()
+    }
+  }
+
+  return { token, usuario, autenticado, login, cargarUsuario, cerrarSesionLocal, logout }
+})

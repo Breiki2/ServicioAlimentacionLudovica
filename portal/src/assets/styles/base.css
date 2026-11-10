@@ -1,0 +1,122 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: var(--color-hueso);
+  color: var(--color-tinta);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--color-bosque);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+a {
+  color: var(--color-ludovica);
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ludovica);
+  outline-offset: 2px;
+}
+
+/* Palabra destacada de los titulares (DESIGN.md): una por titular. */
+.destacado {
+  font-style: italic;
+  font-weight: 500;
+  color: var(--color-ludovica);
+}
+
+.contenedor {
+  width: 100%;
+  max-width: var(--page-max-width);
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--touch-target);
+  padding: 12px 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-buttons);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color var(--transition),
+    border-color var(--transition);
+}
+
+.boton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.boton--primario {
+  background-color: var(--color-ludovica);
+  color: var(--color-hueso);
+}
+
+.boton--primario:not(:disabled):hover {
+  background-color: var(--color-bosque);
+}
+
+.boton--menta {
+  background-color: var(--color-menta);
+  color: var(--color-pino);
+}
+
+.boton--menta:not(:disabled):hover {
+  background-color: var(--color-menta-hover);
+}
+
+.boton--secundario {
+  background-color: transparent;
+  border-color: var(--color-piedra);
+  color: var(--color-tinta);
+}
+
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -1,0 +1,109 @@
+/* Tokens del portal. Fuente: portal/Design/DESIGN.md.
+   Los verdes y semánticos coinciden con admin/static/styles.css. */
+
+:root {
+  --color-pino: #0a2e2c;
+  --color-bosque: #10504e;
+  --color-menta: #5cc2ba;
+  --color-menta-hover: #8fdcd5;
+  --color-ludovica: #176b68;
+  --color-salvia: #86b5ae;
+  --color-pizarra: #3a5254;
+  --color-musgo-gris: #4e5d64;
+  --color-piedra: #7a8a92;
+  --color-tinta: #1f2a30;
+  --color-hueso: #fafcfb;
+  --color-plata: #d5dcdf;
+  --color-neblina: #b9c6c8;
+  --color-rocio: #eaf5ee;
+  --color-brote: #f1f8f6;
+  --color-niebla-menta: #e8f4f3;
+  --color-menta-palida: #d3eeea;
+  --color-ambar: #ffd98a;
+  --color-input: #ffffff;
+
+  --color-success: #1e6e40;
+  --color-warning: #ed9b24;
+  --color-error: #b42318;
+  --color-info: #1a5fb4;
+
+  /* Una sola familia en todo el portal; la jerarquía la dan peso, tamaño y tracking. */
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+
+  --text-caption: 12px;
+  --text-body-sm: 14px;
+  --text-body: 16px;
+  --text-subheading: 18px;
+  --text-heading-sm: 22px;
+  --text-heading: 32px;
+  --text-heading-lg: clamp(32px, 4vw, 43px);
+  --text-display: clamp(36px, 5.5vw, 60px);
+  --text-display-xl: clamp(43px, 6.5vw, 69px);
+
+  --page-max-width: 1200px;
+  --section-gap: 75px;
+  --card-padding: 30px;
+  --element-gap: 10px;
+  --touch-target: 2.75rem;
+  --kiosk-target: 3rem;
+
+  --radius-cards: 10px;
+  --radius-inputs: 10px;
+  --radius-buttons: 26px;
+  --radius-pills: 200px;
+
+  --shadow-menu: 0 8px 24px rgb(10 46 44 / 12%);
+  --transition: 180ms ease;
+
+  color-scheme: light;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --section-gap: 40px;
+    --card-padding: 20px;
+  }
+}
+
+:root[data-theme='dark'] {
+  --color-hueso: #0f1719;
+  --color-brote: #172124;
+  --color-rocio: #1c282b;
+  --color-niebla-menta: #173b39;
+  --color-pino: #051716;
+  --color-tinta: #e6edef;
+  --color-musgo-gris: #a3b3b9;
+  --color-plata: #2a383c;
+  --color-ludovica: #5cc2ba;
+  --color-bosque: #8fdcd5;
+  --color-salvia: #4a7f79;
+  --color-input: #172124;
+  --color-success: #6fd39a;
+  --color-warning: #f0b054;
+  --color-error: #f2867a;
+  --color-info: #7fb4f0;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --color-hueso: #0f1719;
+    --color-brote: #172124;
+    --color-rocio: #1c282b;
+    --color-niebla-menta: #173b39;
+    --color-pino: #051716;
+    --color-tinta: #e6edef;
+    --color-musgo-gris: #a3b3b9;
+    --color-plata: #2a383c;
+    --color-ludovica: #5cc2ba;
+    --color-bosque: #8fdcd5;
+    --color-salvia: #4a7f79;
+    --color-input: #172124;
+    --color-success: #6fd39a;
+    --color-warning: #f0b054;
+    --color-error: #f2867a;
+    --color-info: #7fb4f0;
+    color-scheme: dark;
+  }
+}

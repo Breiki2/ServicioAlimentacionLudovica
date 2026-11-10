@@ -1,0 +1,220 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
+
+import {
+  ROL_JEFE_SERVICIO,
+  ROL_SERVICIO_ALIMENTACION,
+  type Rol,
+} from '@/constants/roles'
+import logo from '@/assets/img/logo-ludovica.webp'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
+
+// Ocultar opciones es solo visual: los permisos los controlan los guards y la API.
+const OPCIONES: { to: string; texto: string; roles: Rol[] }[] = [
+  { to: '/pedidos', texto: 'Pedidos', roles: [ROL_JEFE_SERVICIO] },
+  { to: '/autorizacion', texto: 'Autorización', roles: [ROL_SERVICIO_ALIMENTACION] },
+  { to: '/reportes', texto: 'Reportes', roles: [ROL_SERVICIO_ALIMENTACION] },
+]
+
+const opciones = computed(() =>
+  OPCIONES.filter((o) => auth.usuario && o.roles.includes(auth.usuario.rol)),
+)
+
+async function cerrarSesion(): Promise<void> {
+  try {
+    await auth.logout()
+  } catch {
+    // El interceptor HTTP ya avisó el error; la sesión local quedó limpia.
+  } finally {
+    // La sesión local ya se limpió aunque la API haya fallado.
+    router.push({ name: 'login' })
+  }
+}
+</script>
+
+<template>
+  <div class="app">
+    <header class="barra">
+      <div class="barra__interior contenedor">
+        <RouterLink to="/" class="marca">
+          <img :src="logo" alt="" width="32" height="32" class="marca__logo" />
+          <span>Hospital de Niños Sor María Ludovica</span>
+        </RouterLink>
+
+        <nav class="menu" aria-label="Navegación principal">
+          <RouterLink
+            v-for="opcion in opciones"
+            :key="opcion.to"
+            :to="opcion.to"
+            class="menu__enlace"
+            active-class="menu__enlace--activo"
+          >
+            {{ opcion.texto }}
+          </RouterLink>
+        </nav>
+
+        <div v-if="auth.usuario" class="cuenta">
+          <p class="cuenta__datos">
+            <span class="cuenta__nombre">{{ auth.usuario.nombre }} {{ auth.usuario.apellido }}</span>
+            <span class="cuenta__rol">
+              {{ auth.usuario.rol }}<template v-if="auth.usuario.sector">
+                · {{ auth.usuario.sector.nombre }}</template
+              >
+            </span>
+          </p>
+          <button type="button" class="boton boton--fantasma" @click="cerrarSesion">
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="contenido contenedor">
+      <RouterView />
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.barra {
+  background-color: var(--color-pino);
+  color: #fafcfb;
+}
+
+.barra__interior {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  min-height: 64px;
+  padding-block: 8px;
+}
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: inherit;
+  text-decoration: none;
+}
+
+.marca__logo {
+  flex: none;
+  padding: 3px;
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+.menu {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+
+.menu__enlace {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding-inline: 12px;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  opacity: 0.85;
+  border-bottom: 2px solid transparent;
+}
+
+.menu__enlace:hover,
+.menu__enlace--activo {
+  opacity: 1;
+  border-bottom-color: var(--color-menta);
+}
+
+.cuenta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.cuenta__datos {
+  display: grid;
+  margin: 0;
+  text-align: right;
+  line-height: 1.3;
+}
+
+.cuenta__nombre {
+  font-weight: 500;
+}
+
+.cuenta__rol {
+  font-size: var(--text-caption);
+  color: rgb(250 252 251 / 75%); /* Salvia oscura no llega a 4.5:1 sobre Pino */
+}
+
+.boton--fantasma {
+  padding-inline: 16px;
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.contenido {
+  flex: 1;
+  padding-block: 32px;
+}
+
+/* Móvil: el menú pasa a una barra inferior fija. */
+@media (max-width: 767px) {
+  .menu {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    justify-content: space-around;
+    background-color: var(--color-pino);
+    border-top: 1px solid rgb(255 255 255 / 12%);
+  }
+
+  .menu__enlace {
+    flex: 1;
+    justify-content: center;
+    border-bottom: 0;
+    border-top: 2px solid transparent;
+  }
+
+  .menu__enlace--activo {
+    border-top-color: var(--color-menta);
+  }
+
+  /* Nombre, rol y sector siguen visibles (requisito), en una segunda fila. */
+  .cuenta {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .cuenta__datos {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .contenido {
+    padding-bottom: calc(var(--touch-target) + 32px);
+  }
+}
+</style>
