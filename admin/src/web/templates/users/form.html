@@ -22,7 +22,7 @@
 
             <div class="form__field">
                 <label for="dni">DNI <span aria-hidden="true">*</span></label>
-                <input id="dni" name="dni" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="15" required
+                <input id="dni" name="dni" type="text" inputmode="numeric" pattern="[0-9]+" minlength="7" maxlength="8" required
                        value="{{ form.dni or '' }}"
                        {% if errores and errores.dni %}aria-invalid="true" aria-describedby="dni-error"{% endif %}>
                 <p class="form__hint" id="dni-hint">Solo números, sin puntos ni espacios.</p>
