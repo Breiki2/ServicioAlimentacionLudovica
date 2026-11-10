@@ -5,3 +5,4 @@ skills-lock.json
 
 package.json
 pnpm-lock.yaml
+node_modules/
