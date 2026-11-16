@@ -2,6 +2,7 @@
 import { useRoute, useRouter } from 'vue-router'
 
 import { useConfigStore } from '@/stores/config'
+import ThemeToggle from '@/components/ThemeToggle.vue'
 
 const config = useConfigStore()
 const route = useRoute()
@@ -17,6 +18,7 @@ function reintentar(): void {
 
 <template>
   <main class="mantenimiento">
+    <div class="mantenimiento__controles"><ThemeToggle /></div>
     <h1 class="mantenimiento__titulo">Sistema en <em class="destacado-oscuro">mantenimiento</em></h1>
     <p class="mantenimiento__mensaje">
       {{ config.mensajeMantenimiento || 'Estamos realizando tareas de mantenimiento.' }}
@@ -27,6 +29,7 @@ function reintentar(): void {
 
 <style scoped>
 .mantenimiento {
+  position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
@@ -38,6 +41,8 @@ function reintentar(): void {
   color: #fafcfb;
   text-align: center;
 }
+
+.mantenimiento__controles { position: fixed; top: 16px; right: 16px; }
 
 .mantenimiento__titulo {
   color: inherit;

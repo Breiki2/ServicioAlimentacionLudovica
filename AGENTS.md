@@ -333,6 +333,30 @@ fila fue rechazada y mostrando el motivo de no importación.
 | CRI-22 | cumple en el alcance comprobado | La pantalla conserva el resumen CSV y diferencia claramente filas importadas de personas no importadas con sus motivos. 5 pruebas web focalizadas pasan. | No se comprobó el flujo contra PostgreSQL. |
 | CRI-23 | parcial | El botón de retiro reutiliza la baja lógica existente y conserva el historial según corresponda. | Falta comprobación integral de nuevos pedidos e históricos en PostgreSQL. |
 
+### Verificación HU-08 a HU-11 — personal del Jefe de Servicio en el portal (16/11/2026)
+
+Se implementó en Pedidos la consulta paginada del personal activo que la API habilita para el Jefe (Personal Fijo de su sector y Residentes), con tipo de menú, alta y edición inline y retiro con confirmación. Solo se muestran acciones de gestión para Personal Fijo. El backend fuerza el sector al crear y valida el alcance al editar o retirar. La ficha valida DNI, nombre, apellido y menú en cliente y muestra errores/conflictos de la API.
+
+Comprobación: `npm run build` en `portal/` pasó (type-check y bundle de producción); `git diff --check` no reportó errores. No se ejecutaron pruebas automatizadas ni se verificó el flujo en navegador o contra una API real.
+
+Alcance de rúbrica: Etapa 2 CRI-18 queda parcial porque se implementó únicamente la gestión de personal de estas historias, no el flujo completo de carga de pedidos; no se evaluaron otras HU. Etapa 1 CRI-19, CRI-21 y CRI-23 conservan sus estados y límites registrados para la administración/API; esta vista no agrega búsqueda y no certifica reglas históricas. CRI-34 conserva pendiente la verificación integral en PostgreSQL indicada arriba.
+
+Corrección posterior de HU-08: se quitó el filtro de tipo Personal Fijo del listado, que excluía Residentes activos aunque la API los incluye en el alcance del Jefe. `npm run build` pasó después de la corrección; sigue pendiente la comprobación interactiva con datos reales.
+
+### Ajuste visual de personal y tema global del portal (16/11/2026)
+
+Pedidos permite filtrar el listado activo por todos, Personal Fijo o Residente; ambas categorías tienen etiqueta visible y solo el Personal Fijo ofrece edición/retiro. Se pulieron las filas y el filtro para distinguir mejor cada registro. El tema persistente usa la clave compartida `ludovica-tema`, respeta el modo del sistema y sincroniza `data-theme` con `.dark` para los tokens shadcn. El toggle está disponible en layout autenticado, kiosco, login, mantenimiento y página no encontrada.
+
+Comprobación: `npm run build` pasó (type-check y bundle) y `git diff --check` no reportó errores. CRI-03, CRI-04, CRI-13 y CRI-18 de Etapa 2 siguen parciales: no se hizo revisión visual interactiva ni se completaron los demás requisitos de esos criterios.
+
+Corrección de alineamiento: las filas de personal usan tres columnas de igual ancho; identidad queda a la izquierda, menú centrado y acciones a la derecha. La confirmación de retiro permanece dentro de su columna. `npm run build` y `git diff --check` pasaron. No se comprobó visualmente en navegador.
+
+### Corrección del login con correo del portal (16/11/2026)
+
+El formulario ahora llama al store de autenticación, que usa `POST /api/auth/login` y `GET /api/auth/me`; conserva rutas internas de retorno o usa la ruta inicial del rol. La vista presenta errores 400/401 y usa mensajes globales para 403 y fallos de red/servidor. Si falla `/me` después de recibir el token, se limpia la sesión local. Se quitó el acceso Google deshabilitado; no se implementó autenticación Google. La solicitud de navegador a `/auth/login` en `localhost:5173` permitió identificar que faltaba `portal/.env`; se creó el archivo ignorado por Git con `VITE_API_URL=http://localhost:5000/api`.
+
+Comprobación: `npm run build` en `portal/` pasó (type-check y bundle). Una consulta a `localhost:5000/api/auth/login` recibió respuesta JSON 401 y cabecera CORS para `localhost:5173`, confirmando que Flask responde en ese origen; no se probó el POST con credenciales ni el flujo en navegador. Hay que reiniciar Vite para que cargue el `.env`. Etapa 2 CRI-08 y CRI-10 siguen parciales hasta probar la sesión e incluyen Google en el alcance completo de la rúbrica; CRI-11/12 y Etapa 1 CRI-31/32 no se reevaluaron integralmente.
+
 Pruebas: `poetry run pytest -q -p no:cacheprovider tests/web/test_personal_import_web.py`:
 **5 aprobadas**. Comprobación relacionada: importación, bajas y seguridad API:
 **75 aprobadas**, con un aviso preexistente de `Result.tuples()`.
