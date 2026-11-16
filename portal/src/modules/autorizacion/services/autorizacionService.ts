@@ -15,6 +15,10 @@ export const crearCupo = (cuerpo: unknown) => http.post('/quotas', cuerpo)
 export const modificarCupo = (id: number, cuerpo: unknown) => http.put(`/quotas/${id}`, cuerpo)
 
 export const listarSectores = (params?: Parametros) => http.get('/sectors', { params })
+export const listarTiposComida = () => http.get('/meal-types')
+export const listarTiposPersonal = () => http.get('/personnel-types')
+export const listarPersonal = (params?: Parametros) => http.get('/personnel', { params })
+export const generarAlmuerzosResidentes = (cuerpo: { fecha_inicio: string; fecha_fin: string; excluidos: number[] }) => http.post('/resident-lunches', cuerpo)
 export const listarTiposMenu = () => http.get('/menu-types')
 export const resumenAutorizaciones = (params?: Parametros) =>
   http.get('/summaries/authorizations', { params })
