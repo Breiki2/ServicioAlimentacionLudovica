@@ -75,12 +75,22 @@ const dialogoRechazo = ref(false)
 const MOTIVO_MIN = 3
 const MOTIVO_MAX = 255
 
-// Solo se autorizan pedidos pendientes de hoy o de fechas futuras (la API lo vuelve a validar).
-const editando = computed(() =>
-  !!pedido.value
-  && !pedido.value.solo_lectura
-  && pedido.value.estado.nombre.trim().toLowerCase() === 'confirmado',
+const estado = computed(() => pedido.value?.estado.nombre.trim().toLowerCase() ?? '')
+// Pendientes de hoy o de fechas futuras: se autorizan o rechazan (la API lo vuelve a validar).
+const pendiente = computed(() => !!pedido.value && !pedido.value.solo_lectura && estado.value === 'confirmado')
+// Autorizados de hoy o futuro sin entregas: se pueden corregir.
+const corregible = computed(() =>
+  !!pedido.value && !pedido.value.solo_lectura && estado.value === 'autorizado' && !pedido.value.tiene_entregas,
 )
+/** Motivo por el que un pedido autorizado ya no admite corrección. */
+const motivoSinCorreccion = computed(() => {
+  if (!pedido.value || estado.value !== 'autorizado' || corregible.value) return ''
+  return pedido.value.tiene_entregas
+    ? 'La autorización no se puede corregir porque ya hay comidas entregadas.'
+    : 'La autorización no se puede corregir porque el pedido es de un día anterior.'
+})
+const corrigiendo = ref(false)
+const editando = computed(() => pendiente.value || (corregible.value && corrigiendo.value))
 /** Totales de lo pedido contra lo que quedaría autorizado con las decisiones actuales. */
 const resumenDecisiones = computed(() => {
   const porComida = new Map<string, { nombre: string; pedidas: number; aAutorizar: number }>()
@@ -144,6 +154,11 @@ function reiniciarDecisiones() {
   errorEnvio.value = ''
 }
 
+function cancelarCorreccion() {
+  corrigiendo.value = false
+  reiniciarDecisiones()
+}
+
 function marcar(filtro: (solicitud: SolicitudDetalle) => boolean, valor: boolean) {
   for (const solicitud of pedido.value?.solicitudes ?? []) {
     if (filtro(solicitud)) decisiones.value[solicitud.solicitud_id] = valor
@@ -171,12 +186,15 @@ async function enviar() {
     pedido.value = respuesta.data.pedido
     reiniciarDecisiones()
     const cantidades = respuesta.data.pedido.cantidades_autorizadas
-    mensajes.mostrar('success', `Autorización registrada: ${cantidades.total} de ${respuesta.data.pedido.cantidades_pedidas.total} comidas autorizadas.`)
+    const accion = corrigiendo.value ? 'Autorización corregida' : 'Autorización registrada'
+    corrigiendo.value = false
+    mensajes.mostrar('success', `${accion}: ${cantidades.total} de ${respuesta.data.pedido.cantidades_pedidas.total} comidas autorizadas.`)
   } catch (causa) {
     const api = causa as ApiError
     if (api.status === 409) {
       // El pedido cambió (otro usuario o el Jefe): se informa y se recarga la versión actual.
       mensajes.mostrar('warning', api.mensaje)
+      corrigiendo.value = false
       await cargar()
     } else if (api.status === 400) {
       errorEnvio.value = api.mensaje
@@ -308,8 +326,17 @@ onMounted(cargar)
         </section>
       </div>
 
+      <p v-if="motivoSinCorreccion" class="aviso aviso--lectura" role="note">
+        <LockIcon aria-hidden="true" /> {{ motivoSinCorreccion }}
+      </p>
+      <section v-if="corregible && !corrigiendo" class="bloque" aria-labelledby="titulo-corregir">
+        <h2 id="titulo-corregir">Corregir autorización</h2>
+        <p class="ayuda">Podés cambiar las decisiones mientras no haya entregas. Lo pedido no se modifica y cada cambio queda registrado con tu usuario, la fecha y la hora.</p>
+        <Button variant="outline" class="control-tactil" type="button" @click="corrigiendo = true">Corregir autorización</Button>
+      </section>
+
       <section v-if="editando" class="bloque bloque--decision" aria-labelledby="titulo-autorizar">
-        <h2 id="titulo-autorizar">Autorizar solicitudes</h2>
+        <h2 id="titulo-autorizar">{{ corrigiendo ? 'Corregir decisiones' : 'Autorizar solicitudes' }}</h2>
         <p class="ayuda">Marcá en la tabla qué comidas se autorizan, o usá un acceso rápido. Las que queden sin marcar se registran como no autorizadas.</p>
         <div class="acciones" role="group" aria-label="Accesos rápidos">
           <Button variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="marcar((s) => s.condicion === 'regular', true)">Autorizar regulares</Button>
@@ -331,15 +358,18 @@ onMounted(cargar)
           </div>
         </div>
         <p v-if="errorEnvio" class="aviso aviso--error" role="alert">{{ errorEnvio }}</p>
-        <Button class="control-tactil confirmar" type="button" :disabled="enviando" @click="dialogoAbierto = true">
-          {{ enviando ? 'Registrando…' : 'Confirmar autorización' }}
-        </Button>
+        <div class="acciones">
+          <Button class="control-tactil confirmar" type="button" :disabled="enviando" @click="dialogoAbierto = true">
+            {{ enviando ? 'Registrando…' : corrigiendo ? 'Confirmar corrección' : 'Confirmar autorización' }}
+          </Button>
+          <Button v-if="corrigiendo" variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="cancelarCorreccion">Cancelar corrección</Button>
+        </div>
       </section>
 
       <AlertDialog v-model:open="dialogoAbierto">
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Confirmar la autorización?</AlertDialogTitle>
+            <AlertDialogTitle>{{ corrigiendo ? '¿Confirmar la corrección?' : '¿Confirmar la autorización?' }}</AlertDialogTitle>
             <AlertDialogDescription>
               Se autorizarán {{ resumenDecisiones.aAutorizar }} de {{ resumenDecisiones.pedidas }} comidas pedidas de {{ pedido.sector.nombre }} para el {{ formatearFecha(pedido.fecha_pedido.slice(0, 10)) }}.
               Las {{ resumenDecisiones.pedidas - resumenDecisiones.aAutorizar }} restantes quedarán como no autorizadas.
@@ -355,7 +385,7 @@ onMounted(cargar)
         </AlertDialogContent>
       </AlertDialog>
 
-      <section v-if="editando" class="bloque" aria-labelledby="titulo-rechazar">
+      <section v-if="pendiente" class="bloque" aria-labelledby="titulo-rechazar">
         <h2 id="titulo-rechazar">Rechazar pedido completo</h2>
         <form class="rechazo" novalidate @submit.prevent="solicitarRechazo">
           <div class="campo">

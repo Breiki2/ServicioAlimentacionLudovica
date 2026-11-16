@@ -481,3 +481,86 @@ def test_rechazo_con_version_vieja_responde_409(
          "fecha_modificacion": _version(app, usuarios_api, bearer_headers, pedido.id)},
     )
     assert respuesta.status_code == 200
+
+
+def test_corrige_autorizacion_y_conserva_historial_y_pedido(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Un pedido autorizado de hoy sin entregas se corrige; solo se registra lo que cambia."""
+    datos = crear_pedido(estado="Autorizado")
+    _autorizar(usuarios_api, datos["solicitudes"], (True, True, False))
+    pedido_id = datos["pedido"].id
+    version = _version(app, usuarios_api, bearer_headers, pedido_id)
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido_id,
+        _cuerpo(datos["solicitudes"], (True, False, True), version),
+    )
+    assert respuesta.status_code == 200, respuesta.json
+    assert "corregida" in respuesta.json["message"]
+    pedido = respuesta.json["pedido"]
+    assert pedido["estado"]["nombre"] == "Autorizado"
+    assert pedido["cantidades_pedidas"]["total"] == 3
+    assert pedido["cantidades_autorizadas"]["total"] == 2
+
+    db.session.expire_all()
+    historial = db.session.scalars(
+        select(Autorizacion).order_by(Autorizacion.id)
+    ).all()
+    # 3 decisiones originales + 2 correcciones (la primera no cambió).
+    assert len(historial) == 5
+    assert [(a.solicitud_id, a.autorizada) for a in historial[3:]] == [
+        (datos["solicitudes"][1].id, False),
+        (datos["solicitudes"][2].id, True),
+    ]
+    assert all(
+        a.user_id == usuarios_api[ROL_SERVICIO_ALIMENTACION]
+        and a.fecha_autorizacion for a in historial[3:]
+    )
+
+
+@pytest.mark.parametrize(
+    "dias,estado,entregar,error",
+    [
+        (0, "Autorizado", True, "entregadas"),
+        (-1, "Autorizado", False, "anteriores"),
+        (0, "Rechazado", False, "rechazado"),
+    ],
+)
+def test_no_se_corrige_con_entregas_dia_anterior_o_rechazado(
+    app, usuarios_api, bearer_headers, crear_pedido, dias, estado, entregar,
+    error,
+):
+    """Con entregas, de un día anterior o rechazado: 409 sin cambios."""
+    datos = crear_pedido(dias=dias, estado=estado)
+    _autorizar(usuarios_api, datos["solicitudes"], (True, True, True))
+    if entregar:
+        _entregar(usuarios_api, datos["solicitudes"][0], datos["personas"][0])
+    version = _version(app, usuarios_api, bearer_headers, datos["pedido"].id)
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id,
+        _cuerpo(datos["solicitudes"], (False, False, False), version),
+    )
+    assert respuesta.status_code == 409
+    assert error in respuesta.json["error"]
+    db.session.expire_all()
+    assert db.session.query(Autorizacion).count() == 3
+
+
+def test_correccion_concurrente_responde_409(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Si otro usuario corrigió antes, la versión ya no coincide."""
+    datos = crear_pedido(estado="Autorizado")
+    _autorizar(usuarios_api, datos["solicitudes"], (True, True, True))
+    pedido = datos["pedido"]
+    version = _version(app, usuarios_api, bearer_headers, pedido.id)
+    pedido.fecha_modificacion = datetime(2030, 1, 1, 12, 0)
+    db.session.commit()
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido.id,
+        _cuerpo(datos["solicitudes"], (False, True, True), version),
+    )
+    assert respuesta.status_code == 409
+    assert "cambió" in respuesta.json["error"]
+    db.session.expire_all()
+    assert db.session.query(Autorizacion).count() == 3

@@ -172,21 +172,32 @@ def _misma_version(actual, recibida):
 
 
 def autorizar_pedido(request_id, datos, usuario):
-    """Registra una decisión nominada para cada solicitud de un pedido."""
+    """Autoriza un pedido confirmado o corrige uno ya autorizado.
+
+    La corrección se permite para la fecha actual o futura mientras ninguna
+    comida se haya entregado. Solo se registran las decisiones que cambian:
+    las anteriores quedan como historial (estado anterior, usuario y fecha).
+    """
     pedido = queries.obtener_pedido_activo(request_id, bloquear=True)
     if pedido is None:
         return {"error": "El pedido no existe."}, 404
 
     estado_actual = (pedido.Estado.nombre or "").strip().casefold()
-    if estado_actual in {"autorizado", "rechazado"} or (
-        queries.pedido_tiene_autorizaciones_positivas(pedido.id)
-    ):
-        return {"error": "El pedido ya fue autorizado o rechazado."}, 409
-    if estado_actual != "confirmado":
+    if estado_actual == "rechazado":
+        return {"error": "Un pedido rechazado no puede autorizarse."}, 409
+    if estado_actual not in {"confirmado", "autorizado"}:
         return {"error": "Solo se pueden autorizar pedidos confirmados."}, 409
     if pedido.fecha_pedido < date.today():
         return {
-            "error": "No se pueden autorizar pedidos de días anteriores."
+            "error": "No se pueden autorizar ni corregir pedidos de días anteriores."
+        }, 409
+    corrigiendo = estado_actual == "autorizado"
+    # Se bloquean las solicitudes antes de mirar las entregas: así una entrega
+    # simultánea espera a esta transacción (o esta ve su entrega_id y responde 409).
+    solicitudes = queries.listar_solicitudes_activas(pedido.id, bloquear=True)
+    if corrigiendo and any(s.entrega_id is not None for s in solicitudes):
+        return {
+            "error": "No se puede corregir: el pedido ya tiene comidas entregadas."
         }, 409
 
     decisiones, errores = validar_decisiones_autorizacion(datos)
@@ -206,7 +217,6 @@ def autorizar_pedido(request_id, datos, usuario):
             "fecha_modificacion": _iso(pedido.fecha_modificacion),
         }, 409
 
-    solicitudes = queries.listar_solicitudes_activas(pedido.id)
     ids_pedido = {solicitud.id for solicitud in solicitudes}
     ids_recibidos = {decision["solicitud_id"] for decision in decisiones}
     ids_ajenos = sorted(ids_recibidos - ids_pedido)
@@ -237,7 +247,10 @@ def autorizar_pedido(request_id, datos, usuario):
             decision["solicitud_id"]: decision["autorizada"]
             for decision in decisiones
         }
+        anteriores = queries.ultimas_decisiones(pedido.id)
         for solicitud in solicitudes:
+            if anteriores.get(solicitud.id) == decisiones_por_id[solicitud.id]:
+                continue  # Sin cambios: no se duplica la decisión vigente.
             db.session.add(
                 Autorizacion(
                     solicitud_id=solicitud.id,
@@ -253,7 +266,10 @@ def autorizar_pedido(request_id, datos, usuario):
         detalle = serializar_detalle_autorizacion(pedido.id)
         db.session.commit()
         return {
-            "message": "Pedido autorizado correctamente.",
+            "message": (
+                "Autorización corregida correctamente." if corrigiendo
+                else "Pedido autorizado correctamente."
+            ),
             **detalle,
         }, 200
     except Exception:

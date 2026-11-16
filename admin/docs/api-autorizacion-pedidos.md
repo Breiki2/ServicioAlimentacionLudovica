@@ -11,22 +11,23 @@
   Cada solicitud incluye `condicion` (`regular`, `excepcion` o `null` para almuerzos de residentes) y `entregada`.
 - **Errores:** 401 sin token, 403 para otros roles, 404 si el pedido no existe.
 
-## `PUT /api/authorizations/{request_id}` — autorización nominada
+## `PUT /api/authorizations/{request_id}` — autorización nominada y corrección
 
 - **Rol(es):** Servicio de Alimentación (Bearer).
-- **Cambio sobre la Etapa 1:** se agrega `fecha_modificacion`, que es obligatoria, y no se autorizan pedidos de días anteriores.
+- **Cambio sobre la Etapa 1:** se agrega `fecha_modificacion`, que es obligatoria; no se autorizan pedidos de días anteriores; y un pedido ya autorizado puede corregirse.
 - **Entrada (JSON):**
   - `fecha_modificacion`: la versión que devolvió el detalle, en ISO 8601. Si llega sin zona horaria, se interpreta como UTC.
   - `solicitudes`: una decisión `{solicitud_id, autorizada}` por **cada** solicitud activa del pedido, por persona y comida.
 - **Reglas de negocio:**
-  - Solo pedidos confirmados de la fecha actual o futura.
-  - Cada decisión se registra como una autorización nueva, con el usuario y la fecha y hora del servidor. Las solicitudes y las cantidades pedidas no se modifican.
+  - Se autorizan pedidos confirmados de la fecha actual o futura.
+  - **Corrección:** un pedido autorizado se puede volver a editar mientras sea de la fecha actual o futura y ninguna de sus comidas se haya entregado.
+  - Solo se registran las decisiones que cambian, como autorizaciones nuevas con el usuario y la fecha y hora del servidor. La decisión anterior queda en el historial (estado anterior). Las solicitudes y las cantidades pedidas no se modifican; las autorizadas se recalculan.
   - Al guardar, el pedido pasa a `Autorizado` y recibe una nueva `fecha_modificacion`.
 - **Salida 200:** el detalle actualizado del pedido, con su versión nueva.
 - **Errores:**
   - 400 si falta `fecha_modificacion` o es inválida, si las decisiones están mal formadas, si falta la decisión de alguna solicitud o si se incluyen solicitudes ajenas al pedido.
   - 401 sin token; 403 para otros roles; 404 si el pedido no existe.
-  - 409 si el pedido ya fue autorizado o rechazado, o si es de un día anterior. El estado del pedido se evalúa antes que el cuerpo.
+  - 409 si el pedido fue rechazado, es de un día anterior o (al corregir) ya tiene comidas entregadas. El estado del pedido se evalúa antes que el cuerpo. El 409 de la Etapa 1 por pedido ya autorizado deja de aplicarse.
   - 409 si `fecha_modificacion` no coincide con la actual (otro usuario o el Jefe modificó el pedido después de abrirlo). La respuesta incluye la `fecha_modificacion` vigente y no se registra ninguna decisión.
 
 ## `POST /api/authorizations/{request_id}/reject` — rechazo con motivo
@@ -47,3 +48,14 @@
   - 409 si se envió `fecha_modificacion` y no coincide con la actual (el pedido cambió mientras se revisaba).
 
 **Base de datos:** se agrega la columna `pedidos.motivo_rechazo` (VARCHAR(255), admite NULL). Las bases existentes deben recrearse con `reset-db` + `seed-db`.
+
+## Concurrencia entre corrección y entrega
+
+La corrección bloquea el pedido y, antes de revisar las entregas, sus solicitudes activas (`SELECT … FOR UPDATE`, por id ascendente). `POST /api/deliveries` bloquea esas mismas solicitudes, así que las dos operaciones se serializan: la entrega espera la corrección, o la corrección ve la entrega ya registrada y responde 409.
+
+Como la suite corre en SQLite (sin `FOR UPDATE`), se verificó a mano en PostgreSQL:
+1. En una conexión, abrir una transacción y ejecutar `SELECT id FROM solicitudes WHERE pedido_id = <id> FOR UPDATE`, sin confirmar.
+2. Desde la API, enviar `PUT /api/authorizations/<id>` para corregir ese pedido autorizado.
+3. Comprobar que el PUT no responde hasta que se confirma o se descarta la transacción del paso 1.
+
+Resultado del 16/11/2026: con un bloqueo de 2 s, la corrección esperó 2,1 s y respondió 200.
