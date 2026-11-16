@@ -194,6 +194,15 @@ El repositorio cuenta con un grafo de conocimiento estructurado en `graphify-out
 1. **Consulta antes de explorar:** Ante cualquier duda o tarea sobre arquitectura, flujos entre módulos, dependencias o trazabilidad de modelos, el agente **debe consultar primero el grafo** mediante `graphify query "<pregunta>"` (o `graphify path "<A>" "<B>"`, `graphify explain "<nodo>"`, o inspeccionando `graphify-out/graph.json` y `graphify-out/GRAPH_REPORT.md`), antes de hacer búsquedas masivas (`grep`/`find`) o lecturas archivo por archivo a ciegas.
 2. **Actualización incremental:** Al finalizar modificaciones no triviales en el código o modelos, el agente debe ejecutar `graphify update .` (o valerse del hook `post-commit` instalado) para mantener el grafo sincronizado sin costo de tokens.
 
+## Regla de trabajo: frontend con shadcn-vue y Tailwind CSS
+
+El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vue`** como sistema único de interfaz.
+
+1. **Respetar el stack:** No instalar ni mezclar Vuetify ni otras librerías de componentes UI. Usar exclusivamente los componentes de `shadcn-vue` (sobre `reka-ui` y Tailwind CSS).
+2. **No inventar ni reescribir componentes base:** Los componentes de UI (`button`, `input`, `label`, `dialog`, `table`, `select`, `badge`, `calendar`, etc.) **deben obtenerse siempre mediante el CLI oficial** (`npx shadcn-vue@latest init` para la configuración inicial y `npx shadcn-vue@latest add <componente>` para cada componente). Está prohibido escribir o recrear "de memoria" los componentes de `src/components/ui/`.
+3. **Reutilizar antes de agregar:** Antes de crear o pedir un componente UI, revisar `src/components/ui/` y `components.json` para reutilizar los ya instalados. Si `npx shadcn-vue@latest add` requiere acceso a red y está bloqueado por el sandbox, solicitar la ejecución con red o pedir al usuario que lo ejecute en lugar de improvisar un reemplazo manual.
+4. **Personalización y composición:** Para ajustar estilos, textos en español o requisitos de accesibilidad/uso táctil (p. ej. controles `>= 48 x 48 px` en Entregas), editar directamente el componente en `src/components/ui/` o pasar clases Tailwind; armar los componentes de negocio de cada módulo (`carga`, `autorizacion`, `entrega`, `reportes`) componiendo las primitivas de `src/components/ui/`.
+
 ## Informe del estado actual y pendientes — revisión 10/10/2026, actualizado 11/10/2026
 
 ### Evaluación general
