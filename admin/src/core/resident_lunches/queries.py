@@ -1,7 +1,5 @@
 """Consultas de almuerzos autorizados para residentes."""
 
-from datetime import datetime, time
-
 from sqlalchemy import func, select
 
 from core.database import db
@@ -39,7 +37,7 @@ def pedidos_sector(sector_id, inicio, fin):
     """Obtiene los pedidos vigentes del sector para el período."""
     return list(db.session.scalars(select(Pedido).where(
         Pedido.sector_id == sector_id,
-        Pedido.fecha_pedido.between(datetime.combine(inicio, time.min), datetime.combine(fin, time.max)),
+        Pedido.fecha_pedido.between(inicio, fin),
         Pedido.fecha_eliminacion.is_(None),
     ).order_by(Pedido.id).with_for_update()))
 
@@ -53,7 +51,7 @@ def solicitudes_existentes(personas, comida_id, inicio, fin):
         .where(
             Solicitud.personal_id.in_(personas),
             Solicitud.fecha_eliminacion.is_(None), Pedido.fecha_eliminacion.is_(None),
-            Pedido.tipo_comida_id == comida_id,
-            Pedido.fecha_pedido.between(datetime.combine(inicio, time.min), datetime.combine(fin, time.max)),
+            Solicitud.tipo_comida_id == comida_id,
+            Pedido.fecha_pedido.between(inicio, fin),
         ).order_by(Pedido.id, Solicitud.id)
     ).all()

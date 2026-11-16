@@ -196,18 +196,32 @@ El repositorio cuenta con un grafo de conocimiento estructurado en `graphify-out
 
 ## Regla de trabajo: frontend con shadcn-vue y Tailwind CSS
 
-El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vue`** como sistema único de interfaz.
+El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vue`** como sistema único de interfaz. El lockfile actual resuelve `shadcn-vue@2.9.0`, `reka-ui@2.11.0` y Tailwind CSS `4.3.5`.
 
 1. **Respetar el stack:** No instalar ni mezclar Vuetify ni otras librerías de componentes UI. Usar exclusivamente los componentes de `shadcn-vue` (sobre `reka-ui` y Tailwind CSS).
-2. **No inventar ni reescribir componentes base:** Los componentes de UI (`button`, `input`, `label`, `dialog`, `table`, `select`, `badge`, `calendar`, etc.) **deben obtenerse siempre mediante el CLI oficial** (`npx shadcn-vue@latest init` para la configuración inicial y `npx shadcn-vue@latest add <componente>` para cada componente). Está prohibido escribir o recrear "de memoria" los componentes de `src/components/ui/`.
-3. **Reutilizar antes de agregar:** Antes de crear o pedir un componente UI, revisar `src/components/ui/` y `components.json` para reutilizar los ya instalados. Si `npx shadcn-vue@latest add` requiere acceso a red y está bloqueado por el sandbox, solicitar la ejecución con red o pedir al usuario que lo ejecute en lugar de improvisar un reemplazo manual.
+2. **No inventar ni reescribir componentes base:** Los componentes de UI (`button`, `input`, `label`, `dialog`, `table`, `select`, `badge`, `calendar`, etc.) **deben obtenerse siempre mediante el CLI oficial de la versión usada** (`npx shadcn-vue@2.9.0 init` para la configuración inicial y `npx shadcn-vue@2.9.0 add <componente>` para cada componente). Está prohibido escribir o recrear "de memoria" los componentes de `src/components/ui/`.
+3. **Reutilizar antes de agregar:** Antes de crear o pedir un componente UI, revisar `src/components/ui/` y `components.json` para reutilizar los ya instalados. Si `npx shadcn-vue@2.9.0 add` requiere acceso a red y está bloqueado por el sandbox, solicitar la ejecución con red o pedir al usuario que lo ejecute en lugar de improvisar un reemplazo manual.
 4. **Personalización y composición:** Para ajustar estilos, textos en español o requisitos de accesibilidad/uso táctil (p. ej. controles `>= 48 x 48 px` en Entregas), editar directamente el componente en `src/components/ui/` o pasar clases Tailwind; armar los componentes de negocio de cada módulo (`carga`, `autorizacion`, `entrega`, `reportes`) componiendo las primitivas de `src/components/ui/`.
 
-## Informe del estado actual y pendientes — revisión 10/10/2026, actualizado 11/10/2026
+### Estado de dependencias del portal — verificado 16/11/2026
+
+- La actualización de shadcn queda registrada en `portal/package.json`, `portal/package-lock.json` y `portal/components.json`: el paquete efectivo es `shadcn-vue@2.9.0`, sobre `reka-ui@2.11.0`, con la configuración `reka-nova`.
+- Se agregaron overrides para `decode-uri-component`, `deepmerge`, `glob` y `zod` como mitigación de vulnerabilidades transitivas. Esto no equivale a una resolución completa.
+- Con el lockfile actual, `npm audit` en `portal/` informa **11 vulnerabilidades**: 7 altas, 3 moderadas y 1 baja. `npm audit --omit=dev` todavía informa **4 altas**, en la cadena `stylus` → `css` → `source-map-resolve` → `decode-uri-component`.
+- No marcar la seguridad de dependencias como resuelta ni ejecutar `npm audit fix --force` sin revisar los cambios mayores. Antes de actualizar el stack, comprobar `npm audit`, `npm ls` y `npm run build`.
+
+### Implementacion backend para Etapa 2 — verificada 16/11/2026
+
+- `GET /api/configuration` es publico y devuelve paginacion, horarios de desayuno/almuerzo/merienda/cena, hora de corte y mantenimiento. El formulario de Ajustes y el seed guardan esos valores.
+- `Pedido` representa un sector y una fecha. `Solicitud` guarda la comida, el menu y la condicion Regular/Excepcion. La alta periodica acepta comidas independientes por persona, exclusiones y valida fechas/corte antes de una unica transaccion.
+- `Entrega` agrupa varias solicitudes de distintas comidas y personas. El responsable puede ser personal registrado o un tercero con DNI, nombre y apellido; el menu se obtiene siempre de la autorizacion y la fecha la fija el servidor.
+- Se agregaron pruebas focalizadas en `admin/tests/web/test_pedidos_contrato_etapa2.py`, `admin/tests/web/test_entregas_contrato_etapa2.py` y `admin/tests/web/pedidos_fixture.py`. La suite actual pasa: **218 pruebas aprobadas** y 22 avisos preexistentes de `Result.tuples()` en consultas de sectores.
+
+## Informe del estado actual y pendientes — revisión 16/11/2026
 
 ### Evaluación general
 
-Este informe debe contrastarse con la rúbrica `CRI-01` a `CRI-39` incorporada arriba. La revisión anterior no asignó puntajes por criterio; las comprobaciones y limitaciones registradas siguen siendo la evidencia disponible, sin dar por evaluados ítems que todavía no se verificaron.
+Este informe debe contrastarse con la rúbrica de Etapa 1 (`CRI-01` a `CRI-39`) y la de Etapa 2 (`CRI-01` a `CRI-46`) incorporadas arriba. La revisión anterior no asignó puntajes por criterio; las comprobaciones y limitaciones registradas siguen siendo la evidencia disponible, sin dar por evaluados ítems que todavía no se verificaron.
 
 **El backend completo de la Etapa 1 todavía no está casi terminado.** Hay una base funcional de autenticación, usuarios, sectores, personal y ajustes, pero faltan los servicios y endpoints del circuito principal de comidas. Tener los modelos de pedidos, solicitudes, autorizaciones y entregas no equivale a tener esas funcionalidades implementadas.
 
@@ -223,7 +237,7 @@ La Etapa 1 incluye tanto la administración privada en Flask/Jinja como la API p
 | Sectores | Gestión Jinja en `/sectors`, separada de las consultas JSON `/api/sectors`. Asignación de jefes y formularios cubiertos por pruebas web. La API lista activos por defecto y permite detalle de inactivos; Alimentación/Comedor consultan sectores, y el Jefe solo personal de su sector. Sigue pendiente comprobar personal asociado al retirar sectores. |
 | Personal | DNI, estado, menú y sector presentes; índice único parcial de DNI. Servicios de alta y edición con validaciones, duplicados y reglas Fijo/Residente. Listado filtrado, ordenado y paginado; el Jefe consulta su sector y residentes. |
 | Baja de personal | Permisos de Administrador, Alimentación y Jefe de su propio sector; el Jefe no puede retirar residentes. Con solicitudes o entregas se desactiva y conserva el historial; sin historial se hace baja lógica. Manejo de inexistentes, conflictos y rollback. Corrección cubierta por tests. |
-| Ajustes | `/settings` usa sesión administrativa; `/api/configuration` exige Bearer. Sectores, personal y usuarios leen la paginación configurable. Mantenimiento bloquea la API operativa con 503 y el mensaje guardado, después de validar el token; autenticación/configuración permanecen disponibles. Comprobado mediante el cliente Flask. |
+| Ajustes | `/settings` usa sesión administrativa; `/api/configuration` es pública y devuelve paginación, horarios, corte y mantenimiento. Sectores, personal y usuarios leen la paginación configurable. Mantenimiento bloquea la API operativa con 503 y el mensaje guardado, después de validar el token; autenticación/configuración permanecen disponibles. Comprobado mediante el cliente Flask. |
 | Catálogos | Tablas y datos iniciales existentes. `GET /api/menu-types` y `GET /api/personnel-types` devuelven los catálogos completos en JSON para los tres roles operativos con Bearer. El CRUD administrativo sigue siendo opcional. |
 | API e identidad | Todas las operaciones de la API registrada, salvo login, requieren Bearer; las cookies HTML no autentican la API. Cada endpoint verifica sus roles. Firma, expiración, bloqueo, eliminación y rol vigente se revalidan; `/api/auth/me` incluye sector. Logout persiste la revocación en `tokens_revocados`, probado entre dos instancias con SQLite. Tabla nueva creada al arrancar Flask; no se reinició ni modificó la base de desarrollo en esta tarea. |
 
@@ -253,6 +267,22 @@ Se agregaron filtros y descargas de detalle y totales autorizados en el portal, 
 
 Tras `git fetch origin dev`, HEAD y origin/dev apuntan a `49bfe5e`. Las vistas del portal están en el remoto, pero el catálogo `/api/meal-types`, los endpoints CSV y `/api/resident-lunches` con su migración solo están en cambios locales sin confirmar. En consecuencia, las HU no están integradas de punta a punta en el remoto. En el espacio local se ejecutaron 79 pruebas relacionadas en SQLite (2 pruebas PostgreSQL omitidas) y compiló el portal; no se probó el conjunto contra una API remota real. En `my_database`, `solicitudes.estado` sigue siendo NOT NULL: la migración de residentes no está aplicada. La HU-29 mantiene pendientes la adaptación general de pedidos por fecha y la discriminación de condiciones en resúmenes; la HU-28 no cuenta aún con listado interactivo completo. No se realizó auditoría integral de la rúbrica.
 
+### Verificación HU-20 y HU-21 del portal — listado de autorización (16/11/2026)
+
+Alcance: `GET /api/authorization-dates` (nuevo), campo `solo_lectura` y filtro `condicion` en `GET /api/authorizations`, y el componente `ListadoAutorizaciones.vue` en `/autorizacion`. Rama `feature/autorizacion-listado`. Documentación en `admin/docs/api-authorization-dates.md`. No es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-25 E2 | parcial | Vistas diaria y semanal; Anterior/Siguiente saltan solo entre días con pedidos; calendario mensual que marca días con datos y cantidad de pendientes (`/api/authorization-dates`); filtros por sector, comida, menú, condición y estado; pendientes destacados con color, ícono y texto. | El calendario compone las primitivas de `ui/calendar` de shadcn-vue (agregado con `shadcn-vue@2.9.0 add calendar`). Anterior/Siguiente solo ven una ventana de un año alrededor de la fecha (comentario `shortcut:`). |
+| CRI-27 E2 | parcial | Pedidos de días anteriores llegan con `solo_lectura` calculado con la fecha del servidor; la interfaz muestra aviso y etiqueta y no ofrece acciones. | El backend todavía no responde 409 al autorizar o rechazar días anteriores; queda para las HU de autorización y rechazo. |
+| CRI-28 E1 | cumple para este listado | Paginación configurada con filtros combinados; test con un elemento por página. | — |
+| CRI-37 E1 / CRI-45 E2 | parcial | `authorization-dates`: rango obligatorio de hasta 366 días, conteo de pendientes, autorizados y rechazados por fecha, 400/401/403. Listado con `condicion` (todas, regular o excepción), menú y condición evaluados sobre una misma solicitud, y `regulares`/`excepciones` en las cantidades pedidas. El validador base no cambió para no aceptar `condicion` en resúmenes ni entregas. | Detalle, autorización y rechazo desde el portal pendientes. |
+| CRI-03/04/05 E2 | parcial | Semántica (`fieldset`/`legend`, `table` con `caption` y `th scope`, `nav`, `aside`, `dl`), etiquetas en todos los filtros, controles de 48 px de alto, fechas dd/mm/aaaa y tabla que pasa a tarjetas debajo de 767 px. | En 320 px las celdas del calendario quedan de ~40 px de ancho para evitar scroll horizontal. Revisión visual hecha solo por el usuario, sin auditoría responsive formal. |
+
+- Pruebas: 41 en `tests/web/test_autorizaciones_listado_api.py`; suite completa con **492 aprobadas** y el fallo preexistente de `test_seed_integral::test_csv_de_demostracion_informa_altas_y_rechazos` (CSV de `admin/demo/` eliminado en `1abdd34`). `node src/modules/autorizacion/periodos.test.mjs`, `vue-tsc` y `vite build` sin errores con el lockfile actualizado de `dev`.
+- PostgreSQL 16 (contenedor `docker-compose.yaml`): consultas de solo lectura comprobaron el calendario, los filtros por estado y condición, los conteos, `solo_lectura` y los errores 400/403. No se modificaron datos ni se ejecutaron seed, reset o migraciones.
+- Revisión de código: HU-20 aprobada en la segunda ronda (se corrigieron los días solo con rechazados en el calendario y los controles de menos de 48 px); HU-21 aprobada en la primera.
+
 ### Pendientes obligatorios, por prioridad
 
 #### P1 — cerrar reglas e integración de los módulos existentes
@@ -270,20 +300,20 @@ La importación CSV administrativa se conserva en `GET /staff` y `POST /staff/im
 
 - [ ] **Cupos (CRI-24 a CRI-27):** el modelo `Cupo` está registrado y `seed_database` crea idempotentemente cantidad 25 para cada sector activo no eliminado y cada `TipoComida` existente. La API ya tiene creación, detalle, listado y modificación para Servicio de Alimentación; la cantidad positiva, la unicidad sector/comida, la edición de un cupo de sector inactivo y el límite por unión de autorizaciones/entregas del día de modificación están comprobados en SQLite. Siguen pendientes el orden configurable, la comprobación integral en PostgreSQL y el resto de reglas del CRUD.
 - [ ] **Regular/Excepción (CRI-27, CRI-36):** clasificación del alta y recálculo del PUT probados en SQLite y PostgreSQL aislado. La edición excluye al propio pedido al contar ocupación y conserva las clasificaciones de otros pedidos. Concurrencia PostgreSQL comprobada para reemplazos simultáneos y duplicados entre pedidos: un solo Regular por cupo y sin inclusiones duplicadas. Modificar cupo conserva clasificaciones anteriores hasta editar el pedido. Falta verificar integralmente las restricciones y el resto del circuito.
-- [ ] **Modelo de solicitudes:** el ORM y PostgreSQL permiten solicitudes sin entrega. Migración del 16/10 agrega `estado`, `fecha_eliminacion`, `pedidos.programacion_id` con FK y permite NULL en `entrega_id`; agrega también `tipos_menu.activo`, requerido por el detalle. La única solicitud histórica se conservó y quedó Regular según confirmación del usuario. Menú copiado y conservación al editar probados. Faltan restricciones de unicidad/cardinalidad del circuito.
-- [ ] **Pedidos (CRI-35):** alta periódica, detalle y PUT probados en SQLite y PostgreSQL aislado. PUT reemplaza `personas`, mantiene fecha/comida/sector/programación, exige Jefe del propio sector y Confirmado, valida personas/duplicados, recalcula cupo y devuelve el detalle común. Conserva IDs/menús de inclusiones mantenidas y retira omitidas con baja lógica. Historial impide editar con 409. Concurrencia PUT/PUT y autorización/PUT comprobada; migración aplicada sin pérdida de registros. Siguen pendientes comprobación integral de listado/retiro y restricciones de integridad del circuito completo.
+- [ ] **Modelo de solicitudes:** el modelo actual agrupa `Pedido` por sector/fecha y guarda comida, menú, condición y entrega en `Solicitud`. La base se recrea con `reset-db` + `seed_database`; falta actualizar la suite histórica que construye el modelo anterior.
+- [ ] **Pedidos (CRI-35):** la implementación actual acepta comidas independientes por persona, periodicidad, exclusiones, validación de corte, alta atómica y un pedido por sector/fecha. La suite SQLite actual pasa; falta certificar PostgreSQL/concurrencia.
 - [ ] **Autorizaciones (CRI-37):** están implementados el listado paginado y filtrable en `GET /api/authorizations`, el detalle en `GET /api/authorizations/<request_id>`, la autorización nominada en `PUT /api/authorizations/<request_id>` y el rechazo total en `POST /api/authorizations/<request_id>/reject`. El listado expone solo fechas/semanas con pedidos que cumplen los filtros y deriva cantidades de las solicitudes nominadas. El PUT exige una decisión por solicitud activa y conserva los datos originales. Siguen pendientes unicidad por solicitud y verificación integral/concurrente en PostgreSQL; `Autorizacion.solicitud_id` no es único y fecha/operador permiten NULL. El modelo tampoco tiene un campo para persistir el motivo opcional de rechazo.
-- [ ] **Entregas (CRI-38, CRI-39):** implementadas la consulta de comidas autorizadas (`/api/authorized-meals` y por persona), el registro de retiro individual o grupal (`POST /api/deliveries`), el resumen de entregas (`GET /api/deliveries/summary`) con totales y discriminación por comida y menú para Sector Comedor y Alimentación, el listado (`GET /api/deliveries`) y el detalle (`GET /api/deliveries/{id}`). El listado agrupa por responsable y cada entrega solo puede contener solicitudes del mismo pedido. Falta verificación integral en PostgreSQL.
+- [ ] **Entregas (CRI-38, CRI-39):** implementadas la consulta de comidas autorizadas, el retiro multi-comida por persona, responsables registrados o terceros, el resumen, listado y detalle. El servidor toma fecha y menú, bloquea solicitudes y evita registros parciales. La suite SQLite actual pasa; falta verificar PostgreSQL.
 - [ ] **Resúmenes (CRI-39):** implementados `GET /api/summaries/requests`, `/api/summaries/authorizations`, `/api/summaries/deliveries` y `GET /api/deliveries/summary`. Tests SQLite verifican totales, diferencias, filtros, agrupamientos e históricos. Sigue pendiente verificación integral en PostgreSQL.
-- [ ] **API pendiente:** implementar las familias de rutas indicadas a continuación con JSON, paginación y controles de acceso. Los modelos o los datos del seed no sustituyen estos endpoints.
+- [ ] **API pendiente:** las familias principales de pedidos, autorizaciones, cupos, comidas autorizadas, entregas y resúmenes ya están registradas. Lo pendiente es la verificación integral, PostgreSQL y los contratos que todavía no cubre la Etapa 2 del portal.
 
 | Familia | Faltante actual |
 | --- | --- |
-| Pedidos | POST, GET detalle y PUT probados en SQLite/PostgreSQL; migración aplicada y concurrencia del PUT comprobada. Faltan comprobación integral de listado/retiro y restricciones del circuito. |
+| Pedidos | POST, GET, PUT y DELETE implementados; suite SQLite actual aprobada; falta certificar PostgreSQL y concurrencia. |
 | Autorizaciones | `/api/authorizations`: listado paginado, detalle, autorización nominada y rechazo total implementados; faltan pruebas de integración y restricciones de unicidad en base de datos. |
 | Cupos | `GET|POST|PUT /api/quotas`: consultas, creación y modificación implementadas; faltan orden configurable y verificación integral en PostgreSQL. |
 | Comidas autorizadas | `GET /api/authorized-meals` y `GET /api/authorized-meals/{person_id}` implementados y probados (SQLite y PostgreSQL con seed); ver verificación del 15/10. |
-| Entregas | `POST /api/deliveries`, `GET /api/deliveries/summary`, `GET /api/deliveries` y `GET /api/deliveries/{id}` implementados y probados; falta verificación integral en PostgreSQL. |
+| Entregas | `POST /api/deliveries` multi-comida, resumen, listado y detalle implementados; suite SQLite actual aprobada; falta verificar PostgreSQL. |
 | Resúmenes | Rutas `/api/summaries/{requests,authorizations,deliveries}` y `/api/deliveries/summary` implementadas y probadas; falta PostgreSQL. |
 
 ### Verificación del 16/10/2026 — administración HTML de Personal
@@ -309,6 +339,30 @@ fila fue rechazada y mostrando el motivo de no importación.
 | CRI-21 | cumple en el alcance comprobado | Filtros combinables, orden y paginación usan los servicios existentes; la paginación respeta configuración. | Verificación realizada con SQLite y pruebas web focalizadas. |
 | CRI-22 | cumple en el alcance comprobado | La pantalla conserva el resumen CSV y diferencia claramente filas importadas de personas no importadas con sus motivos. 5 pruebas web focalizadas pasan. | No se comprobó el flujo contra PostgreSQL. |
 | CRI-23 | parcial | El botón de retiro reutiliza la baja lógica existente y conserva el historial según corresponda. | Falta comprobación integral de nuevos pedidos e históricos en PostgreSQL. |
+
+### Verificación HU-08 a HU-11 — personal del Jefe de Servicio en el portal (16/11/2026)
+
+Se implementó en Pedidos la consulta paginada del personal activo que la API habilita para el Jefe (Personal Fijo de su sector y Residentes), con tipo de menú, alta y edición inline y retiro con confirmación. Solo se muestran acciones de gestión para Personal Fijo. El backend fuerza el sector al crear y valida el alcance al editar o retirar. La ficha valida DNI, nombre, apellido y menú en cliente y muestra errores/conflictos de la API.
+
+Comprobación: `npm run build` en `portal/` pasó (type-check y bundle de producción); `git diff --check` no reportó errores. No se ejecutaron pruebas automatizadas ni se verificó el flujo en navegador o contra una API real.
+
+Alcance de rúbrica: Etapa 2 CRI-18 queda parcial porque se implementó únicamente la gestión de personal de estas historias, no el flujo completo de carga de pedidos; no se evaluaron otras HU. Etapa 1 CRI-19, CRI-21 y CRI-23 conservan sus estados y límites registrados para la administración/API; esta vista no agrega búsqueda y no certifica reglas históricas. CRI-34 conserva pendiente la verificación integral en PostgreSQL indicada arriba.
+
+Corrección posterior de HU-08: se quitó el filtro de tipo Personal Fijo del listado, que excluía Residentes activos aunque la API los incluye en el alcance del Jefe. `npm run build` pasó después de la corrección; sigue pendiente la comprobación interactiva con datos reales.
+
+### Ajuste visual de personal y tema global del portal (16/11/2026)
+
+Pedidos permite filtrar el listado activo por todos, Personal Fijo o Residente; ambas categorías tienen etiqueta visible y solo el Personal Fijo ofrece edición/retiro. Se pulieron las filas y el filtro para distinguir mejor cada registro. El tema persistente usa la clave compartida `ludovica-tema`, respeta el modo del sistema y sincroniza `data-theme` con `.dark` para los tokens shadcn. El toggle está disponible en layout autenticado, kiosco, login, mantenimiento y página no encontrada.
+
+Comprobación: `npm run build` pasó (type-check y bundle) y `git diff --check` no reportó errores. CRI-03, CRI-04, CRI-13 y CRI-18 de Etapa 2 siguen parciales: no se hizo revisión visual interactiva ni se completaron los demás requisitos de esos criterios.
+
+Corrección de alineamiento: las filas de personal usan tres columnas de igual ancho; identidad queda a la izquierda, menú centrado y acciones a la derecha. La confirmación de retiro permanece dentro de su columna. `npm run build` y `git diff --check` pasaron. No se comprobó visualmente en navegador.
+
+### Corrección del login con correo del portal (16/11/2026)
+
+El formulario ahora llama al store de autenticación, que usa `POST /api/auth/login` y `GET /api/auth/me`; conserva rutas internas de retorno o usa la ruta inicial del rol. La vista presenta errores 400/401 y usa mensajes globales para 403 y fallos de red/servidor. Si falla `/me` después de recibir el token, se limpia la sesión local. Se quitó el acceso Google deshabilitado; no se implementó autenticación Google. La solicitud de navegador a `/auth/login` en `localhost:5173` permitió identificar que faltaba `portal/.env`; se creó el archivo ignorado por Git con `VITE_API_URL=http://localhost:5000/api`.
+
+Comprobación: `npm run build` en `portal/` pasó (type-check y bundle). Una consulta a `localhost:5000/api/auth/login` recibió respuesta JSON 401 y cabecera CORS para `localhost:5173`, confirmando que Flask responde en ese origen; no se probó el POST con credenciales ni el flujo en navegador. Hay que reiniciar Vite para que cargue el `.env`. Etapa 2 CRI-08 y CRI-10 siguen parciales hasta probar la sesión e incluyen Google en el alcance completo de la rúbrica; CRI-11/12 y Etapa 1 CRI-31/32 no se reevaluaron integralmente.
 
 Pruebas: `poetry run pytest -q -p no:cacheprovider tests/web/test_personal_import_web.py`:
 **5 aprobadas**. Comprobación relacionada: importación, bajas y seguridad API:

@@ -35,8 +35,13 @@ export const useAuthStore = defineStore('auth', () => {
     const respuesta = await authService.login(email, password)
     token.value = respuesta.token
     guardarToken(respuesta.token)
-    usuario.value = await authService.obtenerUsuarioActual()
-    return usuario.value
+    try {
+      usuario.value = await authService.obtenerUsuarioActual()
+      return usuario.value
+    } catch (error) {
+      cerrarSesionLocal()
+      throw error
+    }
   }
 
   async function cargarUsuario(): Promise<Usuario | null> {

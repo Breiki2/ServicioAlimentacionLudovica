@@ -61,6 +61,43 @@
                 {{ field_error("mensaje_mantenimiento") }}
             </div>
 
+            <fieldset class="form__field">
+                <legend>Horarios de comidas</legend>
+                {% for comida in ("desayuno", "almuerzo", "merienda", "cena") %}
+                <div class="form__field form__field--inline">
+                    <label for="hora_inicio_{{ comida }}">{{ comida|capitalize }}: desde</label>
+                    <input id="hora_inicio_{{ comida }}"
+                           name="hora_inicio_{{ comida }}"
+                           type="time"
+                           required
+                           value="{{ form.horarios_comida[comida][0] }}"
+                           {% if errores["hora_inicio_" ~ comida] %}aria-invalid="true"{% endif %}>
+                    <label for="hora_fin_{{ comida }}">hasta</label>
+                    <input id="hora_fin_{{ comida }}"
+                           name="hora_fin_{{ comida }}"
+                           type="time"
+                           required
+                           value="{{ form.horarios_comida[comida][1] }}"
+                           {% if errores["hora_fin_" ~ comida] %}aria-invalid="true"{% endif %}>
+                    {{ field_error("horario_" ~ comida) }}
+                    {{ field_error("hora_inicio_" ~ comida) }}
+                    {{ field_error("hora_fin_" ~ comida) }}
+                </div>
+                {% endfor %}
+            </fieldset>
+
+            <div class="form__field">
+                <label for="hora_corte_pedidos">Hora de corte de pedidos</label>
+                <input id="hora_corte_pedidos"
+                       name="hora_corte_pedidos"
+                       type="time"
+                       required
+                       value="{{ form.hora_corte_pedidos }}"
+                       {% if errores.hora_corte_pedidos %}aria-invalid="true"{% endif %}>
+                <p class="form__hint">Se aplica el día anterior a cada fecha del pedido.</p>
+                {{ field_error("hora_corte_pedidos") }}
+            </div>
+
             <div class="form__actions">
                 <button class="btn" type="submit">Guardar cambios</button>
             </div>

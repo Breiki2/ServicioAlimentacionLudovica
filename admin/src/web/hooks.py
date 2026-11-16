@@ -29,6 +29,11 @@ def register_hooks(app):
                 and request.method == "POST"
             ):
                 return None
+            if (
+                request.endpoint == "api.api_configuracion.show"
+                and request.method == "GET"
+            ):
+                return None
             return autenticar_peticion_api()
         # 1. Ignorar archivos estáticos
         if request.endpoint == "static" or request.path.startswith("/static"):

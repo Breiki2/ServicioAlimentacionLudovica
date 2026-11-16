@@ -1,7 +1,5 @@
 """Consultas de comidas pedidas, autorizadas y entregadas por solicitud."""
 
-from datetime import datetime, time
-
 from sqlalchemy import case, func, select
 
 from core.database import db
@@ -37,17 +35,17 @@ def consultar_cantidades_comidas(filtros):
     hasta = filtros.get("fecha") or filtros.get("fecha_hasta")
     if desde is not None:
         consulta = consulta.where(
-            Pedido.fecha_pedido >= datetime.combine(desde, time.min)
+            Pedido.fecha_pedido >= desde
         )
     if hasta is not None:
         consulta = consulta.where(
-            Pedido.fecha_pedido <= datetime.combine(hasta, time.max)
+            Pedido.fecha_pedido <= hasta
         )
     if filtros.get("sector_id") is not None:
         consulta = consulta.where(Pedido.sector_id == filtros["sector_id"])
     if filtros.get("tipo_comida_id") is not None:
         consulta = consulta.where(
-            Pedido.tipo_comida_id == filtros["tipo_comida_id"]
+            Solicitud.tipo_comida_id == filtros["tipo_comida_id"]
         )
     if filtros.get("tipo_menu_id") is not None:
         consulta = consulta.where(
@@ -60,7 +58,7 @@ def consultar_cantidades_comidas(filtros):
             "semana": func.date(Pedido.fecha_pedido),
             "mes": func.date(Pedido.fecha_pedido),
             "sector": Pedido.sector_id,
-            "comida": Pedido.tipo_comida_id,
+            "comida": Solicitud.tipo_comida_id,
             "tipo_menu": Solicitud.tipo_menu_id,
         }[agrupamiento]
         consulta = consulta.add_columns(grupo.label("grupo"))

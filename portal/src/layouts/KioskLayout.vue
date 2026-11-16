@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterView, useRouter } from 'vue-router'
 
+import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -21,9 +22,10 @@ async function cerrarSesion(): Promise<void> {
 
 <template>
   <div class="kiosco">
-    <button type="button" class="kiosco__salir" aria-label="Cerrar sesión" @click="cerrarSesion">
-      ⏻
-    </button>
+    <div class="kiosco__controles">
+      <ThemeToggle />
+      <button type="button" class="kiosco__salir" aria-label="Cerrar sesión" @click="cerrarSesion">⏻</button>
+    </div>
     <main class="kiosco__contenido">
       <RouterView />
     </main>
@@ -46,10 +48,16 @@ async function cerrarSesion(): Promise<void> {
   padding: 24px 16px;
 }
 
-.kiosco__salir {
+.kiosco__controles {
   position: absolute;
   top: 12px;
   right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kiosco__salir {
   width: var(--kiosk-target);
   height: var(--kiosk-target);
   border: 1px solid rgb(255 255 255 / 25%);

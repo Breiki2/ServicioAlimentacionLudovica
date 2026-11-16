@@ -91,7 +91,7 @@ def _rutas_api(app):
     for regla in app.url_map.iter_rules():
         if (
             not regla.rule.startswith("/api/")
-            or regla.endpoint == "api.api_auth.login"
+            or regla.endpoint in {"api.api_auth.login", "api.api_configuracion.show"}
         ):
             continue
         ruta = re.sub(r"<int:[^>]+>", "999", regla.rule)
@@ -186,7 +186,7 @@ def test_admin_solo_inicia_sesion_por_html(app, usuarios_api):
         respuesta = client.get(ruta)
         assert respuesta.status_code == 200
         assert respuesta.mimetype == "text/html"
-    assert client.get("/api/configuration").status_code == 401
+    assert client.get("/api/configuration").status_code == 200
 
 
 @pytest.mark.parametrize(
