@@ -260,6 +260,22 @@ Se agregaron filtros y descargas de detalle y totales autorizados en el portal, 
 
 Tras `git fetch origin dev`, HEAD y origin/dev apuntan a `49bfe5e`. Las vistas del portal están en el remoto, pero el catálogo `/api/meal-types`, los endpoints CSV y `/api/resident-lunches` con su migración solo están en cambios locales sin confirmar. En consecuencia, las HU no están integradas de punta a punta en el remoto. En el espacio local se ejecutaron 79 pruebas relacionadas en SQLite (2 pruebas PostgreSQL omitidas) y compiló el portal; no se probó el conjunto contra una API remota real. En `my_database`, `solicitudes.estado` sigue siendo NOT NULL: la migración de residentes no está aplicada. La HU-29 mantiene pendientes la adaptación general de pedidos por fecha y la discriminación de condiciones en resúmenes; la HU-28 no cuenta aún con listado interactivo completo. No se realizó auditoría integral de la rúbrica.
 
+### Verificación HU-20 y HU-21 del portal — listado de autorización (16/11/2026)
+
+Alcance: `GET /api/authorization-dates` (nuevo), campo `solo_lectura` y filtro `condicion` en `GET /api/authorizations`, y el componente `ListadoAutorizaciones.vue` en `/autorizacion`. Rama `feature/autorizacion-listado`. Documentación en `admin/docs/api-authorization-dates.md`. No es una evaluación integral.
+
+| Criterio | Estado | Evidencia y comprobación | Pendiente o límite |
+| --- | --- | --- | --- |
+| CRI-25 E2 | parcial | Vistas diaria y semanal; Anterior/Siguiente saltan solo entre días con pedidos; calendario mensual que marca días con datos y cantidad de pendientes (`/api/authorization-dates`); filtros por sector, comida, menú, condición y estado; pendientes destacados con color, ícono y texto. | El calendario es una grilla propia dentro del componente de negocio, no el `calendar` de shadcn-vue. Anterior/Siguiente solo ven una ventana de un año alrededor de la fecha (comentario `shortcut:`). |
+| CRI-27 E2 | parcial | Pedidos de días anteriores llegan con `solo_lectura` calculado con la fecha del servidor; la interfaz muestra aviso y etiqueta y no ofrece acciones. | El backend todavía no responde 409 al autorizar o rechazar días anteriores; queda para las HU de autorización y rechazo. |
+| CRI-28 E1 | cumple para este listado | Paginación configurada con filtros combinados; test con un elemento por página. | — |
+| CRI-37 E1 / CRI-45 E2 | parcial | `authorization-dates`: rango obligatorio de hasta 366 días, conteo de pendientes, autorizados y rechazados por fecha, 400/401/403. Listado con `condicion` (todas, regular o excepción), menú y condición evaluados sobre una misma solicitud, y `regulares`/`excepciones` en las cantidades pedidas. El validador base no cambió para no aceptar `condicion` en resúmenes ni entregas. | Detalle, autorización y rechazo desde el portal pendientes. |
+| CRI-03/04/05 E2 | parcial | Semántica (`fieldset`/`legend`, `table` con `caption` y `th scope`, `nav`, `aside`, `dl`), etiquetas en todos los filtros, controles de 48 px de alto, fechas dd/mm/aaaa y tabla que pasa a tarjetas debajo de 767 px. | En 320 px las celdas del calendario quedan de ~40 px de ancho para evitar scroll horizontal. Revisión visual hecha solo por el usuario, sin auditoría responsive formal. |
+
+- Pruebas: 41 en `tests/web/test_autorizaciones_listado_api.py`; suite completa con **492 aprobadas** y el fallo preexistente de `test_seed_integral::test_csv_de_demostracion_informa_altas_y_rechazos` (CSV de `admin/demo/` eliminado en `1abdd34`). `node src/modules/autorizacion/periodos.test.mjs`, `vue-tsc` y `vite build` sin errores con el lockfile actualizado de `dev`.
+- PostgreSQL 16 (contenedor `docker-compose.yaml`): consultas de solo lectura comprobaron el calendario, los filtros por estado y condición, los conteos, `solo_lectura` y los errores 400/403. No se modificaron datos ni se ejecutaron seed, reset o migraciones.
+- Revisión de código: HU-20 aprobada en la segunda ronda (se corrigieron los días solo con rechazados en el calendario y los controles de menos de 48 px); HU-21 aprobada en la primera.
+
 ### Pendientes obligatorios, por prioridad
 
 #### P1 — cerrar reglas e integración de los módulos existentes

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import EstadoVacio from '@/components/EstadoVacio.vue'
+import ListadoAutorizaciones from '../components/ListadoAutorizaciones.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -98,7 +98,7 @@ onMounted(cargarCatalogos)
       <p v-if="error" id="error-exportacion" class="error" role="alert">{{ error }}</p>
       <div class="acciones"><Button class="accion" type="button" :disabled="exportando || cargando || catalogosError" @click="descargar(true)">Descargar detalle CSV</Button><Button variant="outline" class="control" type="button" :disabled="exportando || cargando || catalogosError" @click="descargar(false)">Descargar totales CSV</Button></div>
     </section>
-    <EstadoVacio titulo="Módulo en construcción" descripcion="Vistas diaria y semanal, autorización nominada y masiva, rechazos y cupos." />
+    <ListadoAutorizaciones />
   </section>
 </template>
 

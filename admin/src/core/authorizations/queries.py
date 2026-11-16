@@ -152,6 +152,8 @@ def resumir_solicitudes_por_pedido(pedido_ids):
                 )
             ),
             func.count(Autorizacion.id),
+            func.sum(case((Solicitud.estado.is_(False), 1), else_=0)),
+            func.sum(case((Solicitud.estado.is_(True), 1), else_=0)),
         )
         .select_from(Pedido)
         .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
@@ -193,7 +195,31 @@ def listar_fechas_con_pedidos(filtros):
     return sorted({fecha.date() for fecha in fechas})
 
 
-def _condiciones_pedidos_autorizacion(filtros):
+ESTADOS_CALENDARIO = ("confirmado", "autorizado", "rechazado")
+
+
+def contar_pedidos_por_fecha_y_estado(filtros):
+    """Cuenta pedidos por día y estado; sin estado filtrado, cuenta todos."""
+    consulta = (
+        select(
+            Pedido.fecha_pedido,
+            func.lower(Estado.nombre),
+            func.count(Pedido.id),
+        )
+        .join(Estado, Estado.id == Pedido.estado_id)
+        .where(
+            *_condiciones_pedidos_autorizacion(
+                filtros, estados_por_defecto=ESTADOS_CALENDARIO
+            )
+        )
+        .group_by(Pedido.fecha_pedido, func.lower(Estado.nombre))
+    )
+    return db.session.execute(consulta).all()
+
+
+def _condiciones_pedidos_autorizacion(
+    filtros, estados_por_defecto=("confirmado", "autorizado")
+):
     """Construye condiciones comunes para listado y fechas disponibles."""
     solicitudes_activas = select(Solicitud.pedido_id).where(
         Solicitud.fecha_eliminacion.is_(None)
@@ -218,17 +244,24 @@ def _condiciones_pedidos_autorizacion(filtros):
         condiciones.append(Pedido.sector_id == filtros["sector_id"])
     if filtros.get("tipo_comida_id") is not None:
         condiciones.append(Pedido.tipo_comida_id == filtros["tipo_comida_id"])
+    # Menú y condición se evalúan sobre una misma solicitud del pedido.
+    por_solicitud = []
     if filtros.get("tipo_menu_id") is not None:
-        pedidos_con_menu = select(Solicitud.pedido_id).where(
-            Solicitud.tipo_menu_id == filtros["tipo_menu_id"],
-            Solicitud.fecha_eliminacion.is_(None),
+        por_solicitud.append(Solicitud.tipo_menu_id == filtros["tipo_menu_id"])
+    if filtros.get("condicion") in ("regular", "excepcion"):
+        por_solicitud.append(
+            Solicitud.estado.is_(filtros["condicion"] == "excepcion")
         )
-        condiciones.append(Pedido.id.in_(pedidos_con_menu))
+    if por_solicitud:
+        pedidos_coincidentes = select(Solicitud.pedido_id).where(
+            *por_solicitud, Solicitud.fecha_eliminacion.is_(None)
+        )
+        condiciones.append(Pedido.id.in_(pedidos_coincidentes))
 
     if filtros.get("estado"):
         estados = [filtros["estado"]]
     else:
-        estados = ["confirmado", "autorizado"]
+        estados = list(estados_por_defecto)
     estados_ids = select(Estado.id).where(
         func.lower(Estado.nombre).in_(estados)
     )
