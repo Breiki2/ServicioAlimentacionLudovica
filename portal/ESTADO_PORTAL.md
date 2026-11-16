@@ -1,0 +1,118 @@
+# Estado del portal (Etapa 2) — 10/11/2026
+
+Resumen de lo realizado en la sesión de trabajo sobre el portal Vue y el diseño. No se hizo ningún commit y no se tocó el backend.
+
+## Endpoints de la API
+
+### Conectados (se llaman hoy desde la app)
+- `GET /api/configuration`: se llama al iniciar la app (`stores/config.ts`).
+  - Hoy la API exige token. Sin sesión responde 401 y la app lo ignora.
+  - Pendiente del backend: hacerlo público, según el enunciado.
+- `GET /api/auth/me`: lo llama el guard del router (`router/index.ts`) cuando hay token en `sessionStorage`, para obtener el rol y redirigir.
+- `POST /api/auth/logout`: lo llama el botón "Cerrar sesión" del layout común y del kiosco.
+  - Solo es alcanzable con una sesión, y hoy no hay forma de obtenerla desde la UI porque el login es una maqueta.
+
+### Definidos en servicios, todavía sin uso desde ninguna vista
+- **Auth** (`services/authService.ts`): `POST /api/auth/login`.
+  - El store `auth` ya tiene `login()`, pero la vista de login no lo llama.
+- **Pedidos** (`modules/pedidos/services/pedidosService.ts`):
+  - `GET|POST /api/requests`, `GET|PUT|DELETE /api/requests/{id}`
+  - `GET /api/sectors/{id}/personnel`, `GET|POST /api/personnel`, `PUT|DELETE /api/personnel/{id}`
+  - `GET /api/quotas`, `GET /api/menu-types`, `GET /api/summaries/requests`
+- **Autorización** (`modules/autorizacion/services/autorizacionService.ts`):
+  - `GET /api/authorizations`, `GET|PUT /api/authorizations/{id}`, `POST /api/authorizations/{id}/reject`
+  - `GET|POST /api/quotas`, `PUT /api/quotas/{id}`
+  - `GET /api/sectors`, `GET /api/menu-types`, `GET /api/summaries/authorizations`
+- **Entrega** (`modules/entrega/services/entregaService.ts`):
+  - `GET /api/authorized-meals`, `GET /api/authorized-meals/{person_id}`
+  - `POST|GET /api/deliveries`, `GET /api/deliveries/{id}`, `GET /api/deliveries/summary`
+- **Reportes** (`modules/reportes/services/reportesService.ts`):
+  - `GET /api/summaries/{requests|authorizations|deliveries}`, `GET /api/deliveries/summary`
+  - `GET /api/sectors`, `GET /api/menu-types`
+
+### Pedidos por el enunciado y todavía inexistentes en el backend
+- `POST /api/auth/google`
+- `GET /api/authorization-dates`
+- `POST /api/resident-lunches`
+- `GET /api/health`, para el aviso de conexión del kiosco
+- Además hay que modificar varios endpoints existentes:
+  - corte horario y 409 por fecha en pedidos;
+  - corrección de autorizaciones y motivo de rechazo;
+  - responsable tercero en entregas;
+  - condición Regular/Excepción y `formato=csv` en los resúmenes;
+  - cambio de modelo: un pedido por sector y fecha.
+- El detalle y el orden propuesto quedaron registrados como análisis pendiente, sin ejecutar.
+
+## Qué es maqueta y qué es real
+
+### Maqueta o placeholder
+- **Login** (`views/LoginView.vue`): solo visual, sin conexión a la API.
+  - El envío del formulario no hace nada.
+  - El botón de Google está deshabilitado.
+  - "Mostrar/Ocultar contraseña" sí funciona.
+- **Vistas de los módulos** (`PedidosView`, `AutorizacionView`, `ReportesView`, `KioscoView`): título y estado "Módulo en construcción".
+- **Kiosco:** el acceso discreto de la esquina solo ofrece cerrar sesión. Faltan las entregas del turno y los totales del día.
+
+### Implementado y funcionando
+- **Cliente HTTP único** (`api/http.ts`, axios):
+  - URL base desde `VITE_API_URL` y token Bearer en cada solicitud.
+  - Errores normalizados:
+    - 401: cierra la sesión y va al login conservando la ruta.
+    - 503: muestra la pantalla de mantenimiento con el mensaje del Administrador, conservando la sesión.
+    - 403, 404, red y 500: muestran un mensaje.
+    - 400 y 409: los resuelve cada vista.
+- **Router:** cada ruta declara sus roles. Los guards controlan sesión y rol, y llevan a cada rol a su pantalla inicial:
+  - Jefe de Servicio → `/pedidos`
+  - Servicio de Alimentación → `/autorizacion` y `/reportes`
+  - Sector Comedor → `/kiosco`
+  - Hay vistas de acceso denegado, mantenimiento y página no encontrada.
+- **Sesión:** token en `sessionStorage`, que sobrevive a una recarga del kiosco y se pierde al cerrar la pestaña. Los nombres de rol coinciden con `admin/src/core/constants.py`.
+- **Layout común:**
+  - Barra superior con el logo, "Hospital de Niños Sor María Ludovica", nombre y apellido, rol y sector del Jefe, y botón de cerrar sesión.
+  - Menú según el rol, con la sección activa marcada. En móvil pasa a una barra inferior.
+- **Layout de kiosco:** pantalla completa, sin menú.
+- **Componentes comunes:** mensajes (información, confirmación, advertencia y error), indicador de carga y estado vacío.
+
+## Diseño
+- **`Design/DESIGN.md`:** adaptado de la referencia de Toggl a la paleta verde del admin.
+  - Colores: Pino `#0A2E2C`, Verde Ludovica `#176B68` y Menta `#5CC2BA`, con una tabla de continuidad con los tokens del admin.
+  - Incluye los contrastes WCAG verificados y el modo oscuro.
+- **Tipografía única en todo el portal:** Plus Jakarta Sans. La jerarquía se arma solo con peso, tamaño y tracking.
+- **Variables CSS** en `src/assets/styles/tokens.css`, con modo oscuro por preferencia del sistema o por `data-theme`.
+- **Login:** estilo minimalista y sin aspecto de landing.
+  - Logo y nombre del hospital en la esquina superior izquierda.
+  - Etiqueta "Portal del Servicio de Alimentación".
+  - Formulario, roles con acceso y aviso para pedir el alta al Administrador.
+  - Foto del hospital en verde, sin texto: a la derecha en escritorio, como franja en tablet y oculta en móvil.
+
+## Estructura del proyecto
+- Se eliminó el template de bienvenida de Vite.
+- Se agregó `axios` 1.13.2, con versión fija.
+- `.env.example` incluye `VITE_API_URL` y `VITE_GOOGLE_CLIENT_ID`, y `.env` quedó ignorado por git.
+- `README.md` y el idioma o título de `index.html` quedaron sin cambios: solo se agregaron las fuentes.
+- Estructura de carpetas en `src/`:
+
+```
+api/ services/ stores/ router/ layouts/ components/ views/ constants/
+modules/{pedidos,autorizacion,entrega,reportes}/{views,components,services}
+assets/styles/ assets/img/   (logo y foto copiados de admin/static)
+```
+
+## Verificación
+- `npm run build` (incluye `vue-tsc`): sin errores.
+- Playwright, con la API simulada:
+  - guards y redirección por rol;
+  - acceso denegado;
+  - token vencido al recargar, que vuelve al login conservando la ruta;
+  - 503 con el mensaje configurado.
+- Sin desbordamiento horizontal entre 320 y 1440 px, en tema claro y oscuro.
+- Revisión de código según CLAUDE.md, tres tareas en total:
+  - **Scaffold:** se corrigieron un bloqueante (el mensaje de mantenimiento) y dos problemas importantes (la ruta en el 401 inicial y la navegación tras el logout). Aprobado en la segunda ronda.
+  - **Login rediseñado:** se corrigieron dos problemas de accesibilidad (el botón de mostrar la contraseña y el contraste de los bordes de los campos). Aprobado en la segunda ronda.
+  - **Reubicación de la marca:** aprobado en la primera ronda.
+- No se probó contra el backend real.
+
+## Próximos pasos sugeridos
+1. **Login real:** conectar `useAuthStore().login`, mostrar errores por campo y redirigir con `?redirect`.
+2. **Backend:** aplicar las ampliaciones de la API, empezando por el cambio de modelo de pedidos y por `GET /api/configuration` público.
+3. **Módulos:** implementar los cuatro módulos sobre los servicios ya definidos.
