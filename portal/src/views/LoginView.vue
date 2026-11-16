@@ -134,6 +134,19 @@ async function ingresar() {
             </svg>
           </button>
         </form>
+
+        <p class="separador"><span>o continuá con</span></p>
+
+        <button type="button" class="accion accion--google">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#ffc107" d="M43.6 20.1H42V20H24v8h11.3A12 12 0 1 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 1 0 44 24c0-1.3-.1-2.7-.4-3.9Z" />
+            <path fill="#ff3d00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 0 0 6.3 14.7Z" />
+            <path fill="#4caf50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.7 28l-6.5 5A20 20 0 0 0 24 44Z" />
+            <path fill="#1976d2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9Z" />
+          </svg>
+          Iniciar sesión con Google
+        </button>
+
       </section>
 
       <footer class="pie">
@@ -346,6 +359,34 @@ async function ingresar() {
 
 .accion--primaria:hover {
   background-color: var(--color-bosque);
+}
+
+.accion--google {
+  border-color: var(--color-plata);
+  background-color: var(--color-input);
+  color: var(--color-tinta);
+  font-weight: 600;
+}
+
+.accion--google:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.separador {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 22px 0 14px;
+  font-size: var(--text-caption);
+  color: var(--color-musgo-gris);
+}
+
+.separador::before,
+.separador::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--color-plata);
 }
 
 .pie {
