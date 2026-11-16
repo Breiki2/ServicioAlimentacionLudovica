@@ -1,6 +1,8 @@
 """Pruebas de la consulta de comidas autorizadas para el Sector Comedor."""
 
 from datetime import date, datetime
+import csv
+from io import StringIO
 
 import pytest
 
@@ -17,6 +19,11 @@ from core.models import (
 )
 
 RUTA = "/api/authorized-meals"
+
+
+def _filas_csv(respuesta):
+    """Interpreta la exportación UTF-8 incluyendo la marca opcional."""
+    return list(csv.DictReader(StringIO(respuesta.data.decode("utf-8-sig"))))
 
 
 @pytest.fixture
@@ -231,6 +238,71 @@ def test_alimentacion_tambien_consulta(
     )
     assert respuesta.status_code == 200
     assert respuesta.json["totales"]["autorizadas"] == 2
+
+
+def test_exportaciones_csv_filtran_y_no_paginar(
+    app, usuarios_api, bearer_headers, datos_comidas
+):
+    """Detalle y totales usan el mismo rango y menú histórico."""
+    db.session.add(Configuracion(id=1, elementos_por_pagina=1))
+    db.session.commit()
+    headers = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    params = {"formato": "csv", "fecha_desde": "2026-10-14", "fecha_hasta": "2026-10-15"}
+    client = app.test_client()
+    detalle = client.get(RUTA, query_string=params, headers=headers)
+    assert detalle.status_code == 200
+    assert detalle.mimetype == "text/csv"
+    filas = _filas_csv(detalle)
+    assert len(filas) == 3
+    assert {f["fecha"] for f in filas} == {"2026-10-14", "2026-10-15"}
+    assert any(f["tipo de menú"] == "Celíaco" and f["desayuno"] == "Sí" for f in filas)
+    totales = client.get("/api/summaries/authorizations", query_string=params, headers=headers)
+    assert totales.status_code == 200
+    assert sum(int(f["cantidad autorizada"]) for f in _filas_csv(totales)) == 3
+    resumen = client.get("/api/summaries/authorizations", query_string={"fecha_desde": params["fecha_desde"], "fecha_hasta": params["fecha_hasta"], "agrupamiento": "sector_comida_menu"}, headers=headers)
+    assert resumen.status_code == 200
+    assert [(f["sector"], f["comida"], f["tipo de menú"], int(f["cantidad autorizada"])) for f in _filas_csv(totales)] == [(f["sector"], f["comida"], f["tipo_menu"], f["cantidad_autorizada"]) for f in resumen.json["grupos"]]
+    params["sector_id"] = datos_comidas["sectores"][0]
+    detalle = _filas_csv(client.get(RUTA, query_string=params, headers=headers))
+    totales = _filas_csv(client.get("/api/summaries/authorizations", query_string=params, headers=headers))
+    assert len(detalle) == 2
+    assert sum(int(f["cantidad autorizada"]) for f in totales) == 2
+    params["tipo_menu_id"] = datos_comidas["menus"][1]
+    detalle = _filas_csv(client.get(RUTA, query_string=params, headers=headers))
+    assert len(detalle) == 1 and detalle[0]["tipo de menú"] == "Celíaco"
+    params["condicion"] = "excepcion"
+    assert not _filas_csv(client.get(RUTA, query_string=params, headers=headers))
+    params["condicion"] = "regular"
+    params["estado"] = "confirmado"
+    assert not _filas_csv(client.get(RUTA, query_string=params, headers=headers))
+
+
+def test_exportacion_exige_rango_formato_y_rol(app, usuarios_api, bearer_headers):
+    """La exportación exige permisos y rango válido antes de consultar."""
+    client = app.test_client()
+    params = {"formato": "csv", "fecha_desde": "2026-10-14", "fecha_hasta": "2026-10-15"}
+    assert client.get(RUTA, query_string=params).status_code == 401
+    comedor = bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR])
+    assert client.get(RUTA, query_string=params, headers=comedor).status_code == 403
+    alimentacion = bearer_headers(usuarios_api[ROL_SERVICIO_ALIMENTACION])
+    assert client.get(RUTA, query_string={"formato": "csv"}, headers=alimentacion).status_code == 400
+    assert client.get(RUTA, query_string={**params, "formato": "pdf"}, headers=alimentacion).status_code == 400
+
+
+def test_csv_neutraliza_formulas_en_datos_de_personas(
+    app, usuarios_api, bearer_headers, datos_comidas
+):
+    """El nombre de una persona no se interpreta como fórmula al abrir el CSV."""
+    persona = db.session.get(Personal, datos_comidas["personas"][0])
+    persona.apellido = "=SUMA(1,1)"
+    db.session.commit()
+    respuesta = _get(
+        app, usuarios_api, bearer_headers, rol=ROL_SERVICIO_ALIMENTACION,
+        formato="csv", fecha_desde="2026-10-15", fecha_hasta="2026-10-15",
+    )
+    assert respuesta.status_code == 200
+    fila = next(f for f in _filas_csv(respuesta) if f["dni"] == str(persona.dni))
+    assert fila["apellido y nombre"].startswith("'=")
 
 
 def test_persona_en_fecha(app, usuarios_api, bearer_headers, datos_comidas):

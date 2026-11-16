@@ -34,5 +34,5 @@ class Solicitud(BaseModel, SoftDeleteMixin):
     tipo_menu_id: Mapped[int] = mapped_column(Integer, ForeignKey('tipos_menu.id'))
     tipo_menu: Mapped["TipoMenu"]= relationship()
 
-    estado: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    estado: Mapped[bool | None] = mapped_column(Boolean().evaluates_none(), nullable=True, default=False)
     """" estado: False == regular, si hay cupo disponible. True == excepcion, no hay cupo disponible"""

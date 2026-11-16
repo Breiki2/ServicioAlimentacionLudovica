@@ -93,6 +93,59 @@ def _payload(personas, *, comidas=None, **fechas):
     }
 
 
+def test_residente_no_puede_repetir_comida_en_otro_sector(
+    app, usuarios_api, bearer_headers
+):
+    """El conflicto entre sectores identifica persona, fecha, comida y sector."""
+    datos = _preparar_pedido(app, usuarios_api)
+    client = app.test_client()
+    headers = bearer_headers(usuarios_api[ROL_JEFE_SERVICIO])
+    residente = datos["personas"][1]
+    cuerpo = _payload([residente], fecha="2026-10-16")
+    assert client.post("/api/requests", json=cuerpo, headers=headers).status_code == 201
+
+    otro = Sector(nombre="Laboratorio", descripcion="Otro sector", activo=True)
+    db.session.add(otro)
+    db.session.flush()
+    db.session.add(Cupo(sector_id=otro.id, tipo_comida_id=datos["comida_id"], cantidad=2))
+    db.session.execute(
+        jefes_sector.update()
+        .where(jefes_sector.c.usuario_id == usuarios_api[ROL_JEFE_SERVICIO])
+        .values(sector_id=otro.id)
+    )
+    db.session.commit()
+
+    respuesta = client.post("/api/requests", json=cuerpo, headers=headers)
+    assert respuesta.status_code == 409
+    assert respuesta.json["errores"]["conflictos"] == [{
+        "person_id": residente, "fecha": "2026-10-16",
+        "comida": "Desayuno", "sector": "Pediatría",
+    }]
+    fijo_original = db.session.get(Personal, datos["personas"][0])
+    fijo_otro = Personal(
+        dni=30000103, nombre="Sol", apellido="Fija", estado=True,
+        tipo_personal_id=fijo_original.tipo_personal_id,
+        tipo_menu_id=fijo_original.tipo_menu_id, sector_id=otro.id,
+    )
+    db.session.add(fijo_otro)
+    db.session.commit()
+    pedido = client.post(
+        "/api/requests", json=_payload([fijo_otro.id], fecha="2026-10-16"),
+        headers=headers,
+    )
+    assert pedido.status_code == 201
+    actualizacion = client.put(
+        f"/api/requests/{pedido.json['pedidos'][0]['id']}",
+        json={"personas": [fijo_otro.id, residente]}, headers=headers,
+    )
+    assert actualizacion.status_code == 409
+    assert actualizacion.json["errores"]["conflictos"][0]["person_id"] == residente
+    assert client.post(
+        "/api/requests", json=_payload([residente], fecha="2026-10-17"),
+        headers=headers,
+    ).status_code == 201
+
+
 @pytest.fixture
 def pedido_editable(app, usuarios_api, bearer_headers):
     """Crea dos pedidos confirmados de una programación para probar el PUT."""

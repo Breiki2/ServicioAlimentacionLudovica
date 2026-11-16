@@ -227,6 +227,32 @@ La Etapa 1 incluye tanto la administración privada en Flask/Jinja como la API p
 | Catálogos | Tablas y datos iniciales existentes. `GET /api/menu-types` y `GET /api/personnel-types` devuelven los catálogos completos en JSON para los tres roles operativos con Bearer. El CRUD administrativo sigue siendo opcional. |
 | API e identidad | Todas las operaciones de la API registrada, salvo login, requieren Bearer; las cookies HTML no autentican la API. Cada endpoint verifica sus roles. Firma, expiración, bloqueo, eliminación y rol vigente se revalidan; `/api/auth/me` incluye sector. Logout persiste la revocación en `tokens_revocados`, probado entre dos instancias con SQLite. Tabla nueva creada al arrancar Flask; no se reinició ni modificó la base de desarrollo en esta tarea. |
 
+### Verificacion HU-26 del portal (16/11/2026)
+
+Se agregaron consulta y alta de cupos en el portal y el catalogo autenticado `/api/meal-types`. Pruebas ejecutadas: 27 casos de cupos y catalogo y 60 de seguridad API en SQLite; compilacion del portal y comprobacion de validacion de cantidad. CRI-24 a CRI-26 de Etapa 1 y CRI-29 de Etapa 2 siguen parciales: falta verificar la interfaz y la integracion real, orden configurable y PostgreSQL. La modificación de cupos se incorporó después, como se detalla en HU-27. No se realizo una evaluacion integral.
+
+### Verificación HU-27 del portal (16/11/2026)
+
+Se agregó edición de cantidad de cupos, conservando sector y comida. Una prueba en Chrome con API simulada comprobó validación de cantidad, rechazo por límite y actualización de un sector inactivo en móvil; 30 pruebas SQLite de cupos y pedidos comprobaron límites, permisos y conservación de la clasificación histórica. El frontend compiló. CRI-25 y CRI-27 de Etapa 1 y CRI-29 de Etapa 2 no se certifican integralmente: faltan integración del portal con API real, verificación visual en otras resoluciones y PostgreSQL. La edición del portal deja de ser pendiente; siguen pendientes el orden configurable y la verificación integral del CRUD.
+
+### Avance parcial HU-29 del portal (16/11/2026)
+
+La vista permite cargar residentes activos, excluir personas y revisar fechas y selección. Se comprobó la validación de fechas y, con Chrome y API simulada, paginación de residentes y exclusiones en móvil. CRI-30 y CRI-45 de Etapa 2 siguen pendientes: no existe `POST /api/resident-lunches`, no se generan ni autorizan almuerzos y falta integrar el modelo de pedidos y condición sin cupo con los reportes, las consultas y la prevención concurrente de duplicados entre sectores. No se comprobó con API real ni PostgreSQL.
+
+Se agregó la validación del contrato `fecha_inicio`, `fecha_fin` y `excluidos`, con ocho pruebas unitarias ejecutadas. Aún no está conectada a una ruta ni a persistencia: no implica que la generación esté disponible. La inspección detectó 89 referencias al tipo de comida del pedido en backend; la migración debe conservar referencias históricas y adaptar sus consumidores antes de habilitar el circuito.
+
+En una corrección posterior, la creación y modificación de pedidos bloquean las fichas de personal en orden y rechazan residentes con la misma comida y fecha en otro sector, informando el conflicto. La prueba SQLite cubre alta y edición; pasaron 162 pruebas de pedidos, comidas autorizadas, seguridad y validación. En PostgreSQL 16 del contenedor, una prueba con base temporal aislada ejecutó dos altas simultáneas de la misma persona/comida en sectores distintos: respuestas 201 y 409, con una sola solicitud persistida. Falta aplicar y verificar la misma coordinación en la futura generación de almuerzos y otros casos concurrentes; el endpoint y la migración continúan pendientes. La base temporal y el proxy usados para la prueba se retiraron sin modificar `my_database`.
+
+Se implementó posteriormente `POST /api/resident-lunches` con confirmación desde el portal, omisiones nominadas y un SQL aditivo para permitir condición nula. La migración y 14 pruebas del endpoint/validación pasaron en PostgreSQL aislado, incluidas dos generaciones simultáneas y generación concurrente con un pedido de otro sector; 291 pruebas relacionadas pasaron en SQLite (dos pruebas PostgreSQL omitidas). Chrome con API simulada verificó confirmación, conflicto y resultado. **Sigue parcial:** la migración aditiva no se aplicó a `my_database`; el modelo general continúa por comida en vez de por sector y fecha; los resúmenes no discriminan condiciones y falta integración del portal con API real. No se verificaron todas las restricciones del sector Residentes ni se certifica CRI-30/CRI-40/CRI-45.
+
+### Avance HU-28: exportaciones de autorización (16/11/2026)
+
+Se agregaron filtros y descargas de detalle y totales autorizados en el portal, CSV sin paginación y un desglose JSON equivalente por sector, comida y menú. Las consultas respetan filtros y roles, y neutralizan fórmulas en celdas de texto. Pasaron 167 pruebas relacionadas en SQLite y 37 en PostgreSQL aislado; Chrome con API simulada verificó ambas descargas y filtros en móvil. La compilación pasó. CRI-31 de Etapa 2 permanece parcial: el listado de autorizaciones sigue en construcción, falta verificar integración con API real y no se completó la exportación general de todos los agrupamientos y resúmenes de la consigna. La prueba PostgreSQL usó una base temporal retirada al terminar, sin alterar `my_database`.
+
+### Revisión de HU 26–29 frente a origin/dev (16/11/2026)
+
+Tras `git fetch origin dev`, HEAD y origin/dev apuntan a `49bfe5e`. Las vistas del portal están en el remoto, pero el catálogo `/api/meal-types`, los endpoints CSV y `/api/resident-lunches` con su migración solo están en cambios locales sin confirmar. En consecuencia, las HU no están integradas de punta a punta en el remoto. En el espacio local se ejecutaron 79 pruebas relacionadas en SQLite (2 pruebas PostgreSQL omitidas) y compiló el portal; no se probó el conjunto contra una API remota real. En `my_database`, `solicitudes.estado` sigue siendo NOT NULL: la migración de residentes no está aplicada. La HU-29 mantiene pendientes la adaptación general de pedidos por fecha y la discriminación de condiciones en resúmenes; la HU-28 no cuenta aún con listado interactivo completo. No se realizó auditoría integral de la rúbrica.
+
 ### Pendientes obligatorios, por prioridad
 
 #### P1 — cerrar reglas e integración de los módulos existentes

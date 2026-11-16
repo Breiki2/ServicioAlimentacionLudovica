@@ -244,9 +244,38 @@ def bloquear_cupos(sector_id, tipo_comida_ids):
 
 
 def obtener_personal_por_ids(personal_ids):
-	"""Obtiene fichas para validar existencia, estado y sector."""
-	consulta = select(Personal).where(Personal.id.in_(personal_ids))
+	"""Bloquea las fichas en orden estable para serializar solicitudes."""
+	consulta = (
+		select(Personal)
+		.where(Personal.id.in_(personal_ids))
+		.order_by(Personal.id)
+		.with_for_update()
+		.execution_options(populate_existing=True)
+	)
 	return {persona.id: persona for persona in db.session.scalars(consulta)}
+
+
+def solicitudes_residentes_en_otros_sectores(personas, comidas, fechas, sector_id):
+	"""Busca asignaciones activas de residentes fuera del sector solicitado."""
+	if not personas or not comidas or not fechas:
+		return []
+	consulta = (
+		select(Solicitud.personal_id, Pedido.fecha_pedido, TipoComida.nombre, Sector.nombre)
+		.join(Pedido, Pedido.id == Solicitud.pedido_id)
+		.join(Sector, Sector.id == Pedido.sector_id)
+		.join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+		.where(
+			Solicitud.personal_id.in_(personas),
+			Pedido.tipo_comida_id.in_(comidas),
+			Pedido.sector_id != sector_id,
+			Pedido.fecha_pedido >= datetime.combine(min(fechas), time.min),
+			Pedido.fecha_pedido <= datetime.combine(max(fechas), time.max),
+			Pedido.fecha_eliminacion.is_(None),
+			Solicitud.fecha_eliminacion.is_(None),
+		)
+		.order_by(Pedido.fecha_pedido, Solicitud.personal_id, Pedido.id)
+	)
+	return db.session.execute(consulta).all()
 
 
 def obtener_estado_confirmado():

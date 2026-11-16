@@ -437,6 +437,28 @@ def _obtener_estado_confirmado():
     return estado
 
 
+def _validar_residentes_entre_sectores(personal, comidas, fechas, sector):
+    """Rechaza residentes con la misma comida y fecha en otro sector."""
+    residentes = [
+        persona.id for persona in personal.values()
+        if persona.tipo_personal.nombre.strip().casefold() == "residente"
+    ]
+    conflictos = [
+        {"person_id": persona_id, "fecha": fecha.date().isoformat(),
+         "comida": comida, "sector": sector_nombre}
+        for persona_id, fecha, comida, sector_nombre
+        in queries.solicitudes_residentes_en_otros_sectores(
+            residentes, [comida.id for comida in comidas], fechas, sector.id
+        )
+        if fecha.date() in fechas
+    ]
+    if conflictos:
+        _rechazar(
+            "Hay residentes con comidas asignadas en otro sector.", 409,
+            {"conflictos": conflictos},
+        )
+
+
 def _obtener_regulares_y_validar_duplicados(
     sector,
     comidas,
@@ -611,6 +633,7 @@ def crear_pedido(datos_entrada, usuario):
             for persona_id in personas
         }
         personal_por_id = _obtener_personal_valido(ids_personal, sector)
+        _validar_residentes_entre_sectores(personal_por_id, comidas, fechas, sector)
         estado_confirmado = _obtener_estado_confirmado()
         regulares_existentes = _obtener_regulares_y_validar_duplicados(
             sector,
@@ -675,6 +698,7 @@ def modificar_pedido(request_id, datos_entrada, usuario):
         comidas, cupos = _obtener_comidas_y_cupos(sector, comidas_solicitadas)
         personal = _obtener_personal_valido(set(personas), sector)
         fecha = _fecha_de_registro(pedido.fecha_pedido)
+        _validar_residentes_entre_sectores(personal, comidas, [fecha], sector)
         regulares = _obtener_regulares_y_validar_duplicados(
             sector, comidas, comidas_solicitadas, [fecha], fecha, fecha,
             pedido_excluido=pedido.id,
