@@ -196,18 +196,25 @@ El repositorio cuenta con un grafo de conocimiento estructurado en `graphify-out
 
 ## Regla de trabajo: frontend con shadcn-vue y Tailwind CSS
 
-El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vue`** como sistema único de interfaz.
+El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vue`** como sistema único de interfaz. El lockfile actual resuelve `shadcn-vue@2.9.0`, `reka-ui@2.11.0` y Tailwind CSS `4.3.5`.
 
 1. **Respetar el stack:** No instalar ni mezclar Vuetify ni otras librerías de componentes UI. Usar exclusivamente los componentes de `shadcn-vue` (sobre `reka-ui` y Tailwind CSS).
-2. **No inventar ni reescribir componentes base:** Los componentes de UI (`button`, `input`, `label`, `dialog`, `table`, `select`, `badge`, `calendar`, etc.) **deben obtenerse siempre mediante el CLI oficial** (`npx shadcn-vue@latest init` para la configuración inicial y `npx shadcn-vue@latest add <componente>` para cada componente). Está prohibido escribir o recrear "de memoria" los componentes de `src/components/ui/`.
-3. **Reutilizar antes de agregar:** Antes de crear o pedir un componente UI, revisar `src/components/ui/` y `components.json` para reutilizar los ya instalados. Si `npx shadcn-vue@latest add` requiere acceso a red y está bloqueado por el sandbox, solicitar la ejecución con red o pedir al usuario que lo ejecute en lugar de improvisar un reemplazo manual.
+2. **No inventar ni reescribir componentes base:** Los componentes de UI (`button`, `input`, `label`, `dialog`, `table`, `select`, `badge`, `calendar`, etc.) **deben obtenerse siempre mediante el CLI oficial de la versión usada** (`npx shadcn-vue@2.9.0 init` para la configuración inicial y `npx shadcn-vue@2.9.0 add <componente>` para cada componente). Está prohibido escribir o recrear "de memoria" los componentes de `src/components/ui/`.
+3. **Reutilizar antes de agregar:** Antes de crear o pedir un componente UI, revisar `src/components/ui/` y `components.json` para reutilizar los ya instalados. Si `npx shadcn-vue@2.9.0 add` requiere acceso a red y está bloqueado por el sandbox, solicitar la ejecución con red o pedir al usuario que lo ejecute en lugar de improvisar un reemplazo manual.
 4. **Personalización y composición:** Para ajustar estilos, textos en español o requisitos de accesibilidad/uso táctil (p. ej. controles `>= 48 x 48 px` en Entregas), editar directamente el componente en `src/components/ui/` o pasar clases Tailwind; armar los componentes de negocio de cada módulo (`carga`, `autorizacion`, `entrega`, `reportes`) componiendo las primitivas de `src/components/ui/`.
 
-## Informe del estado actual y pendientes — revisión 10/10/2026, actualizado 11/10/2026
+### Estado de dependencias del portal — verificado 16/11/2026
+
+- La actualización de shadcn queda registrada en `portal/package.json`, `portal/package-lock.json` y `portal/components.json`: el paquete efectivo es `shadcn-vue@2.9.0`, sobre `reka-ui@2.11.0`, con la configuración `reka-nova`.
+- Se agregaron overrides para `decode-uri-component`, `deepmerge`, `glob` y `zod` como mitigación de vulnerabilidades transitivas. Esto no equivale a una resolución completa.
+- Con el lockfile actual, `npm audit` en `portal/` informa **11 vulnerabilidades**: 7 altas, 3 moderadas y 1 baja. `npm audit --omit=dev` todavía informa **4 altas**, en la cadena `stylus` → `css` → `source-map-resolve` → `decode-uri-component`.
+- No marcar la seguridad de dependencias como resuelta ni ejecutar `npm audit fix --force` sin revisar los cambios mayores. Antes de actualizar el stack, comprobar `npm audit`, `npm ls` y `npm run build`.
+
+## Informe del estado actual y pendientes — revisión 16/11/2026
 
 ### Evaluación general
 
-Este informe debe contrastarse con la rúbrica `CRI-01` a `CRI-39` incorporada arriba. La revisión anterior no asignó puntajes por criterio; las comprobaciones y limitaciones registradas siguen siendo la evidencia disponible, sin dar por evaluados ítems que todavía no se verificaron.
+Este informe debe contrastarse con la rúbrica de Etapa 1 (`CRI-01` a `CRI-39`) y la de Etapa 2 (`CRI-01` a `CRI-46`) incorporadas arriba. La revisión anterior no asignó puntajes por criterio; las comprobaciones y limitaciones registradas siguen siendo la evidencia disponible, sin dar por evaluados ítems que todavía no se verificaron.
 
 **El backend completo de la Etapa 1 todavía no está casi terminado.** Hay una base funcional de autenticación, usuarios, sectores, personal y ajustes, pero faltan los servicios y endpoints del circuito principal de comidas. Tener los modelos de pedidos, solicitudes, autorizaciones y entregas no equivale a tener esas funcionalidades implementadas.
 

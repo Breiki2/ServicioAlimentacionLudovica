@@ -818,7 +818,7 @@
   "schema_main.sql": {
     "mtime": 1791266114.7390559,
     "seen": 1794840860.9882998,
-    "ast_hash": "7f35e73d0a0d199da0f6845b4b53efd5",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "AGENTS.md": {
@@ -1056,9 +1056,9 @@
     "semantic_hash": ""
   },
   "portal/components.json": {
-    "mtime": 1794836293.2222414,
-    "seen": 1794840860.9880652,
-    "ast_hash": "54cffd7ca03bcb8f7ce3319d4754aee5",
+    "mtime": 1794843873.7812195,
+    "seen": 1794843906.1750329,
+    "ast_hash": "45b8718010919bd2821c8a431da52abf",
     "semantic_hash": ""
   },
   "portal/src/api/http.ts": {
@@ -1508,7 +1508,7 @@
   "admin/migrations/20261116_residentes_condicion.sql": {
     "mtime": 1794832039.6612794,
     "seen": 1794840860.9873924,
-    "ast_hash": "d7fe5ef217b0661e1ad75005fd1c5de1",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "package-lock.json": {
@@ -1524,8 +1524,8 @@
     "semantic_hash": ""
   },
   "portal/package-lock.json": {
-    "mtime": 1794837507.2448235,
-    "seen": 1794840860.9884305,
+    "mtime": 1794843873.787302,
+    "seen": 1794843906.2167606,
     "ast_hash": "cdc4f7df3353504d11c490abb23bd993",
     "semantic_hash": ""
   }
