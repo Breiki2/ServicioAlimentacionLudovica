@@ -1,13 +1,53 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
+import type { ApiError } from '@/api/http'
 import logo from '@/assets/img/logo-ludovica.webp'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import { RUTA_INICIAL } from '@/constants/roles'
+import { useAuthStore } from '@/stores/auth'
 
-// shortcut: maqueta visual sin conexión a la API; conectar con useAuthStore().login
-// y redirigir con RUTA_INICIAL / query.redirect al implementar el login.
 const mostrarPassword = ref(false)
+const email = ref('')
+const password = ref('')
+const ingresando = ref(false)
+const mensajeError = ref('')
+const errores = ref<Record<string, string>>({})
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 
 const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor']
+
+async function ingresar() {
+  if (ingresando.value) return
+  ingresando.value = true
+  mensajeError.value = ''
+  errores.value = {}
+
+  try {
+    const usuario = await auth.login(email.value.trim(), password.value)
+    const destino = route.query.redirect
+    const ruta = typeof destino === 'string' && destino.startsWith('/') && !destino.startsWith('//')
+      ? destino
+      : RUTA_INICIAL[usuario.rol]
+    await router.replace(ruta)
+  } catch (error) {
+    const api = error as ApiError
+    if (api.status === 400) {
+      for (const [campo, detalle] of Object.entries(api.errores ?? {})) {
+        errores.value[campo] = String(detalle)
+      }
+      if (!Object.keys(errores.value).length) mensajeError.value = api.mensaje
+    } else if (api.status === 401) {
+      mensajeError.value = api.mensaje
+    }
+    // 403 y errores de red/servidor ya se anuncian por el mecanismo común.
+  } finally {
+    ingresando.value = false
+  }
+}
 </script>
 
 <template>
@@ -17,6 +57,7 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
         <img :src="logo" alt="" width="48" height="48" />
       </span>
       <span class="marca__institucion">Hospital de Niños Sor María Ludovica</span>
+      <ThemeToggle />
     </header>
 
     <div class="escena" aria-hidden="true"></div>
@@ -26,22 +67,27 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
         <p class="acceso__etiqueta">Portal del Servicio de Alimentación</p>
         <h1 id="titulo-ingreso" class="acceso__titulo">Iniciar sesión</h1>
         <p class="acceso__descripcion">
-          Ingresá con tu correo institucional o con tu cuenta de Google.
+          Ingresá con tu correo institucional y contraseña.
         </p>
 
-        <form class="formulario" novalidate @submit.prevent>
+        <form class="formulario" @submit.prevent="ingresar">
           <div class="campo">
             <label for="email">Correo electrónico</label>
             <input
               id="email"
+              v-model="email"
               type="email"
               name="email"
               autocomplete="username"
               inputmode="email"
               spellcheck="false"
               placeholder="nombre.apellido@hospital.gob.ar"
+              :disabled="ingresando"
+              :aria-invalid="!!errores.email"
+              :aria-describedby="errores.email ? 'error-email' : undefined"
               required
             />
+            <p v-if="errores.email" id="error-email" class="error-campo" role="alert">{{ errores.email }}</p>
           </div>
 
           <div class="campo">
@@ -49,25 +95,33 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
             <div class="campo__password">
               <input
                 id="password"
+                v-model="password"
                 :type="mostrarPassword ? 'text' : 'password'"
                 name="password"
                 autocomplete="current-password"
+                :disabled="ingresando"
+                :aria-invalid="!!errores.password"
+                :aria-describedby="errores.password ? 'error-password' : undefined"
                 required
               />
               <button
                 type="button"
                 class="campo__ver"
                 aria-controls="password"
+                :disabled="ingresando"
                 @click="mostrarPassword = !mostrarPassword"
               >
                 {{ mostrarPassword ? 'Ocultar' : 'Mostrar'
                 }}<span class="visualmente-oculto"> contraseña</span>
               </button>
             </div>
+            <p v-if="errores.password" id="error-password" class="error-campo" role="alert">{{ errores.password }}</p>
           </div>
 
-          <button type="submit" class="accion accion--primaria">
-            Ingresar
+          <p v-if="mensajeError" class="error-general" role="alert">{{ mensajeError }}</p>
+
+          <button type="submit" class="accion accion--primaria" :disabled="ingresando" :aria-busy="ingresando">
+            {{ ingresando ? 'Ingresando…' : 'Ingresar' }}
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M5 12h13m-5-6 6 6-6 6"
@@ -80,18 +134,6 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
             </svg>
           </button>
         </form>
-
-        <p class="separador"><span>o continuá con</span></p>
-
-        <button type="button" class="accion accion--google" disabled>
-          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="#ffc107" d="M43.6 20.1H42V20H24v8h11.3A12 12 0 1 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 1 0 44 24c0-1.3-.1-2.7-.4-3.9Z" />
-            <path fill="#ff3d00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 0 0 6.3 14.7Z" />
-            <path fill="#4caf50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.7 28l-6.5 5A20 20 0 0 0 24 44Z" />
-            <path fill="#1976d2" d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9Z" />
-          </svg>
-          Iniciar sesión con Google
-        </button>
       </section>
 
       <footer class="pie">
@@ -121,6 +163,7 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
 .marca {
   grid-area: marca;
   display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
@@ -225,6 +268,20 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
   color: var(--color-musgo-gris);
 }
 
+.campo input:disabled,
+.campo__ver:disabled,
+.accion:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.error-campo,
+.error-general {
+  margin: 0;
+  color: var(--color-error);
+  font-size: var(--text-body-sm);
+}
+
 .campo input:hover {
   border-color: var(--color-musgo-gris);
 }
@@ -289,34 +346,6 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
 
 .accion--primaria:hover {
   background-color: var(--color-bosque);
-}
-
-.accion--google {
-  border-color: var(--color-plata);
-  background-color: var(--color-input);
-  color: var(--color-tinta);
-  font-weight: 600;
-}
-
-.accion--google:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.separador {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 22px 0 14px;
-  font-size: var(--text-caption);
-  color: var(--color-musgo-gris);
-}
-
-.separador::before,
-.separador::after {
-  content: '';
-  flex: 1;
-  border-top: 1px solid var(--color-plata);
 }
 
 .pie {
