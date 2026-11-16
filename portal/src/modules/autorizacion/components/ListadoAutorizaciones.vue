@@ -2,9 +2,12 @@
 import { computed, onMounted, ref } from 'vue'
 import { parseDate, type DateValue } from '@internationalized/date'
 import { CalendarRoot } from 'reka-ui'
-import { ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, CircleXIcon, ClockIcon, LockIcon } from '@lucide/vue'
+import { ChevronLeftIcon, ChevronRightIcon, LockIcon } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
+import EstadoPedido from './EstadoPedido.vue'
+import TotalesPeriodo from './TotalesPeriodo.vue'
 import { Button } from '@/components/ui/button'
 import {
   CalendarCell,
@@ -54,11 +57,6 @@ interface PedidoListado {
 // shortcut: Anterior/Siguiente no ven pedidos fuera de la ventana; si hace falta, recargarla al llegar al borde.
 const DIAS_ANTES = 182
 const DIAS_DESPUES = 183
-const ESTADOS: Record<string, { texto: string; icono: typeof ClockIcon; clase: string }> = {
-  confirmado: { texto: 'Pendiente', icono: ClockIcon, clase: 'estado--pendiente' },
-  autorizado: { texto: 'Autorizado', icono: CircleCheckIcon, clase: 'estado--autorizado' },
-  rechazado: { texto: 'Rechazado', icono: CircleXIcon, clase: 'estado--rechazado' },
-}
 
 const hoy = ref(new Date().toLocaleDateString('sv')) // se reemplaza por la fecha del servidor
 const vista = ref<Vista>('diaria')
@@ -264,8 +262,8 @@ function etiquetaDia(dia: string): string {
   return `${base}: ${cantidades.pendientes} pendientes, ${cantidades.autorizados} autorizados, ${cantidades.rechazados} rechazados`
 }
 
-function estadoDe(pedido: PedidoListado) {
-  return ESTADOS[pedido.estado.nombre.trim().toLowerCase()] ?? { texto: pedido.estado.nombre, icono: ClockIcon, clase: '' }
+function esPendiente(pedido: PedidoListado): boolean {
+  return pedido.estado.nombre.trim().toLowerCase() === 'confirmado'
 }
 
 onMounted(async () => {
@@ -479,10 +477,11 @@ onMounted(async () => {
                 <th scope="col">Regulares</th>
                 <th scope="col">Excepción</th>
                 <th scope="col">Autorizadas</th>
+                <th scope="col"><span class="visualmente-oculto">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="pedido in pedidos" :key="pedido.id" :class="{ 'fila--pendiente': estadoDe(pedido).clase === 'estado--pendiente' }">
+              <tr v-for="pedido in pedidos" :key="pedido.id" :class="{ 'fila--pendiente': esPendiente(pedido) }">
                 <td data-etiqueta="Fecha">{{ formatearFecha(pedido.fecha_pedido.slice(0, 10)) }}</td>
                 <th scope="row" data-etiqueta="Sector">{{ pedido.sector.nombre }}</th>
                 <td data-etiqueta="Comidas">
@@ -491,12 +490,7 @@ onMounted(async () => {
                   </ul>
                 </td>
                 <td data-etiqueta="Estado">
-                  <span class="estado" :class="estadoDe(pedido).clase">
-                    <component :is="estadoDe(pedido).icono" aria-hidden="true" />{{ estadoDe(pedido).texto }}
-                  </span>
-                  <span v-if="pedido.solo_lectura" class="estado estado--lectura">
-                    <LockIcon aria-hidden="true" />Solo lectura
-                  </span>
+                  <EstadoPedido :estado="pedido.estado.nombre" :solo-lectura="pedido.solo_lectura" />
                 </td>
                 <td data-etiqueta="Pedidas">{{ pedido.cantidades_pedidas.total }}</td>
                 <td data-etiqueta="Regulares">{{ pedido.cantidades_pedidas.regulares }}</td>
@@ -504,6 +498,15 @@ onMounted(async () => {
                   <span :class="{ excepcion: pedido.cantidades_pedidas.excepciones > 0 }">{{ pedido.cantidades_pedidas.excepciones }}</span>
                 </td>
                 <td data-etiqueta="Autorizadas">{{ pedido.cantidades_autorizadas ? pedido.cantidades_autorizadas.total : '—' }}</td>
+                <td class="tabla__accion">
+                  <RouterLink
+                    class="revisar"
+                    :to="{ name: 'autorizacion-detalle', params: { id: pedido.id } }"
+                    :aria-label="`${pedido.solo_lectura ? 'Ver' : 'Revisar'} el pedido de ${pedido.sector.nombre} del ${formatearFecha(pedido.fecha_pedido.slice(0, 10))}`"
+                  >
+                    {{ pedido.solo_lectura ? 'Ver' : 'Revisar' }}
+                  </RouterLink>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -516,6 +519,17 @@ onMounted(async () => {
         </template>
       </div>
     </div>
+
+    <TotalesPeriodo
+      :desde="rango.desde"
+      :hasta="rango.hasta"
+      :sector-id="parametrosFiltros.sector_id"
+      :tipo-comida-id="parametrosFiltros.tipo_comida_id"
+      :tipo-menu-id="parametrosFiltros.tipo_menu_id"
+      :sectores="sectores"
+      :comidas="comidas"
+      :menus="menus"
+    />
   </section>
 </template>
 
@@ -586,12 +600,12 @@ onMounted(async () => {
 .tabla thead th { font-size: var(--text-body-sm); color: var(--color-musgo-gris); }
 .tabla tbody th { font-weight: 600; }
 .fila--pendiente { background: var(--color-brote); }
-.estado { display: inline-flex; align-items: center; gap: 6px; margin: 2px 8px 2px 0; padding: 4px 10px; border-radius: var(--radius-pills); font-size: var(--text-body-sm); font-weight: 600; }
-.estado svg { width: 16px; height: 16px; }
-.estado--pendiente { background: var(--color-ambar); color: var(--color-pino); }
-.estado--autorizado { background: var(--color-menta-palida); color: var(--color-success); }
-.estado--rechazado { border: 1px solid var(--color-error); color: var(--color-error); }
-.estado--lectura { border: 1px solid var(--color-piedra); color: var(--color-musgo-gris); }
+.revisar {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; padding: 0 16px;
+  border: 1px solid var(--color-ludovica); border-radius: var(--radius-buttons); color: var(--color-ludovica); font-weight: 600; text-decoration: none;
+}
+.revisar:hover { background: var(--color-niebla-menta); }
+.revisar:focus-visible { outline: 3px solid var(--color-menta); outline-offset: 2px; }
 .paginacion { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
 @media (max-width: 1024px) {
@@ -613,5 +627,7 @@ onMounted(async () => {
   .tabla tbody th, .tabla td { display: flex; gap: 8px; padding: 0; border: none; }
   .tabla tbody th::before, .tabla td::before { content: attr(data-etiqueta) ':'; min-width: 96px; font-weight: 400; color: var(--color-musgo-gris); }
   .tabla td[data-etiqueta='Estado'] { flex-wrap: wrap; }
+  .tabla td.tabla__accion::before { content: none; }
+  .tabla td.tabla__accion .revisar { width: 100%; }
 }
 </style>

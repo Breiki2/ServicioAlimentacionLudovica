@@ -1,6 +1,6 @@
 """Serializadores de respuestas de autorizacion."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from core.authorizations import queries
 
@@ -29,6 +29,7 @@ def serializar_detalle_autorizacion(pedido_id):
             "tipo_menu": {"id": tipo_menu.id, "nombre": tipo_menu.nombre},
             "tipo_comida": {"id": tipo_comida.id, "nombre": tipo_comida.nombre},
             "condicion": None if solicitud.estado is None else ("excepcion" if solicitud.estado else "regular"),
+            "entregada": solicitud.entrega_id is not None,
             "autorizacion": None,
         })
         detalle["autorizacion"] = _ultima_autorizacion(detalle["autorizacion"], autorizacion)
@@ -61,6 +62,10 @@ def serializar_detalle_autorizacion(pedido_id):
     return {"pedido": {
         "id": pedido.id,
         "fecha_pedido": pedido.fecha_pedido.isoformat(),
+        # Versión del pedido: el portal la reenvía al autorizar para detectar cambios.
+        "fecha_modificacion": pedido.fecha_modificacion.isoformat() if pedido.fecha_modificacion else None,
+        "solo_lectura": pedido.fecha_pedido < date.today(),
+        "tiene_entregas": any(solicitud["entregada"] for solicitud in solicitudes),
         "sector": {"id": sector.id, "nombre": sector.nombre},
         "tipo_comida": primera_comida,
         "comidas": por_comida,
