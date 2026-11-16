@@ -77,7 +77,7 @@ def _serializar_comida(fila):
     return {
         "solicitud_id": solicitud.id,
         "pedido_id": pedido.id,
-        "fecha": pedido.fecha_pedido.date().isoformat(),
+        "fecha": pedido.fecha_pedido.isoformat(),
         "sector": {"id": sector.id, "nombre": sector.nombre},
         "tipo_comida": {"id": comida.id, "nombre": comida.nombre},
         "tipo_menu": {"id": menu.id, "nombre": menu.nombre},

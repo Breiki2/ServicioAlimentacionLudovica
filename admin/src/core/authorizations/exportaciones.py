@@ -59,7 +59,7 @@ def generar_csv(filtros, detalle):
         escritor.writerow(["fecha", "apellido y nombre", "dni", "sector", "desayuno", "almuerzo", "merienda", "cena", "tipo de menú"])
         personas = {}
         for _, pedido, persona, sector, comida, menu, _ in filas:
-            clave = (pedido.fecha_pedido.date(), persona.id, sector.id, menu.id)
+            clave = (pedido.fecha_pedido, persona.id, sector.id, menu.id)
             fila = personas.setdefault(clave, [clave[0].isoformat(), _celda(f"{persona.apellido}, {persona.nombre}"), persona.dni, _celda(sector.nombre), "", "", "", "", _celda(menu.nombre)])
             indice = {"desayuno": 4, "almuerzo": 5, "merienda": 6, "cena": 7}.get(comida.nombre.strip().casefold())
             if indice is not None:

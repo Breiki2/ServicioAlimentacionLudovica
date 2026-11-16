@@ -265,13 +265,11 @@ def seed_database() -> int:
             ))
             programacion = None
             for dia in dias:
-                existente = session.scalar(select(Pedido.id).where(
+                existente = session.scalar(select(Pedido).where(
                     Pedido.sector_id == sector.id,
-                    Pedido.tipo_comida_id == comida.id,
-                    func.date(Pedido.fecha_pedido) == dia,
+                    Pedido.fecha_pedido == dia,
+                    Pedido.fecha_eliminacion.is_(None),
                 ))
-                if existente is not None:
-                    continue
                 if any(
                     p.fecha_eliminacion is not None
                     or (dia >= hoy and (not p.estado or not menu.activo))
@@ -293,9 +291,8 @@ def seed_database() -> int:
                 estado = "Confirmado" if autorizadas is None else (
                     "Autorizado" if autorizadas else "Rechazado"
                 )
-                pedido = ensure(
-                    Pedido, {"sector_id": sector.id, "tipo_comida_id": comida.id,
-                             "fecha_pedido": datetime.combine(dia, time())},
+                pedido = existente or ensure(
+                    Pedido, {"sector_id": sector.id, "fecha_pedido": dia},
                     usuario_id=jefe.id, estado_id=estados[estado].id,
                     programacion_id=programacion.id,
                     fecha_creacion=min(ahora, datetime.combine(dia, time())),
@@ -304,7 +301,8 @@ def seed_database() -> int:
                 instante = min(ahora, datetime.combine(dia, time(12)))
                 for indice, (p, menu) in enumerate(participantes):
                     solicitud = ensure(
-                        Solicitud, {"pedido_id": pedido.id, "personal_id": p.id},
+                        Solicitud, {"pedido_id": pedido.id, "personal_id": p.id,
+                                    "tipo_comida_id": comida.id},
                         tipo_menu_id=menu.id, estado=indice >= cupo.cantidad,
                     )
                     solicitudes.append(solicitud)
@@ -317,6 +315,9 @@ def seed_database() -> int:
                 for responsable, indices in retiros:
                     entrega = Entrega(
                         fecha=instante, personal_id=responsable.id,
+                        responsable_dni=str(responsable.dni),
+                        responsable_nombre=responsable.nombre,
+                        responsable_apellido=responsable.apellido,
                         usuario_id=comedor.id,
                     )
                     session.add(entrega)
@@ -364,6 +365,11 @@ def seed_database() -> int:
         ensure(
             Configuracion, {"id": 1}, elementos_por_pagina=10,
             modo_mantenimiento=False, mensaje_mantenimiento="",
+            hora_corte_pedidos=time(18, 0),
+            hora_inicio_desayuno=time(7, 0), hora_fin_desayuno=time(9, 0),
+            hora_inicio_almuerzo=time(12, 0), hora_fin_almuerzo=time(14, 0),
+            hora_inicio_merienda=time(16, 0), hora_fin_merienda=time(18, 0),
+            hora_inicio_cena=time(20, 0), hora_fin_cena=time(22, 0),
         )
         session.commit()
         return created

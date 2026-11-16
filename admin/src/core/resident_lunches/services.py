@@ -1,7 +1,7 @@
 """Generación transaccional de almuerzos para residentes."""
 
 import logging
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 
@@ -38,13 +38,13 @@ def generar(datos_entrada, usuario):
         pedidos = queries.pedidos_sector(sector.id, inicio, fin)
         por_fecha = {}
         for pedido in pedidos:
-            fecha = pedido.fecha_pedido.date()
-            if fecha in por_fecha or pedido.tipo_comida_id != comida.id or pedido.estado_id != estado.id:
+            fecha = pedido.fecha_pedido
+            if fecha in por_fecha or pedido.estado_id != estado.id:
                 db.session.rollback()
                 return {"error": "El pedido existente de Residentes no admite la generación.", "errores": {"fecha": fecha.isoformat()}}, 409
             por_fecha[fecha] = pedido
         existentes = {
-            (persona_id, fecha.date()): sector_nombre
+            (persona_id, fecha): sector_nombre
             for persona_id, fecha, sector_nombre in queries.solicitudes_existentes(ids, comida.id, inicio, fin)
         }
         excluidos = set(datos["excluidos"])
@@ -61,11 +61,11 @@ def generar(datos_entrada, usuario):
                     continue
                 pedido = por_fecha.get(fecha)
                 if pedido is None:
-                    pedido = Pedido(fecha_pedido=datetime.combine(fecha, time.min), sector_id=sector.id, usuario_id=usuario.id, tipo_comida_id=comida.id, estado_id=estado.id)
+                    pedido = Pedido(fecha_pedido=fecha, sector_id=sector.id, usuario_id=usuario.id, estado_id=estado.id)
                     db.session.add(pedido)
                     db.session.flush()
                     por_fecha[fecha] = pedido
-                solicitud = Solicitud(pedido_id=pedido.id, personal_id=persona.id, tipo_menu_id=persona.tipo_menu_id, estado=None)
+                solicitud = Solicitud(pedido_id=pedido.id, personal_id=persona.id, tipo_comida_id=comida.id, tipo_menu_id=persona.tipo_menu_id, estado=None)
                 db.session.add(solicitud)
                 db.session.flush()
                 db.session.add(Autorizacion(solicitud_id=solicitud.id, autorizada=True, user_id=usuario.id, fecha_autorizacion=datetime.now()))
