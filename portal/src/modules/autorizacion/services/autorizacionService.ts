@@ -19,6 +19,15 @@ export const crearCupo = (cuerpo: unknown) => http.post('/quotas', cuerpo)
 export const modificarCupo = (id: number, cuerpo: unknown) => http.put(`/quotas/${id}`, cuerpo)
 
 export const listarSectores = (params?: Parametros) => http.get('/sectors', { params })
+/** Todos los sectores, activos e inactivos, recorriendo las páginas de la API. */
+export async function listarTodosLosSectores(): Promise<{ id: number; nombre: string; activo: boolean }[]> {
+  const primera = await listarSectores({ estado: 'todos', page: 1 })
+  const todos = [...primera.data.sectores]
+  for (let page = 2; page <= primera.data.total_paginas; page++) {
+    todos.push(...(await listarSectores({ estado: 'todos', page })).data.sectores)
+  }
+  return todos
+}
 export const listarTiposComida = () => http.get('/meal-types')
 export const listarTiposPersonal = () => http.get('/personnel-types')
 export const listarPersonal = (params?: Parametros) => http.get('/personnel', { params })

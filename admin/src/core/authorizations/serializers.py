@@ -165,11 +165,15 @@ def serializar_listado_autorizaciones(
             cantidad_autorizada,
             cantidad_no_autorizada,
             cantidad_revisada,
+            cantidad_regular,
+            cantidad_excepcion,
         ) = fila
         resumen = resumen_por_pedido.setdefault(
             pedido_id,
             {
                 "pedidas": 0,
+                "regulares": 0,
+                "excepciones": 0,
                 "autorizadas": 0,
                 "no_autorizadas": 0,
                 "revisadas": 0,
@@ -178,6 +182,8 @@ def serializar_listado_autorizaciones(
             },
         )
         resumen["pedidas"] += cantidad_pedida
+        resumen["regulares"] += cantidad_regular
+        resumen["excepciones"] += cantidad_excepcion
         resumen["autorizadas"] += cantidad_autorizada
         resumen["no_autorizadas"] += cantidad_no_autorizada
         resumen["revisadas"] += cantidad_revisada
@@ -240,6 +246,8 @@ def serializar_listado_autorizaciones(
                 "estado": {"id": estado.id, "nombre": estado.nombre},
                 "cantidades_pedidas": {
                     "total": cantidad_pedida,
+                    "regulares": resumen["regulares"],
+                    "excepciones": resumen["excepciones"],
                     "por_comida": list(resumen["por_comida"].values()),
                     "por_tipo_menu": [
                         {

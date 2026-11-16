@@ -202,3 +202,181 @@ def test_listado_marca_dias_anteriores_como_solo_lectura(
         HOY.isoformat(): False,
         (HOY + timedelta(days=1)).isoformat(): False,
     }
+
+
+@pytest.fixture
+def datos_filtros(app, usuarios_api):
+    """Pedidos de hoy en dos sectores y comidas, con menús y condiciones.
+
+    Pedido 0 (Guardia, Almuerzo, Confirmado): General Regular y Celíaco
+    Excepción. Pedido 1 (Lab, Cena, Autorizado): General Excepción.
+    Pedido 2 (Lab, Almuerzo, Rechazado): Celíaco Regular.
+    """
+    sectores = [Sector(nombre=n, descripcion=n) for n in ("Guardia", "Lab")]
+    comidas = [TipoComida(nombre=n) for n in ("Almuerzo", "Cena")]
+    menus = [TipoMenu(nombre=n) for n in ("General", "Celíaco")]
+    tipo = TipoPersonal(nombre="Residente")
+    estados = {n: Estado(nombre=n) for n in (
+        "Confirmado", "Autorizado", "Rechazado"
+    )}
+    personas = [
+        Personal(
+            dni=30222000 + i, nombre="Ana", apellido=str(i),
+            tipo_personal=tipo, tipo_menu=menus[0],
+        )
+        for i in range(2)
+    ]
+    db.session.add_all([
+        *sectores, *comidas, *menus, tipo, *estados.values(), *personas,
+    ])
+    db.session.flush()
+    especificaciones = [
+        (0, 0, "Confirmado", [(0, False), (1, True)]),
+        (1, 1, "Autorizado", [(0, True)]),
+        (1, 0, "Rechazado", [(1, False)]),
+    ]
+    pedidos = []
+    for sector, comida, estado, solicitudes in especificaciones:
+        pedido = Pedido(
+            fecha_pedido=datetime.combine(HOY, time.min),
+            sector_id=sectores[sector].id,
+            tipo_comida_id=comidas[comida].id,
+            estado_id=estados[estado].id,
+            usuario_id=usuarios_api[ROL_JEFE_SERVICIO],
+        )
+        db.session.add(pedido)
+        db.session.flush()
+        for indice, (menu, excepcion) in enumerate(solicitudes):
+            db.session.add(Solicitud(
+                pedido_id=pedido.id, personal_id=personas[indice].id,
+                tipo_menu_id=menus[menu].id, estado=excepcion,
+            ))
+        pedidos.append(pedido)
+    db.session.commit()
+    return {
+        "pedidos": [pedido.id for pedido in pedidos],
+        "sector_id": {"guardia": sectores[0].id, "lab": sectores[1].id},
+        "tipo_comida_id": {"almuerzo": comidas[0].id, "cena": comidas[1].id},
+        "tipo_menu_id": {"general": menus[0].id, "celiaco": menus[1].id},
+    }
+
+
+def _ids_listados(app, usuarios_api, bearer_headers, datos, filtros):
+    """Devuelve los índices de fixture de los pedidos listados."""
+    filtros = {
+        campo: str(datos[campo][valor]) if campo in datos else valor
+        for campo, valor in filtros.items()
+    }
+    respuesta = _get(
+        app, usuarios_api, bearer_headers, RUTA_LISTADO,
+        {"fecha": HOY.isoformat(), **filtros},
+    )
+    assert respuesta.status_code == 200, respuesta.json
+    return sorted(
+        datos["pedidos"].index(pedido["id"])
+        for pedido in respuesta.json["pedidos"]
+    )
+
+
+@pytest.mark.parametrize(
+    "filtros,esperados",
+    [
+        ({}, [0, 1]),
+        ({"sector_id": "lab"}, [1]),
+        ({"tipo_comida_id": "almuerzo"}, [0]),
+        ({"tipo_menu_id": "celiaco"}, [0]),
+        ({"condicion": "regular"}, [0]),
+        ({"condicion": "excepcion"}, [0, 1]),
+        ({"condicion": "todas"}, [0, 1]),
+        ({"estado": "rechazado"}, [2]),
+        ({"estado": "confirmado"}, [0]),
+        ({"sector_id": "lab", "condicion": "excepcion"}, [1]),
+        ({"estado": "rechazado", "tipo_menu_id": "celiaco",
+          "condicion": "regular"}, [2]),
+        # Menú y condición se cumplen en la misma solicitud.
+        ({"tipo_menu_id": "general", "condicion": "excepcion"}, [1]),
+        ({"tipo_menu_id": "celiaco", "condicion": "excepcion"}, [0]),
+        ({"sector_id": "guardia", "tipo_comida_id": "cena"}, []),
+    ],
+)
+def test_listado_combina_filtros(
+    app, usuarios_api, bearer_headers, datos_filtros, filtros, esperados,
+):
+    """Cada filtro reduce el listado y todos se combinan entre sí."""
+    assert _ids_listados(
+        app, usuarios_api, bearer_headers, datos_filtros, filtros
+    ) == esperados
+
+
+def test_listado_informa_regulares_y_excepciones(
+    app, usuarios_api, bearer_headers, datos_filtros,
+):
+    """Las cantidades pedidas discriminan la condición de cada solicitud."""
+    respuesta = _get(
+        app, usuarios_api, bearer_headers, RUTA_LISTADO,
+        {"fecha": HOY.isoformat(), "estado": "confirmado"},
+    )
+    cantidades = respuesta.json["pedidos"][0]["cantidades_pedidas"]
+    assert (cantidades["total"], cantidades["regulares"],
+            cantidades["excepciones"]) == (2, 1, 1)
+
+
+def test_calendario_respeta_condicion_y_menu(
+    app, usuarios_api, bearer_headers, datos_filtros,
+):
+    """Las fechas marcadas usan los mismos filtros que el listado."""
+    filtros = {
+        **_rango(0, 0),
+        "condicion": "excepcion",
+        "tipo_menu_id": str(datos_filtros["tipo_menu_id"]["general"]),
+    }
+    respuesta = _get(app, usuarios_api, bearer_headers, RUTA_FECHAS, filtros)
+    assert respuesta.json["fechas"] == [{
+        "fecha": HOY.isoformat(),
+        "pendientes": 0, "autorizados": 1, "rechazados": 0,
+    }]
+
+
+def test_listado_respeta_paginacion_configurada(
+    app, usuarios_api, bearer_headers, datos_filtros,
+):
+    """Con un elemento por página, los filtros se aplican al total."""
+    from core.configuracion.services import actualizar_configuracion
+
+    actualizar_configuracion(1, False, "")
+    respuesta = _get(
+        app, usuarios_api, bearer_headers, RUTA_LISTADO,
+        {"fecha": HOY.isoformat(), "condicion": "excepcion", "page": "2"},
+    )
+    assert len(respuesta.json["pedidos"]) == 1
+    assert respuesta.json["paginacion"] == {
+        "total": 2, "pagina": 2, "por_pagina": 1, "total_paginas": 2,
+    }
+
+
+@pytest.mark.parametrize("ruta", [RUTA_LISTADO, RUTA_FECHAS])
+@pytest.mark.parametrize("valor", ["otra", "", "Regular "])
+def test_condicion_invalida_responde_400(
+    app, usuarios_api, bearer_headers, ruta, valor,
+):
+    """Solo se aceptan todas, regular o excepcion (sin distinguir mayúsculas)."""
+    respuesta = _get(
+        app, usuarios_api, bearer_headers, ruta,
+        {**_rango(), "condicion": valor},
+    )
+    if valor == "Regular ":
+        assert respuesta.status_code == 200
+    else:
+        assert respuesta.status_code == 400
+        assert "condicion" in respuesta.json["errores"]
+
+
+def test_resumenes_siguen_rechazando_condicion(
+    app, usuarios_api, bearer_headers,
+):
+    """El filtro nuevo no se filtra a endpoints que no lo aplican."""
+    respuesta = _get(
+        app, usuarios_api, bearer_headers, "/api/summaries/requests",
+        {"condicion": "regular"},
+    )
+    assert respuesta.status_code == 400

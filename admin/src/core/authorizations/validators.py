@@ -106,11 +106,34 @@ def validar_filtros_autorizacion(args):
 
 
 DIAS_MAX_CALENDARIO = 366
+CONDICIONES = {"todas", "regular", "excepcion"}
+
+
+def validar_filtros_listado_autorizacion(args):
+    """Agrega la condición Regular/Excepción a los filtros comunes.
+
+    Se valida aparte porque el validador base también lo usan endpoints
+    que no filtran por condición.
+    """
+    parametros = {
+        campo: valor for campo, valor in args.items() if campo != "condicion"
+    }
+    filtros, errores = validar_filtros_autorizacion(parametros)
+    condicion = args.get("condicion", "todas")
+    condicion = (
+        condicion.strip().casefold() if isinstance(condicion, str) else ""
+    )
+    if condicion not in CONDICIONES:
+        errores["condicion"] = (
+            "La condición debe ser todas, regular o excepcion."
+        )
+    filtros["condicion"] = condicion
+    return filtros, errores
 
 
 def validar_filtros_fechas_autorizacion(args):
     """Valida el rango obligatorio y los filtros del calendario."""
-    filtros, errores = validar_filtros_autorizacion(args)
+    filtros, errores = validar_filtros_listado_autorizacion(args)
     for campo in ("fecha", "page"):
         if campo in args:
             errores[campo] = "El filtro no está permitido."

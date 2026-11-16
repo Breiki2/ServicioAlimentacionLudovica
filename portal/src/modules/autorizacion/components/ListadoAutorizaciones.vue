@@ -4,7 +4,15 @@ import { ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, CircleXIcon, ClockI
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
-import { listarFechasConPedidos, listarPedidos } from '../services/autorizacionService'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  listarFechasConPedidos,
+  listarPedidos,
+  listarTiposComida,
+  listarTiposMenu,
+  listarTodosLosSectores,
+} from '../services/autorizacionService'
 import {
   diasDelCalendario,
   formatearFecha,
@@ -24,7 +32,7 @@ interface PedidoListado {
   sector: Opcion
   tipo_comida: Opcion
   estado: Opcion
-  cantidades_pedidas: { total: number }
+  cantidades_pedidas: { total: number; regulares: number; excepciones: number }
   cantidades_autorizadas: { total: number; pendientes: number } | null
 }
 
@@ -54,13 +62,42 @@ const totalPaginas = ref(1)
 const total = ref(0)
 const pedidosCargando = ref(false)
 const pedidosError = ref(false)
+const sectores = ref<(Opcion & { activo: boolean })[]>([])
+const comidas = ref<Opcion[]>([])
+const menus = ref<Opcion[]>([])
+const catalogosCargando = ref(false)
+const catalogosError = ref(false)
+const FILTROS_INICIALES = { sector: 'todos', comida: 'todos', menu: 'todos', condicion: 'todas', estado: 'todos' }
+const filtros = ref({ ...FILTROS_INICIALES })
 let consultaFechas = 0
 let consultaPedidos = 0
 
-// El listado muestra por defecto pendientes y autorizados: un día solo con rechazados no se navega.
+const filtrosActivos = computed(() =>
+  (Object.keys(FILTROS_INICIALES) as (keyof typeof FILTROS_INICIALES)[]).some(
+    (campo) => filtros.value[campo] !== FILTROS_INICIALES[campo],
+  ),
+)
+const parametrosFiltros = computed(() => {
+  const { sector, comida, menu, condicion, estado } = filtros.value
+  return {
+    sector_id: sector === 'todos' ? undefined : Number(sector),
+    tipo_comida_id: comida === 'todos' ? undefined : Number(comida),
+    tipo_menu_id: menu === 'todos' ? undefined : Number(menu),
+    condicion: condicion === 'todas' ? undefined : condicion,
+    estado: estado === 'todos' ? undefined : estado,
+  }
+})
+
+// Sin filtro de estado, el listado muestra pendientes y autorizados: un día solo con rechazados no se navega.
 function tieneDatos(dia: string): boolean {
   const cantidades = dias.value[dia]
-  return !!cantidades && cantidades.pendientes + cantidades.autorizados > 0
+  if (!cantidades) return false
+  switch (filtros.value.estado) {
+    case 'confirmado': return cantidades.pendientes > 0
+    case 'autorizado': return cantidades.autorizados > 0
+    case 'rechazado': return cantidades.rechazados > 0
+    default: return cantidades.pendientes + cantidades.autorizados > 0
+  }
 }
 
 const conDatos = computed(() => Object.keys(dias.value).filter(tieneDatos).sort())
@@ -92,7 +129,11 @@ async function cargarFechas(centro: string) {
   fechasCargando.value = true
   fechasError.value = false
   try {
-    const respuesta = await listarFechasConPedidos({ fecha_desde: pedida.desde, fecha_hasta: pedida.hasta })
+    const respuesta = await listarFechasConPedidos({
+      ...parametrosFiltros.value,
+      fecha_desde: pedida.desde,
+      fecha_hasta: pedida.hasta,
+    })
     if (actual !== consultaFechas) return
     hoy.value = respuesta.data.hoy
     dias.value = Object.fromEntries(
@@ -123,7 +164,7 @@ async function cargarPedidos(nuevaPagina = 1) {
     ? { fecha: fecha.value }
     : { fecha_desde: rango.value.desde, fecha_hasta: rango.value.hasta }
   try {
-    const respuesta = await listarPedidos({ ...periodo, page: nuevaPagina })
+    const respuesta = await listarPedidos({ ...parametrosFiltros.value, ...periodo, page: nuevaPagina })
     if (actual !== consultaPedidos) return
     pedidos.value = respuesta.data.pedidos
     pagina.value = respuesta.data.paginacion.pagina
@@ -134,6 +175,36 @@ async function cargarPedidos(nuevaPagina = 1) {
   } finally {
     if (actual === consultaPedidos) pedidosCargando.value = false
   }
+}
+
+async function cargarCatalogos() {
+  catalogosCargando.value = true
+  catalogosError.value = false
+  try {
+    const [todosLosSectores, tiposComida, tiposMenu] = await Promise.all([
+      listarTodosLosSectores(),
+      listarTiposComida(),
+      listarTiposMenu(),
+    ])
+    sectores.value = todosLosSectores
+    comidas.value = tiposComida.data
+    menus.value = tiposMenu.data
+  } catch {
+    catalogosError.value = true
+  } finally {
+    catalogosCargando.value = false
+  }
+}
+
+/** Los filtros cambian tanto los días marcados como el listado. */
+function aplicarFiltros() {
+  void cargarFechas(mesCalendario.value)
+  void cargarPedidos(1)
+}
+
+function limpiarFiltros() {
+  filtros.value = { ...FILTROS_INICIALES }
+  aplicarFiltros()
 }
 
 function irA(nueva: string | null) {
@@ -174,6 +245,7 @@ function estadoDe(pedido: PedidoListado) {
 }
 
 onMounted(async () => {
+  void cargarCatalogos()
   await cargarFechas(hoy.value)
   // La fecha inicial es la del servidor: los pedidos pendientes del día.
   fecha.value = hoy.value
@@ -201,6 +273,70 @@ onMounted(async () => {
         </Button>
       </div>
     </header>
+
+    <fieldset class="filtros" :disabled="catalogosCargando">
+      <legend class="visualmente-oculto">Filtros de pedidos</legend>
+      <div class="campo">
+        <Label for="filtro-sector">Sector</Label>
+        <Select v-model="filtros.sector" :disabled="catalogosError" @update:model-value="aplicarFiltros">
+          <SelectTrigger id="filtro-sector" class="control"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos los sectores</SelectItem>
+            <SelectItem v-for="opcion in sectores" :key="opcion.id" :value="String(opcion.id)">
+              {{ opcion.nombre }}{{ opcion.activo ? '' : ' (inactivo)' }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div class="campo">
+        <Label for="filtro-comida">Comida</Label>
+        <Select v-model="filtros.comida" :disabled="catalogosError" @update:model-value="aplicarFiltros">
+          <SelectTrigger id="filtro-comida" class="control"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todas las comidas</SelectItem>
+            <SelectItem v-for="opcion in comidas" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div class="campo">
+        <Label for="filtro-menu">Tipo de menú</Label>
+        <Select v-model="filtros.menu" :disabled="catalogosError" @update:model-value="aplicarFiltros">
+          <SelectTrigger id="filtro-menu" class="control"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos los menús</SelectItem>
+            <SelectItem v-for="opcion in menus" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div class="campo">
+        <Label for="filtro-condicion">Condición</Label>
+        <Select v-model="filtros.condicion" @update:model-value="aplicarFiltros">
+          <SelectTrigger id="filtro-condicion" class="control"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas</SelectItem>
+            <SelectItem value="regular">Regular</SelectItem>
+            <SelectItem value="excepcion">Excepción</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div class="campo">
+        <Label for="filtro-estado">Estado</Label>
+        <Select v-model="filtros.estado" @update:model-value="aplicarFiltros">
+          <SelectTrigger id="filtro-estado" class="control"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Pendientes y autorizados</SelectItem>
+            <SelectItem value="confirmado">Pendientes</SelectItem>
+            <SelectItem value="autorizado">Autorizados</SelectItem>
+            <SelectItem value="rechazado">Rechazados</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <Button v-if="filtrosActivos" variant="outline" class="control-tactil" type="button" @click="limpiarFiltros">Limpiar filtros</Button>
+    </fieldset>
+    <p v-if="catalogosError" class="aviso aviso--error" role="alert">
+      No se pudieron cargar los sectores, comidas y menús para filtrar.
+      <Button variant="outline" class="control-tactil" type="button" @click="cargarCatalogos">Reintentar</Button>
+    </p>
 
     <div class="cuerpo">
       <aside class="calendario" aria-labelledby="titulo-calendario">
@@ -277,11 +413,19 @@ onMounted(async () => {
           <Button variant="outline" class="control-tactil" type="button" @click="cargarPedidos(pagina)">Reintentar</Button>
         </p>
         <EstadoVacio
+          v-else-if="!pedidos.length && filtrosActivos"
+          titulo="No hay pedidos que coincidan con los filtros"
+          :descripcion="anterior || siguiente ? 'Probá otro período con Anterior o Siguiente, o cambiá los filtros.' : 'Cambiá o limpiá los filtros para ver más pedidos.'"
+        >
+          <Button variant="outline" class="control-tactil" type="button" @click="limpiarFiltros">Limpiar filtros</Button>
+        </EstadoVacio>
+        <EstadoVacio
           v-else-if="!pedidos.length"
           titulo="No hay pedidos pendientes ni autorizados en este período"
           :descripcion="anterior || siguiente ? 'Usá Anterior o Siguiente para ir a un período con pedidos.' : 'Todavía no hay pedidos registrados.'"
         />
         <template v-else>
+          <div class="tabla-contenedor">
           <table class="tabla">
             <caption class="visualmente-oculto">Pedidos de {{ tituloPeriodo }}</caption>
             <thead>
@@ -291,6 +435,8 @@ onMounted(async () => {
                 <th scope="col">Comida</th>
                 <th scope="col">Estado</th>
                 <th scope="col">Pedidas</th>
+                <th scope="col">Regulares</th>
+                <th scope="col">Excepción</th>
                 <th scope="col">Autorizadas</th>
               </tr>
             </thead>
@@ -308,10 +454,15 @@ onMounted(async () => {
                   </span>
                 </td>
                 <td data-etiqueta="Pedidas">{{ pedido.cantidades_pedidas.total }}</td>
+                <td data-etiqueta="Regulares">{{ pedido.cantidades_pedidas.regulares }}</td>
+                <td data-etiqueta="Excepción">
+                  <span :class="{ excepcion: pedido.cantidades_pedidas.excepciones > 0 }">{{ pedido.cantidades_pedidas.excepciones }}</span>
+                </td>
                 <td data-etiqueta="Autorizadas">{{ pedido.cantidades_autorizadas ? pedido.cantidades_autorizadas.total : '—' }}</td>
               </tr>
             </tbody>
           </table>
+          </div>
           <nav v-if="totalPaginas > 1" class="paginacion" aria-label="Páginas de pedidos">
             <Button variant="outline" class="control-tactil" type="button" :disabled="pagina <= 1" @click="cargarPedidos(pagina - 1)">Anterior</Button>
             <span>Página {{ pagina }} de {{ totalPaginas }} · {{ total }} pedidos</span>
@@ -330,6 +481,10 @@ onMounted(async () => {
 .vistas { display: flex; gap: 8px; }
 .control-tactil { min-height: 48px; min-width: 48px; }
 .vista--activa { background: var(--color-ludovica); color: var(--color-hueso); }
+.filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.campo { display: grid; gap: 8px; flex: 1 1 170px; min-width: 0; }
+.control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
+.excepcion { font-weight: 700; color: var(--color-error); }
 .cuerpo { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 24px; align-items: start; }
 
 .calendario { display: grid; gap: 12px; }
@@ -371,6 +526,7 @@ onMounted(async () => {
 .resumen__item dd { margin: 0; font-size: var(--text-heading-sm); font-weight: 700; }
 .resumen__item--pendiente { border-color: var(--color-warning); }
 
+.tabla-contenedor { overflow-x: auto; }
 .tabla { width: 100%; border-collapse: collapse; }
 .tabla th, .tabla td { padding: 12px 8px; border-bottom: 1px solid var(--color-plata); text-align: left; vertical-align: middle; }
 .tabla thead th { font-size: var(--text-body-sm); color: var(--color-musgo-gris); }
