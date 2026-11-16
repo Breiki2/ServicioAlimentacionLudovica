@@ -7,3 +7,8 @@ class AuthError(Exception):
 class IncorrectPasswordError(AuthError):
     """La contraseña es incorrecta."""
     pass
+
+
+class InvalidGoogleTokenError(AuthError):
+    """El ID token de Google es inválido, expiró o no pudo verificarse."""
+    pass
