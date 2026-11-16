@@ -5,10 +5,22 @@ import { CircleCheckIcon, CircleXIcon, ClockIcon, LockIcon, PackageCheckIcon } f
 import type { ApiError } from '@/api/http'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { useMensajesStore } from '@/stores/mensajes'
 import EstadoPedido from '../components/EstadoPedido.vue'
 import { formatearFecha } from '../periodos'
-import { obtenerPedido } from '../services/autorizacionService'
+import { autorizarPedido, obtenerPedido } from '../services/autorizacionService'
 
 interface Opcion { id: number; nombre: string }
 interface Cantidad extends Opcion { cantidad: number }
@@ -45,9 +57,44 @@ export interface PedidoDetalle {
 const ORDEN_COMIDAS = ['desayuno', 'almuerzo', 'merienda', 'cena']
 
 const route = useRoute()
+const mensajes = useMensajesStore()
 const pedido = ref<PedidoDetalle | null>(null)
 const cargando = ref(true)
 const error = ref<'no-existe' | 'sin-permiso' | 'general' | ''>('')
+/** Decisión elegida por solicitud: true autoriza, false no autoriza. */
+const decisiones = ref<Record<number, boolean>>({})
+const dialogoAbierto = ref(false)
+const enviando = ref(false)
+const errorEnvio = ref('')
+
+// Solo se autorizan pedidos pendientes de hoy o de fechas futuras (la API lo vuelve a validar).
+const editando = computed(() =>
+  !!pedido.value
+  && !pedido.value.solo_lectura
+  && pedido.value.estado.nombre.trim().toLowerCase() === 'confirmado',
+)
+/** Totales de lo pedido contra lo que quedaría autorizado con las decisiones actuales. */
+const resumenDecisiones = computed(() => {
+  const porComida = new Map<string, { nombre: string; pedidas: number; aAutorizar: number }>()
+  const porMenu = new Map<string, { nombre: string; pedidas: number; aAutorizar: number }>()
+  let aAutorizar = 0
+  for (const solicitud of pedido.value?.solicitudes ?? []) {
+    const autoriza = decisiones.value[solicitud.solicitud_id] === true
+    if (autoriza) aAutorizar++
+    for (const [mapa, nombre] of [[porComida, solicitud.tipo_comida.nombre], [porMenu, solicitud.tipo_menu.nombre]] as const) {
+      const fila = mapa.get(nombre) ?? { nombre, pedidas: 0, aAutorizar: 0 }
+      fila.pedidas++
+      if (autoriza) fila.aAutorizar++
+      mapa.set(nombre, fila)
+    }
+  }
+  return {
+    pedidas: pedido.value?.solicitudes.length ?? 0,
+    aAutorizar,
+    porComida: [...porComida.values()].sort((a, b) => posicionComida(a.nombre) - posicionComida(b.nombre)),
+    porMenu: [...porMenu.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+  }
+})
 
 const comidas = computed(() =>
   [...(pedido.value?.comidas ?? [])].sort(
@@ -81,12 +128,63 @@ function decision(solicitud: SolicitudDetalle) {
     : { texto: 'No autorizada', icono: CircleXIcon, clase: 'decision--no-autorizada' }
 }
 
+/** Parte de las decisiones vigentes (o "no autorizar" si la solicitud está pendiente). */
+function reiniciarDecisiones() {
+  decisiones.value = Object.fromEntries(
+    (pedido.value?.solicitudes ?? []).map((s) => [s.solicitud_id, s.autorizacion?.autorizada ?? false]),
+  )
+  errorEnvio.value = ''
+}
+
+function marcar(filtro: (solicitud: SolicitudDetalle) => boolean, valor: boolean) {
+  for (const solicitud of pedido.value?.solicitudes ?? []) {
+    if (filtro(solicitud)) decisiones.value[solicitud.solicitud_id] = valor
+  }
+}
+
+/** Autoriza todas las del grupo, o las quita si ya estaban todas autorizadas. */
+function alternarGrupo(filtro: (solicitud: SolicitudDetalle) => boolean) {
+  const grupo = (pedido.value?.solicitudes ?? []).filter(filtro)
+  marcar(filtro, !grupo.every((s) => decisiones.value[s.solicitud_id]))
+}
+
+async function enviar() {
+  if (!pedido.value || enviando.value) return
+  enviando.value = true
+  errorEnvio.value = ''
+  try {
+    const respuesta = await autorizarPedido(pedido.value.id, {
+      fecha_modificacion: pedido.value.fecha_modificacion,
+      solicitudes: pedido.value.solicitudes.map((s) => ({
+        solicitud_id: s.solicitud_id,
+        autorizada: decisiones.value[s.solicitud_id] === true,
+      })),
+    })
+    pedido.value = respuesta.data.pedido
+    reiniciarDecisiones()
+    const cantidades = respuesta.data.pedido.cantidades_autorizadas
+    mensajes.mostrar('success', `Autorización registrada: ${cantidades.total} de ${respuesta.data.pedido.cantidades_pedidas.total} comidas autorizadas.`)
+  } catch (causa) {
+    const api = causa as ApiError
+    if (api.status === 409) {
+      // El pedido cambió (otro usuario o el Jefe): se informa y se recarga la versión actual.
+      mensajes.mostrar('warning', api.mensaje)
+      await cargar()
+    } else if (api.status === 400) {
+      errorEnvio.value = api.mensaje
+    }
+  } finally {
+    enviando.value = false
+  }
+}
+
 async function cargar() {
   cargando.value = true
   error.value = ''
   try {
     const respuesta = await obtenerPedido(Number(route.params.id))
     pedido.value = respuesta.data.pedido
+    reiniciarDecisiones()
   } catch (causa) {
     const status = (causa as ApiError).status
     error.value = status === 404 ? 'no-existe' : status === 403 ? 'sin-permiso' : 'general'
@@ -160,6 +258,53 @@ onMounted(cargar)
         </section>
       </div>
 
+      <section v-if="editando" class="bloque bloque--decision" aria-labelledby="titulo-autorizar">
+        <h2 id="titulo-autorizar">Autorizar solicitudes</h2>
+        <p class="ayuda">Marcá en la tabla qué comidas se autorizan, o usá un acceso rápido. Las que queden sin marcar se registran como no autorizadas.</p>
+        <div class="acciones" role="group" aria-label="Accesos rápidos">
+          <Button variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="marcar((s) => s.condicion === 'regular', true)">Autorizar regulares</Button>
+          <Button variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, true)">Autorizar pedido completo</Button>
+          <Button variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, false)">Desmarcar todo</Button>
+        </div>
+        <div class="resumen-decision">
+          <p class="bloque__total" aria-live="polite"><span>{{ resumenDecisiones.aAutorizar }}</span> de {{ resumenDecisiones.pedidas }} comidas pedidas quedarían autorizadas</p>
+          <div class="resumen-decision__tablas">
+            <table v-for="grupo in [{ titulo: 'Comida', filas: resumenDecisiones.porComida }, { titulo: 'Tipo de menú', filas: resumenDecisiones.porMenu }]" :key="grupo.titulo" class="tabla tabla--compacta">
+              <caption class="visualmente-oculto">Pedidas y a autorizar por {{ grupo.titulo.toLowerCase() }}</caption>
+              <thead><tr><th scope="col">{{ grupo.titulo }}</th><th scope="col">Pedidas</th><th scope="col">A autorizar</th></tr></thead>
+              <tbody>
+                <tr v-for="fila in grupo.filas" :key="fila.nombre">
+                  <th scope="row">{{ fila.nombre }}</th><td>{{ fila.pedidas }}</td><td>{{ fila.aAutorizar }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p v-if="errorEnvio" class="aviso aviso--error" role="alert">{{ errorEnvio }}</p>
+        <Button class="control-tactil confirmar" type="button" :disabled="enviando" @click="dialogoAbierto = true">
+          {{ enviando ? 'Registrando…' : 'Confirmar autorización' }}
+        </Button>
+      </section>
+
+      <AlertDialog v-model:open="dialogoAbierto">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Confirmar la autorización?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se autorizarán {{ resumenDecisiones.aAutorizar }} de {{ resumenDecisiones.pedidas }} comidas pedidas de {{ pedido.sector.nombre }} para el {{ formatearFecha(pedido.fecha_pedido.slice(0, 10)) }}.
+              Las {{ resumenDecisiones.pedidas - resumenDecisiones.aAutorizar }} restantes quedarán como no autorizadas.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul class="dialogo__lista">
+            <li v-for="fila in resumenDecisiones.porComida" :key="fila.nombre">{{ fila.nombre }}: {{ fila.aAutorizar }} de {{ fila.pedidas }}</li>
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel class="control-tactil">Volver</AlertDialogCancel>
+            <AlertDialogAction class="control-tactil" @click="enviar">Confirmar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <section class="bloque" aria-labelledby="titulo-personas">
         <h2 id="titulo-personas">Personas y comidas</h2>
         <div class="tabla-contenedor">
@@ -168,7 +313,14 @@ onMounted(cargar)
             <thead>
               <tr>
                 <th scope="col">Persona</th>
-                <th v-for="comida in comidas" :key="comida.id" scope="col">{{ comida.nombre }}</th>
+                <th v-for="comida in comidas" :key="comida.id" scope="col">
+                  {{ comida.nombre }}
+                  <Button
+                    v-if="editando" variant="link" class="control-tactil grupo" type="button" :disabled="enviando"
+                    :aria-label="`Todas las solicitudes de ${comida.nombre}: autorizar o quitar`"
+                    @click="alternarGrupo((s) => s.tipo_comida.id === comida.id)"
+                  >Todas</Button>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -176,6 +328,11 @@ onMounted(cargar)
                 <th scope="row" data-etiqueta="Persona">
                   {{ fila.persona.apellido }}, {{ fila.persona.nombre }}
                   <span class="dni">DNI {{ fila.persona.dni }}</span>
+                  <Button
+                    v-if="editando" variant="link" class="control-tactil grupo" type="button" :disabled="enviando"
+                    :aria-label="`Todas sus comidas, ${fila.persona.nombre} ${fila.persona.apellido}: autorizar o quitar`"
+                    @click="alternarGrupo((s) => s.persona.id === fila.persona.id)"
+                  >Todas sus comidas</Button>
                 </th>
                 <td v-for="comida in comidas" :key="comida.id" :data-etiqueta="comida.nombre">
                   <div v-if="fila.porComida[comida.id]" class="celda">
@@ -183,7 +340,15 @@ onMounted(cargar)
                     <span v-if="fila.porComida[comida.id]!.condicion" class="condicion" :class="`condicion--${fila.porComida[comida.id]!.condicion}`">
                       {{ fila.porComida[comida.id]!.condicion === 'excepcion' ? 'Excepción' : 'Regular' }}
                     </span>
-                    <span class="decision" :class="decision(fila.porComida[comida.id]!).clase">
+                    <label v-if="editando" class="autorizar">
+                      <Checkbox
+                        :model-value="decisiones[fila.porComida[comida.id]!.solicitud_id] === true"
+                        :disabled="enviando"
+                        @update:model-value="(valor) => (decisiones[fila.porComida[comida.id]!.solicitud_id] = valor === true)"
+                      />
+                      Autorizar<span class="visualmente-oculto"> {{ comida.nombre }} de {{ fila.persona.nombre }} {{ fila.persona.apellido }}</span>
+                    </label>
+                    <span v-else class="decision" :class="decision(fila.porComida[comida.id]!).clase">
                       <component :is="decision(fila.porComida[comida.id]!).icono" aria-hidden="true" />{{ decision(fila.porComida[comida.id]!).texto }}
                     </span>
                     <span v-if="fila.porComida[comida.id]!.entregada" class="entregada">Entregada</span>
@@ -242,6 +407,16 @@ onMounted(cargar)
 .decision--no-autorizada { background: var(--color-rocio); color: var(--color-error); }
 .entregada { border: 1px solid var(--color-piedra); color: var(--color-musgo-gris); }
 .no-pedida { color: var(--color-piedra); }
+.bloque--decision { border-color: var(--color-ludovica); border-width: 2px; }
+.ayuda { margin: 0; color: var(--color-musgo-gris); }
+.acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirmar { justify-self: start; background: var(--color-ludovica); color: var(--color-hueso); }
+.resumen-decision__tablas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.tabla--compacta td { text-align: right; }
+.grupo { display: flex; padding-inline: 0; height: auto; }
+/* La casilla mide 16 px: la etiqueta completa es el área táctil de 48 px. */
+.autorizar { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding-right: 8px; cursor: pointer; font-weight: 600; }
+.dialogo__lista { margin: 0; padding-left: 20px; }
 .menu { flex-basis: 100%; font-size: var(--text-body-sm); }
 
 @media (max-width: 767px) {

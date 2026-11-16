@@ -1,14 +1,19 @@
 """Servicios de autorización y rechazo de pedidos."""
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+
+from sqlalchemy import func
 
 from core.authorizations import queries
 from core.authorizations.serializers import (
     serializar_detalle_autorizacion,
     serializar_listado_autorizaciones,
 )
-from core.authorizations.validators import validar_decisiones_autorizacion
+from core.authorizations.validators import (
+    validar_decisiones_autorizacion,
+    validar_version_pedido,
+)
 from core.configuracion.services import obtener_elementos_por_pagina
 from core.database import db
 from core.models import Autorizacion
@@ -124,6 +129,25 @@ def obtener_detalle_pedido_autorizacion(request_id):
     return serializar_detalle_autorizacion(pedido.id), 200
 
 
+def _iso(momento):
+    """Serializa una fecha y hora opcional."""
+    return momento.isoformat() if momento else None
+
+
+def _misma_version(actual, recibida):
+    """Compara la versión del pedido como instante, sin depender del texto.
+
+    PostgreSQL devuelve fechas con zona horaria; SQLite, sin zona y en UTC.
+    shortcut: en SQLite func.now() tiene precisión de segundos y dos escrituras
+    en el mismo segundo comparten versión; PostgreSQL usa microsegundos.
+    """
+    if actual is None:
+        return False
+    if actual.tzinfo is None:
+        actual = actual.replace(tzinfo=timezone.utc)
+    return actual == recibida
+
+
 def autorizar_pedido(request_id, datos, usuario):
     """Registra una decisión nominada para cada solicitud de un pedido."""
     pedido = queries.obtener_pedido_activo(request_id, bloquear=True)
@@ -137,13 +161,27 @@ def autorizar_pedido(request_id, datos, usuario):
         return {"error": "El pedido ya fue autorizado o rechazado."}, 409
     if estado_actual != "confirmado":
         return {"error": "Solo se pueden autorizar pedidos confirmados."}, 409
+    if pedido.fecha_pedido < date.today():
+        return {
+            "error": "No se pueden autorizar pedidos de días anteriores."
+        }, 409
 
     decisiones, errores = validar_decisiones_autorizacion(datos)
+    version, errores_version = validar_version_pedido(datos)
+    errores.update(errores_version)
     if errores:
         return {
             "error": "Las decisiones de autorización son inválidas.",
             "errores": errores,
         }, 400
+    if not _misma_version(pedido.fecha_modificacion, version):
+        return {
+            "error": (
+                "El pedido cambió mientras lo revisabas. "
+                "Volvé a cargarlo antes de autorizar."
+            ),
+            "fecha_modificacion": _iso(pedido.fecha_modificacion),
+        }, 409
 
     solicitudes = queries.listar_solicitudes_activas(pedido.id)
     ids_pedido = {solicitud.id for solicitud in solicitudes}
@@ -186,6 +224,8 @@ def autorizar_pedido(request_id, datos, usuario):
                 )
             )
         pedido.estado_id = estado_autorizado.id
+        # Nueva versión aunque el estado no cambie (por ejemplo, al corregir).
+        pedido.fecha_modificacion = func.now()
         db.session.flush()
         detalle = serializar_detalle_autorizacion(pedido.id)
         db.session.commit()

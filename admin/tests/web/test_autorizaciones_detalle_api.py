@@ -3,6 +3,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
+from sqlalchemy import select
 
 from core.constants import (
     ROL_ADMINISTRADOR,
@@ -201,5 +202,143 @@ def test_detalle_solo_para_servicio_de_alimentacion(
     datos = crear_pedido()
     respuesta = _detalle(
         app, usuarios_api, bearer_headers, datos["pedido"].id, rol=rol
+    )
+    assert respuesta.status_code == 403
+
+
+def _version(app, usuarios_api, bearer_headers, pedido_id):
+    """Lee la fecha de modificación que el portal reenvía al autorizar."""
+    return _detalle(
+        app, usuarios_api, bearer_headers, pedido_id
+    ).json["pedido"]["fecha_modificacion"]
+
+
+def _autorizar_api(app, usuarios_api, bearer_headers, pedido_id, cuerpo,
+                   rol=ROL_SERVICIO_ALIMENTACION):
+    """Envía las decisiones nominadas de un pedido."""
+    return app.test_client().put(
+        f"/api/authorizations/{pedido_id}", json=cuerpo,
+        headers=bearer_headers(usuarios_api[rol]),
+    )
+
+
+def _cuerpo(solicitudes, decisiones, version):
+    """Arma el cuerpo del PUT con una decisión por solicitud."""
+    return {
+        "fecha_modificacion": version,
+        "solicitudes": [
+            {"solicitud_id": s.id, "autorizada": d}
+            for s, d in zip(solicitudes, decisiones)
+        ],
+    }
+
+
+def test_autoriza_por_persona_y_comida_conservando_el_pedido(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Registra cada decisión con operador y fecha sin tocar las solicitudes."""
+    datos = crear_pedido(dias=1)
+    pedido_id = datos["pedido"].id
+    version = _version(app, usuarios_api, bearer_headers, pedido_id)
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido_id,
+        _cuerpo(datos["solicitudes"], (True, False, True), version),
+    )
+    assert respuesta.status_code == 200, respuesta.json
+    pedido = respuesta.json["pedido"]
+    assert pedido["estado"]["nombre"] == "Autorizado"
+    assert pedido["cantidades_pedidas"]["total"] == 3
+    assert pedido["cantidades_autorizadas"]["total"] == 2
+    assert pedido["cantidades_autorizadas"]["no_autorizadas"] == 1
+
+    db.session.expire_all()
+    filas = db.session.scalars(
+        select(Autorizacion).order_by(Autorizacion.solicitud_id)
+    ).all()
+    assert [a.autorizada for a in filas] == [True, False, True]
+    assert {a.user_id for a in filas} == {
+        usuarios_api[ROL_SERVICIO_ALIMENTACION]
+    }
+    assert all(a.fecha_autorizacion for a in filas)
+    # El pedido original (personas, comidas y menús) no cambia.
+    solicitudes = db.session.scalars(
+        select(Solicitud).where(Solicitud.pedido_id == pedido_id)
+    ).all()
+    assert len(solicitudes) == 3
+    assert all(s.fecha_eliminacion is None for s in solicitudes)
+
+
+def test_autorizar_exige_la_version_del_pedido(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Sin fecha de modificación (o inválida) responde 400."""
+    datos = crear_pedido()
+    for version in (None, "", "ayer"):
+        respuesta = _autorizar_api(
+            app, usuarios_api, bearer_headers, datos["pedido"].id,
+            _cuerpo(datos["solicitudes"], (True, True, True), version),
+        )
+        assert respuesta.status_code == 400
+        assert "fecha_modificacion" in respuesta.json["errores"]
+
+
+def test_autorizar_un_pedido_modificado_responde_409(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Si el Jefe cambió el pedido después de abrirlo, no se registra nada."""
+    datos = crear_pedido()
+    pedido = datos["pedido"]
+    version = _version(app, usuarios_api, bearer_headers, pedido.id)
+    pedido.fecha_modificacion = datetime(2030, 1, 1, 12, 0)
+    db.session.commit()
+
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido.id,
+        _cuerpo(datos["solicitudes"], (True, True, True), version),
+    )
+    assert respuesta.status_code == 409
+    assert respuesta.json["fecha_modificacion"].startswith("2030-01-01")
+    db.session.expire_all()
+    assert db.session.query(Autorizacion).count() == 0
+
+
+def test_no_se_autorizan_pedidos_de_dias_anteriores(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Un período anterior es de solo lectura también en el backend."""
+    datos = crear_pedido(dias=-1)
+    version = _version(app, usuarios_api, bearer_headers, datos["pedido"].id)
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id,
+        _cuerpo(datos["solicitudes"], (True, True, True), version),
+    )
+    assert respuesta.status_code == 409
+    assert "anteriores" in respuesta.json["error"]
+
+
+def test_autorizar_exige_una_decision_por_solicitud(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Las decisiones son nominadas: no alcanza con una parte del pedido."""
+    datos = crear_pedido()
+    version = _version(app, usuarios_api, bearer_headers, datos["pedido"].id)
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id,
+        _cuerpo(datos["solicitudes"][:2], (True, True), version),
+    )
+    assert respuesta.status_code == 400
+    assert respuesta.json["solicitudes"] == [datos["solicitudes"][2].id]
+
+
+@pytest.mark.parametrize(
+    "rol", [ROL_JEFE_SERVICIO, ROL_SECTOR_COMEDOR, ROL_ADMINISTRADOR]
+)
+def test_autorizar_solo_servicio_de_alimentacion(
+    app, usuarios_api, bearer_headers, crear_pedido, rol,
+):
+    """Los demás roles reciben 403 antes de validar el cuerpo."""
+    datos = crear_pedido()
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id, {}, rol=rol,
     )
     assert respuesta.status_code == 403
