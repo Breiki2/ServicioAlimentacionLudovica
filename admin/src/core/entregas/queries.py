@@ -1,6 +1,5 @@
 """Consultas a la base de datos para el módulo de entregas."""
 
-from datetime import datetime, time
 from sqlalchemy import func, select
 from core.database import db
 from core.models import Autorizacion, Pedido, Solicitud, TipoComida, TipoMenu, Entrega
@@ -35,7 +34,7 @@ def consultar_resumen_entregas(filtros):
         )
         .select_from(Solicitud)
         .join(Pedido, Pedido.id == Solicitud.pedido_id)
-        .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+        .join(TipoComida, TipoComida.id == Solicitud.tipo_comida_id)
         .join(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
         .where(
             Pedido.fecha_eliminacion.is_(None),
@@ -47,15 +46,14 @@ def consultar_resumen_entregas(filtros):
     if filtros.get("fecha") is not None:
         fecha = filtros["fecha"]
         consulta = consulta.where(
-            Pedido.fecha_pedido >= datetime.combine(fecha, time.min),
-            Pedido.fecha_pedido <= datetime.combine(fecha, time.max),
+            Pedido.fecha_pedido == fecha,
         )
 
     if filtros.get("sector_id") is not None:
         consulta = consulta.where(Pedido.sector_id == filtros["sector_id"])
 
     if filtros.get("tipo_comida_id") is not None:
-        consulta = consulta.where(Pedido.tipo_comida_id == filtros["tipo_comida_id"])
+        consulta = consulta.where(Solicitud.tipo_comida_id == filtros["tipo_comida_id"])
 
     consulta = consulta.group_by(
         TipoComida.id, TipoComida.nombre, TipoMenu.id, TipoMenu.nombre
@@ -71,14 +69,13 @@ def listar_entregas(filtros, pagina, por_pagina):
     if fecha is not None:
         condiciones.extend(
             (
-                Entrega.fecha >= datetime.combine(fecha, time.min),
-                Entrega.fecha <= datetime.combine(fecha, time.max),
+                func.date(Entrega.fecha) == fecha,
             )
         )
     if filtros.get("sector_id") is not None:
         condiciones.append(Pedido.sector_id == filtros["sector_id"])
     if filtros.get("tipo_comida_id") is not None:
-        condiciones.append(Pedido.tipo_comida_id == filtros["tipo_comida_id"])
+        condiciones.append(Solicitud.tipo_comida_id == filtros["tipo_comida_id"])
 
     ids = (
         select(Entrega.id)

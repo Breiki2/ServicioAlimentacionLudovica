@@ -10,10 +10,19 @@ bp = Blueprint("configuracion", __name__, url_prefix="/settings")
 
 def _form_data() -> dict:
     """Extrae del request los campos del formulario de configuracion."""
+    vigente = services.obtener_configuracion()
     return {
         "elementos_por_pagina": request.form.get("elementos_por_pagina", ""),
         "modo_mantenimiento": request.form.get("modo_mantenimiento"),
         "mensaje_mantenimiento": request.form.get("mensaje_mantenimiento", ""),
+        "hora_corte_pedidos": request.form.get("hora_corte_pedidos", vigente.hora_corte_pedidos.strftime("%H:%M")),
+        "horarios_comida": {
+            comida: (
+                request.form.get(f"hora_inicio_{comida}", getattr(vigente, f"hora_inicio_{comida}").strftime("%H:%M")),
+                request.form.get(f"hora_fin_{comida}", getattr(vigente, f"hora_fin_{comida}").strftime("%H:%M")),
+            )
+            for comida in ("desayuno", "almuerzo", "merienda", "cena")
+        },
     }
 
 
@@ -23,6 +32,14 @@ def _configuracion_a_form(configuracion) -> dict:
         "elementos_por_pagina": configuracion.elementos_por_pagina,
         "modo_mantenimiento": configuracion.modo_mantenimiento,
         "mensaje_mantenimiento": configuracion.mensaje_mantenimiento,
+        "hora_corte_pedidos": configuracion.hora_corte_pedidos.strftime("%H:%M"),
+        "horarios_comida": {
+            comida: (
+                getattr(configuracion, f"hora_inicio_{comida}").strftime("%H:%M"),
+                getattr(configuracion, f"hora_fin_{comida}").strftime("%H:%M"),
+            )
+            for comida in ("desayuno", "almuerzo", "merienda", "cena")
+        },
     }
 
 
@@ -58,6 +75,8 @@ def update():
         form["elementos_por_pagina"],
         form["modo_mantenimiento"],
         form["mensaje_mantenimiento"],
+        form["hora_corte_pedidos"],
+        form["horarios_comida"],
     )
 
     if errores:

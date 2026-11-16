@@ -20,3 +20,10 @@ def menu_types():
 def personnel_types():
     """Devuelve todos los tipos de personal a un usuario operativo."""
     return jsonify(services.obtener_tipos_personal()), 200
+
+
+@bp.get("/meal-types")
+@roles_required(*ROLES_OPERATIVOS)
+def meal_types():
+    """Devuelve el catálogo de comidas a los roles operativos."""
+    return jsonify(services.obtener_tipos_comida()), 200

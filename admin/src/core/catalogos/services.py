@@ -17,3 +17,8 @@ def obtener_tipos_personal():
         {"id": tipo.id, "nombre": tipo.nombre}
         for tipo in queries.listar_tipos_personal()
     ]
+
+
+def obtener_tipos_comida():
+    """Devuelve el cat?logo completo de tipos de comida."""
+    return [{"id": tipo.id, "nombre": tipo.nombre} for tipo in queries.listar_tipos_comida()]

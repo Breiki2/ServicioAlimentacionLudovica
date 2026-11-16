@@ -4,13 +4,13 @@ import { defineStore } from 'pinia'
 import * as authService from '@/services/authService'
 import type { Usuario } from '@/services/authService'
 
-// sessionStorage: sobrevive a recargas (kiosco) pero no a cerrar la pestaña, y no
-// se comparte entre pestañas. Riesgo: legible por JS ante un XSS (ver README).
+// localStorage: comparte sesión entre pestañas y sobrevive a cierres breves.
+// shortcut: temporal hasta migrar a cookie HttpOnly; riesgo de lectura por JS ante XSS.
 const CLAVE_TOKEN = 'ludovica.token'
 
 function leerToken(): string | null {
   try {
-    return sessionStorage.getItem(CLAVE_TOKEN)
+    return localStorage.getItem(CLAVE_TOKEN)
   } catch {
     return null
   }
@@ -18,8 +18,8 @@ function leerToken(): string | null {
 
 function guardarToken(token: string | null): void {
   try {
-    if (token) sessionStorage.setItem(CLAVE_TOKEN, token)
-    else sessionStorage.removeItem(CLAVE_TOKEN)
+    if (token) localStorage.setItem(CLAVE_TOKEN, token)
+    else localStorage.removeItem(CLAVE_TOKEN)
   } catch {
     // Sin almacenamiento disponible: el token vive solo en memoria.
   }
@@ -31,12 +31,35 @@ export const useAuthStore = defineStore('auth', () => {
 
   const autenticado = computed(() => token.value !== null)
 
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (evento) => {
+      if (evento.key !== CLAVE_TOKEN && evento.key !== null) return
+      if (evento.newValue === token.value) return
+      token.value = evento.newValue
+      usuario.value = null
+    })
+  }
+
   async function login(email: string, password: string): Promise<Usuario> {
     const respuesta = await authService.login(email, password)
-    token.value = respuesta.token
-    guardarToken(respuesta.token)
-    usuario.value = await authService.obtenerUsuarioActual()
-    return usuario.value
+    return establecerSesion(respuesta.token)
+  }
+
+  async function loginConGoogle(credential: string): Promise<Usuario> {
+    const respuesta = await authService.loginConGoogle(credential)
+    return establecerSesion(respuesta.token)
+  }
+
+  async function establecerSesion(nuevoToken: string): Promise<Usuario> {
+    token.value = nuevoToken
+    guardarToken(nuevoToken)
+    try {
+      usuario.value = await authService.obtenerUsuarioActual()
+      return usuario.value
+    } catch (error) {
+      cerrarSesionLocal()
+      throw error
+    }
   }
 
   async function cargarUsuario(): Promise<Usuario | null> {
@@ -60,5 +83,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { token, usuario, autenticado, login, cargarUsuario, cerrarSesionLocal, logout }
+  return {
+    token,
+    usuario,
+    autenticado,
+    login,
+    loginConGoogle,
+    cargarUsuario,
+    cerrarSesionLocal,
+    logout,
+  }
 })

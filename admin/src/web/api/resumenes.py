@@ -1,8 +1,9 @@
 """Endpoints JSON para consultar resúmenes del circuito de comidas."""
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, Response, g, jsonify, request
 
 from core.constants import ROL_JEFE_SERVICIO, ROL_SERVICIO_ALIMENTACION
+from core.authorizations.exportaciones import generar_csv, obtener_totales, validar_filtros_exportacion
 from core.resumenes.services import obtener_resumen_comidas
 from core.resumenes.validators import validar_filtros_resumen
 from web.api_decorators import roles_required
@@ -21,6 +22,16 @@ def resumen_entregas():
 @roles_required(ROL_SERVICIO_ALIMENTACION)
 def resumen_autorizaciones():
     """Compara comidas pedidas y autorizadas con los mismos filtros."""
+    if "formato" in request.args or request.args.get("agrupamiento") == "sector_comida_menu":
+        if "formato" in request.args and request.args["formato"] != "csv":
+            return jsonify({"error": "Formato inválido.", "errores": {"formato": "Usá csv."}}), 400
+        filtros, errores = validar_filtros_exportacion(request.args)
+        if errores:
+            return jsonify({"error": "Filtros inválidos.", "errores": errores}), 400
+        if "formato" not in request.args:
+            return jsonify({"agrupamiento": "sector_comida_menu", "grupos": obtener_totales(filtros)}), 200
+        contenido = generar_csv(filtros, detalle=False)
+        return Response("\ufeff" + contenido, mimetype="text/csv", headers={"Content-Disposition": 'attachment; filename="totales-autorizados.csv"'})
     return _responder_resumen("authorizations")
 
 

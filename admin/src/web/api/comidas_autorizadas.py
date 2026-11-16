@@ -1,6 +1,6 @@
 """Endpoints JSON para consultar comidas autorizadas antes de entregarlas."""
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, g, jsonify, request
 
 from core.comidas_autorizadas.services import (
     listar_comidas_autorizadas,
@@ -11,6 +11,7 @@ from core.comidas_autorizadas.validators import (
     validar_filtros_comidas_autorizadas,
 )
 from core.constants import ROL_SECTOR_COMEDOR, ROL_SERVICIO_ALIMENTACION
+from core.authorizations.exportaciones import generar_csv, validar_filtros_exportacion
 from core.personal.validators import validar_id_recurso
 from web.api_decorators import roles_required
 
@@ -23,6 +24,16 @@ bp = Blueprint(
 @roles_required(ROL_SECTOR_COMEDOR, ROL_SERVICIO_ALIMENTACION)
 def index_comidas_autorizadas():
     """Lista personas autorizadas por fecha, DNI, nombre, sector o comida."""
+    if "formato" in request.args:
+        if g.current_user.rol.nombre != ROL_SERVICIO_ALIMENTACION:
+            return jsonify({"error": "No tenés permisos para exportar."}), 403
+        if request.args["formato"] != "csv":
+            return jsonify({"error": "Formato inválido.", "errores": {"formato": "Usá csv."}}), 400
+        filtros, errores = validar_filtros_exportacion(request.args)
+        if errores:
+            return jsonify({"error": "Filtros inválidos.", "errores": errores}), 400
+        contenido = generar_csv(filtros, detalle=True)
+        return Response("\ufeff" + contenido, mimetype="text/csv", headers={"Content-Disposition": 'attachment; filename="autorizados.csv"'})
     filtros, errores = validar_filtros_comidas_autorizadas(request.args)
     if errores:
         return (

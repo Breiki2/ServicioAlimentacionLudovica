@@ -1,29 +1,38 @@
 """Servicios de autenticación: login, contraseñas y tokens de la API."""
 
+from datetime import datetime, timedelta, timezone
 import uuid
 
 import bcrypt
-from core.auth.exceptions import IncorrectPasswordError
+from core.auth.exceptions import (
+    IncorrectPasswordError,
+    InvalidGoogleTokenError,
+)
+from core.auth.queries import token_esta_revocado
+from core.constants import ROL_ADMINISTRADOR, ROL_JEFE_SERVICIO
+from core.database import db
+from core.models.token_revocado import TokenRevocado
+from core.models.user import User
+from core.sectores.queries import get_sector_by_id
 from core.users.exceptions import (
     AdminCannotUseApiError,
     UserBlockedError,
-    UserNotFoundError,
     UserIsNotAdminError,
+    UserNotFoundError,
 )
-from core.constants import ROL_ADMINISTRADOR, ROL_JEFE_SERVICIO
-from core.models.user import User
-from core.models.token_revocado import TokenRevocado
 from core.users.queries import (
+    find_sector_id_by_user_id,
     find_user_by_email,
     find_user_by_id,
-    find_sector_id_by_user_id,
 )
-from core.sectores.queries import get_sector_by_id
-from core.auth.queries import token_esta_revocado
-from core.database import db
-from sqlalchemy.exc import IntegrityError
-from datetime import datetime, timezone, timedelta
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 import jwt
+from sqlalchemy.exc import IntegrityError
+
+GOOGLE_ISSUERS = ("https://accounts.google.com", "accounts.google.com")
+_google_request = google_requests.Request()
 
 
 def _autenticar(email: str, password: str) -> User:
@@ -68,6 +77,61 @@ def autenticar_api(email: str, password: str) -> User:
         raise AdminCannotUseApiError(
             "Los administradores deben acceder desde el panel de administración."
         )
+    return user
+
+
+def autenticar_google_api(id_token: str, client_id: str) -> User:
+    """Autentica a un usuario verificando el ID token de Google Identity Services.
+
+    Verifica firma, emisor, audiencia y expiración con google-auth, toma el
+    email exclusivamente del payload verificado, no crea usuarios nuevos y aplica
+    las reglas de bloqueo y rol operativo.
+    """
+    if not isinstance(client_id, str) or not client_id.strip():
+        raise InvalidGoogleTokenError(
+            "GOOGLE_CLIENT_ID no está configurado en el servidor."
+        )
+
+    try:
+        payload = google_id_token.verify_oauth2_token(
+            id_token, _google_request, client_id.strip()
+        )
+    except (GoogleAuthError, ValueError, TypeError) as exc:
+        raise InvalidGoogleTokenError(
+            "El token de Google es inválido o expiró."
+        ) from exc
+
+    if payload.get("iss") not in GOOGLE_ISSUERS:
+        raise InvalidGoogleTokenError("Emisor del token de Google inválido.")
+
+    if payload.get("email_verified") is not True:
+        raise InvalidGoogleTokenError(
+            "La cuenta de Google no tiene el correo verificado."
+        )
+
+    email = payload.get("email")
+    if not isinstance(email, str) or not email.strip():
+        raise InvalidGoogleTokenError(
+            "El token de Google no contiene un email válido."
+        )
+
+    email_normalizado = email.strip().lower()
+    user = find_user_by_email(email_normalizado)
+    if not user:
+        raise UserNotFoundError(
+            f"El usuario con email {email_normalizado} no existe."
+        )
+
+    if not user.activo:
+        raise UserBlockedError(
+            f"El usuario con email {email_normalizado} está bloqueado."
+        )
+
+    if user.rol.nombre == ROL_ADMINISTRADOR:
+        raise AdminCannotUseApiError(
+            "Los administradores deben acceder desde el panel de administración."
+        )
+
     return user
 
 

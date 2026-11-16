@@ -21,6 +21,11 @@ export async function login(email: string, password: string): Promise<RespuestaL
   return data
 }
 
+export async function loginConGoogle(credential: string): Promise<RespuestaLogin> {
+  const { data } = await http.post<RespuestaLogin>('/auth/google', { credential })
+  return data
+}
+
 export async function logout(): Promise<void> {
   await http.post('/auth/logout')
 }
