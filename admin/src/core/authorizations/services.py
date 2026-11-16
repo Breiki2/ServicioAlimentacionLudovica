@@ -12,6 +12,7 @@ from core.authorizations.serializers import (
 )
 from core.authorizations.validators import (
     validar_decisiones_autorizacion,
+    validar_rechazo,
     validar_version_pedido,
 )
 from core.configuracion.services import obtener_elementos_por_pagina
@@ -70,11 +71,12 @@ def listar_fechas_autorizacion(filtros):
     }, 200
 
 
-def rechazar_pedido(request_id, usuario):
-    """Marca un pedido como rechazado y conserva el detalle de cada solicitud.
+def rechazar_pedido(request_id, datos, usuario):
+    """Rechaza un pedido completo con motivo y conserva su historial.
 
-    Devuelve 404 cuando el pedido no existe, 409 si ya fue autorizado o no
-    está confirmado, y 200 al registrar el rechazo.
+    Devuelve 404 si el pedido no existe; 409 si ya fue autorizado o
+    rechazado, si no está confirmado o si es de un día anterior; 400 si
+    falta el motivo; y 200 con el detalle del pedido al registrarlo.
     """
     pedido = queries.obtener_pedido_activo(request_id, bloquear=True)
     if pedido is None:
@@ -90,6 +92,27 @@ def rechazar_pedido(request_id, usuario):
         return {"error": "El pedido ya fue rechazado."}, 409
     if estado_actual != "confirmado":
         return {"error": "Solo se pueden rechazar pedidos confirmados."}, 409
+    if pedido.fecha_pedido < date.today():
+        return {
+            "error": "No se pueden rechazar pedidos de días anteriores."
+        }, 409
+
+    motivo, errores = validar_rechazo(datos)
+    # La versión es opcional al rechazar; si llega, debe coincidir (enunciado: 409 si cambió).
+    version = None
+    if isinstance(datos, dict) and "fecha_modificacion" in datos:
+        version, errores_version = validar_version_pedido(datos)
+        errores.update(errores_version)
+    if errores:
+        return {"error": "El motivo del rechazo es inválido.", "errores": errores}, 400
+    if version is not None and not _misma_version(pedido.fecha_modificacion, version):
+        return {
+            "error": (
+                "El pedido cambió mientras lo revisabas. "
+                "Volvé a cargarlo antes de rechazar."
+            ),
+            "fecha_modificacion": _iso(pedido.fecha_modificacion),
+        }, 409
 
     estado_rechazado = queries.obtener_estado_por_nombre("rechazado")
     if estado_rechazado is None:
@@ -97,22 +120,22 @@ def rechazar_pedido(request_id, usuario):
 
     try:
         pedido.estado_id = estado_rechazado.id
-        solicitudes = queries.listar_solicitudes_activas(pedido.id)
+        pedido.motivo_rechazo = motivo
+        pedido.fecha_modificacion = func.now()
         fecha_rechazo = datetime.now()
-        for solicitud in solicitudes:
-            autorizacion = queries.obtener_ultima_autorizacion(solicitud.id)
-            if autorizacion is None:
-                autorizacion = Autorizacion(solicitud_id=solicitud.id)
-                db.session.add(autorizacion)
-            autorizacion.autorizada = False
-            autorizacion.fecha_autorizacion = fecha_rechazo
-            autorizacion.user_id = usuario.id
-
+        # Se agrega una decisión nueva por solicitud: las anteriores quedan
+        # como historial, igual que al autorizar.
+        for solicitud in queries.listar_solicitudes_activas(pedido.id):
+            db.session.add(Autorizacion(
+                solicitud_id=solicitud.id,
+                autorizada=False,
+                fecha_autorizacion=fecha_rechazo,
+                user_id=usuario.id,
+            ))
+        db.session.flush()
+        detalle = serializar_detalle_autorizacion(pedido.id)
         db.session.commit()
-        return {
-            "message": "Pedido rechazado correctamente.",
-            "pedido": {"id": pedido.id, "estado": estado_rechazado.nombre},
-        }, 200
+        return {"message": "Pedido rechazado correctamente.", **detalle}, 200
     except Exception:
         db.session.rollback()
         _LOGGER.exception("Error al rechazar el pedido %s", request_id)

@@ -154,6 +154,27 @@ def validar_filtros_fechas_autorizacion(args):
     return filtros, errores
 
 
+MOTIVO_MIN = 3
+MOTIVO_MAX = 255
+
+
+def validar_rechazo(datos):
+    """Normaliza el motivo de rechazo, que es obligatorio."""
+    motivo = datos.get("motivo") if isinstance(datos, dict) else None
+    if not isinstance(motivo, str) or not motivo.strip():
+        return None, {"motivo": "Indicá el motivo del rechazo."}
+    motivo = " ".join(motivo.split())
+    if len(motivo) < MOTIVO_MIN:
+        return None, {
+            "motivo": f"El motivo debe tener al menos {MOTIVO_MIN} caracteres."
+        }
+    if len(motivo) > MOTIVO_MAX:
+        return None, {
+            "motivo": f"El motivo no puede superar {MOTIVO_MAX} caracteres."
+        }
+    return motivo, {}
+
+
 def validar_version_pedido(datos):
     """Valida la fecha de modificación que el cliente leyó del pedido.
 

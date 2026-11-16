@@ -70,6 +70,7 @@ def serializar_detalle_autorizacion(pedido_id):
         "tipo_comida": primera_comida,
         "comidas": por_comida,
         "estado": {"id": estado.id, "nombre": estado.nombre},
+        "motivo_rechazo": pedido.motivo_rechazo,
         "solicitudes": solicitudes,
         "cantidades_pedidas": {
             "total": len(solicitudes),

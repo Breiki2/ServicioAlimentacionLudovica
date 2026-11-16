@@ -342,3 +342,142 @@ def test_autorizar_solo_servicio_de_alimentacion(
         app, usuarios_api, bearer_headers, datos["pedido"].id, {}, rol=rol,
     )
     assert respuesta.status_code == 403
+
+
+def _rechazar_api(app, usuarios_api, bearer_headers, pedido_id, cuerpo,
+                  rol=ROL_SERVICIO_ALIMENTACION):
+    """Solicita el rechazo completo de un pedido."""
+    return app.test_client().post(
+        f"/api/authorizations/{pedido_id}/reject", json=cuerpo,
+        headers=bearer_headers(usuarios_api[rol]),
+    )
+
+
+@pytest.mark.parametrize(
+    "cuerpo", [None, {}, {"motivo": ""}, {"motivo": "   "}, {"motivo": 5},
+               {"motivo": "ok"}, {"motivo": "x" * 256}],
+)
+def test_rechazo_sin_motivo_valido_responde_400(
+    app, usuarios_api, bearer_headers, crear_pedido, cuerpo,
+):
+    """El motivo es obligatorio: sin él no se modifica el pedido."""
+    datos = crear_pedido()
+    respuesta = _rechazar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id, cuerpo
+    )
+    assert respuesta.status_code == 400
+    assert "motivo" in respuesta.json["errores"]
+    db.session.expire_all()
+    assert db.session.get(Pedido, datos["pedido"].id).Estado.nombre == (
+        "Confirmado"
+    )
+    assert db.session.query(Autorizacion).count() == 0
+
+
+def test_rechazo_con_motivo_registra_y_conserva_historial(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Guarda el motivo, deniega cada solicitud y no borra decisiones previas."""
+    datos = crear_pedido(dias=1)
+    pedido_id = datos["pedido"].id
+    _autorizar(usuarios_api, datos["solicitudes"][:1], (False,))
+    respuesta = _rechazar_api(
+        app, usuarios_api, bearer_headers, pedido_id,
+        {"motivo": "  Sin   cupo para  esa fecha "},
+    )
+    assert respuesta.status_code == 200, respuesta.json
+    pedido = respuesta.json["pedido"]
+    assert pedido["estado"]["nombre"] == "Rechazado"
+    assert pedido["motivo_rechazo"] == "Sin cupo para esa fecha"
+    assert pedido["cantidades_autorizadas"]["total"] == 0
+    assert pedido["cantidades_pedidas"]["total"] == 3
+    db.session.expire_all()
+    # 1 decisión previa + 3 del rechazo: el historial no se sobrescribe.
+    assert db.session.query(Autorizacion).count() == 4
+    detalle = _detalle(app, usuarios_api, bearer_headers, pedido_id)
+    assert detalle.json["pedido"]["motivo_rechazo"] == "Sin cupo para esa fecha"
+
+
+def test_jefe_ve_el_motivo_en_su_pedido(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """El motivo también se devuelve en GET /api/requests/{id}."""
+    from core.models.jefe_sector import jefes_sector
+
+    datos = crear_pedido(dias=1)
+    db.session.execute(jefes_sector.insert().values(
+        usuario_id=usuarios_api[ROL_JEFE_SERVICIO],
+        sector_id=datos["pedido"].sector_id,
+    ))
+    db.session.commit()
+    _rechazar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id,
+        {"motivo": "Pedido duplicado"},
+    )
+    respuesta = app.test_client().get(
+        f"/api/requests/{datos['pedido'].id}",
+        headers=bearer_headers(usuarios_api[ROL_JEFE_SERVICIO]),
+    )
+    assert respuesta.status_code == 200, respuesta.json
+    assert respuesta.json["motivo_rechazo"] == "Pedido duplicado"
+
+
+@pytest.mark.parametrize(
+    "dias,estado,error",
+    [
+        (-1, "Confirmado", "anteriores"),
+        (0, "Rechazado", "ya fue rechazado"),
+        (0, "Autorizado", "ya autorizado"),
+    ],
+)
+def test_rechazo_de_pedidos_no_rechazables_responde_409(
+    app, usuarios_api, bearer_headers, crear_pedido, dias, estado, error,
+):
+    """Días anteriores, rechazados o autorizados no se rechazan."""
+    datos = crear_pedido(dias=dias, estado=estado)
+    respuesta = _rechazar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id,
+        {"motivo": "Motivo válido"},
+    )
+    assert respuesta.status_code == 409
+    assert error in respuesta.json["error"]
+
+
+@pytest.mark.parametrize(
+    "rol", [ROL_JEFE_SERVICIO, ROL_SECTOR_COMEDOR, ROL_ADMINISTRADOR]
+)
+def test_rechazar_solo_servicio_de_alimentacion(
+    app, usuarios_api, bearer_headers, crear_pedido, rol,
+):
+    """Los demás roles reciben 403."""
+    datos = crear_pedido()
+    respuesta = _rechazar_api(
+        app, usuarios_api, bearer_headers, datos["pedido"].id,
+        {"motivo": "Motivo válido"}, rol=rol,
+    )
+    assert respuesta.status_code == 403
+
+
+def test_rechazo_con_version_vieja_responde_409(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Si se envía la versión y el pedido cambió, no se rechaza."""
+    datos = crear_pedido()
+    pedido = datos["pedido"]
+    version = _version(app, usuarios_api, bearer_headers, pedido.id)
+    pedido.fecha_modificacion = datetime(2030, 1, 1, 12, 0)
+    db.session.commit()
+    respuesta = _rechazar_api(
+        app, usuarios_api, bearer_headers, pedido.id,
+        {"motivo": "Motivo válido", "fecha_modificacion": version},
+    )
+    assert respuesta.status_code == 409
+    db.session.expire_all()
+    assert db.session.get(Pedido, pedido.id).motivo_rechazo is None
+
+    respuesta = _rechazar_api(
+        app, usuarios_api, bearer_headers, pedido.id,
+        {"motivo": "Motivo válido",
+         "fecha_modificacion": _version(app, usuarios_api, bearer_headers, pedido.id)},
+    )
+    assert respuesta.status_code == 200

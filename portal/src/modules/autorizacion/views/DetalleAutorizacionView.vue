@@ -17,10 +17,12 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useMensajesStore } from '@/stores/mensajes'
 import EstadoPedido from '../components/EstadoPedido.vue'
 import { formatearFecha } from '../periodos'
-import { autorizarPedido, obtenerPedido } from '../services/autorizacionService'
+import { autorizarPedido, obtenerPedido, rechazarPedido } from '../services/autorizacionService'
 
 interface Opcion { id: number; nombre: string }
 interface Cantidad extends Opcion { cantidad: number }
@@ -37,6 +39,7 @@ export interface PedidoDetalle {
   id: number
   fecha_pedido: string
   fecha_modificacion: string | null
+  motivo_rechazo: string | null
   solo_lectura: boolean
   tiene_entregas: boolean
   sector: Opcion
@@ -66,6 +69,11 @@ const decisiones = ref<Record<number, boolean>>({})
 const dialogoAbierto = ref(false)
 const enviando = ref(false)
 const errorEnvio = ref('')
+const motivo = ref('')
+const errorMotivo = ref('')
+const dialogoRechazo = ref(false)
+const MOTIVO_MIN = 3
+const MOTIVO_MAX = 255
 
 // Solo se autorizan pedidos pendientes de hoy o de fechas futuras (la API lo vuelve a validar).
 const editando = computed(() =>
@@ -178,6 +186,45 @@ async function enviar() {
   }
 }
 
+/** Valida el motivo antes de pedir confirmación: sin motivo no se envía nada. */
+function solicitarRechazo() {
+  const texto = motivo.value.trim()
+  errorMotivo.value = !texto
+    ? 'Indicá el motivo del rechazo.'
+    : texto.length < MOTIVO_MIN
+      ? `El motivo debe tener al menos ${MOTIVO_MIN} caracteres.`
+      : texto.length > MOTIVO_MAX
+        ? `El motivo no puede superar ${MOTIVO_MAX} caracteres.`
+        : ''
+  if (!errorMotivo.value) dialogoRechazo.value = true
+}
+
+async function rechazar() {
+  if (!pedido.value || enviando.value) return
+  enviando.value = true
+  try {
+    const respuesta = await rechazarPedido(pedido.value.id, {
+      motivo: motivo.value.trim(),
+      fecha_modificacion: pedido.value.fecha_modificacion,
+    })
+    pedido.value = respuesta.data.pedido
+    reiniciarDecisiones()
+    motivo.value = ''
+    mensajes.mostrar('success', 'El pedido fue rechazado.')
+  } catch (causa) {
+    const api = causa as ApiError
+    if (api.status === 409) {
+      mensajes.mostrar('warning', api.mensaje)
+      await cargar()
+    } else if (api.status === 400) {
+      const errores = api.errores as Record<string, string> | null
+      errorMotivo.value = errores?.motivo ?? api.mensaje
+    }
+  } finally {
+    enviando.value = false
+  }
+}
+
 async function cargar() {
   cargando.value = true
   error.value = ''
@@ -223,6 +270,9 @@ onMounted(cargar)
 
       <p v-if="pedido.solo_lectura" class="aviso aviso--lectura" role="note">
         <LockIcon aria-hidden="true" /> Pedido de un día anterior: solo lectura.
+      </p>
+      <p v-if="pedido.motivo_rechazo" class="aviso aviso--rechazo" role="note">
+        <strong>Motivo del rechazo:</strong> {{ pedido.motivo_rechazo }}
       </p>
       <p v-if="pedido.tiene_entregas" class="aviso aviso--lectura" role="note">
         <PackageCheckIcon aria-hidden="true" /> Este pedido ya tiene comidas entregadas.
@@ -301,6 +351,43 @@ onMounted(cargar)
           <AlertDialogFooter>
             <AlertDialogCancel class="control-tactil">Volver</AlertDialogCancel>
             <AlertDialogAction class="control-tactil" @click="enviar">Confirmar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <section v-if="editando" class="bloque" aria-labelledby="titulo-rechazar">
+        <h2 id="titulo-rechazar">Rechazar pedido completo</h2>
+        <form class="rechazo" novalidate @submit.prevent="solicitarRechazo">
+          <div class="campo">
+            <Label for="motivo-rechazo">Motivo del rechazo (obligatorio)</Label>
+            <Textarea
+              id="motivo-rechazo"
+              v-model="motivo"
+              :maxlength="MOTIVO_MAX"
+              :disabled="enviando"
+              :aria-invalid="!!errorMotivo"
+              :aria-describedby="errorMotivo ? 'error-motivo' : 'ayuda-motivo'"
+              @input="errorMotivo = ''"
+            />
+            <p v-if="errorMotivo" id="error-motivo" class="error-campo" role="alert">{{ errorMotivo }}</p>
+            <p v-else id="ayuda-motivo" class="ayuda">{{ motivo.trim().length }} de {{ MOTIVO_MAX }} caracteres. El Jefe de Servicio verá este motivo.</p>
+          </div>
+          <Button variant="destructive" class="control-tactil" type="submit" :disabled="enviando">Rechazar pedido</Button>
+        </form>
+      </section>
+
+      <AlertDialog v-model:open="dialogoRechazo">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Rechazar el pedido completo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se rechazarán las {{ pedido.cantidades_pedidas.total }} comidas pedidas de {{ pedido.sector.nombre }} para el {{ formatearFecha(pedido.fecha_pedido.slice(0, 10)) }}. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <p class="dialogo__motivo"><strong>Motivo:</strong> {{ motivo.trim() }}</p>
+          <AlertDialogFooter>
+            <AlertDialogCancel class="control-tactil">Volver</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" class="control-tactil" @click="rechazar">Rechazar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -417,6 +504,12 @@ onMounted(cargar)
 /* La casilla mide 16 px: la etiqueta completa es el área táctil de 48 px. */
 .autorizar { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding-right: 8px; cursor: pointer; font-weight: 600; }
 .dialogo__lista { margin: 0; padding-left: 20px; }
+.aviso--rechazo { border: 1px solid var(--color-error); color: var(--color-tinta); }
+.rechazo { display: grid; gap: 12px; }
+.rechazo > button { justify-self: start; }
+.campo { display: grid; gap: 8px; }
+.error-campo { margin: 0; color: var(--color-error); }
+.dialogo__motivo { margin: 0; overflow-wrap: anywhere; }
 .menu { flex-basis: 100%; font-size: var(--text-body-sm); }
 
 @media (max-width: 767px) {

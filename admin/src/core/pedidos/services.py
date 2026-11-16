@@ -433,6 +433,7 @@ def obtener_detalle_pedido(request_id, usuario):
         "sector": {"id": sector.id, "nombre": sector.nombre},
         "usuario_id": pedido.usuario_id,
         "estado": {"id": estado.id, "nombre": estado.nombre.strip().lower()},
+        "motivo_rechazo": pedido.motivo_rechazo,
         "cantidades_pedidas": {"total": pedidas, "por_comida": list(por_comida.values()), "por_tipo_menu": list(por_menu.values())},
         "cantidades_autorizadas": {"total": autorizadas} if any(item["autorizacion"] for item in personas) else None,
         "personas": personas,

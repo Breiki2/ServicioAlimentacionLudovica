@@ -28,3 +28,22 @@
   - 401 sin token; 403 para otros roles; 404 si el pedido no existe.
   - 409 si el pedido ya fue autorizado o rechazado, o si es de un día anterior. El estado del pedido se evalúa antes que el cuerpo.
   - 409 si `fecha_modificacion` no coincide con la actual (otro usuario o el Jefe modificó el pedido después de abrirlo). La respuesta incluye la `fecha_modificacion` vigente y no se registra ninguna decisión.
+
+## `POST /api/authorizations/{request_id}/reject` — rechazo con motivo
+
+- **Rol(es):** Servicio de Alimentación (Bearer).
+- **Cambio sobre la Etapa 1:** el motivo pasa a ser obligatorio y no se rechazan pedidos de días anteriores.
+- **Entrada (JSON):** `motivo`, texto de 3 a 255 caracteres; los espacios repetidos se normalizan. `fecha_modificacion` es opcional: si se envía, debe coincidir con la versión vigente.
+- **Reglas de negocio:**
+  - Solo pedidos confirmados de la fecha actual o futura.
+  - Se agrega una decisión "no autorizada" por solicitud, con usuario y fecha y hora del servidor. Las decisiones anteriores quedan como historial.
+  - El pedido pasa a `Rechazado`, guarda `motivo_rechazo` y recibe una nueva `fecha_modificacion`.
+  - Para dejar sin efecto un pedido ya autorizado se corrige su autorización (PUT), no se rechaza.
+- **Salida 200:** el detalle del pedido con `motivo_rechazo`. El motivo también se devuelve en `GET /api/requests/{request_id}` para el Jefe de Servicio.
+- **Errores:**
+  - 400 si falta el motivo o no cumple la longitud.
+  - 401 sin token; 403 para otros roles; 404 si el pedido no existe.
+  - 409 si el pedido es de un día anterior, ya fue rechazado o ya fue autorizado.
+  - 409 si se envió `fecha_modificacion` y no coincide con la actual (el pedido cambió mientras se revisaba).
+
+**Base de datos:** se agrega la columna `pedidos.motivo_rechazo` (VARCHAR(255), admite NULL). Las bases existentes deben recrearse con `reset-db` + `seed-db`.
