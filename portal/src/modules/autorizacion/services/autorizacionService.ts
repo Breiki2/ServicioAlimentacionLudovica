@@ -4,6 +4,8 @@ import http from '@/api/http'
 type Parametros = Record<string, string | number | undefined>
 
 export const listarPedidos = (params?: Parametros) => http.get('/authorizations', { params })
+export const listarFechasConPedidos = (params: Parametros) =>
+  http.get('/authorization-dates', { params })
 export const exportarAutorizaciones = (detalle: boolean, params: Parametros) =>
   http.get(detalle ? '/authorized-meals' : '/summaries/authorizations', { params: { ...params, ...(detalle ? {} : { agrupamiento: 'sector_comida_menu' }), formato: 'csv' }, responseType: 'blob' })
 export const obtenerPedido = (id: number) => http.get(`/authorizations/${id}`)

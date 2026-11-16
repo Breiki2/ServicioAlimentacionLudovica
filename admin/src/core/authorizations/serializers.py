@@ -146,9 +146,13 @@ def serializar_detalle_autorizacion(pedido_id):
 
 
 def serializar_listado_autorizaciones(
-    pedidos, resumenes, fechas, pagina, por_pagina, total
+    pedidos, resumenes, fechas, pagina, por_pagina, total, hoy
 ):
-    """Serializa pedidos paginados y períodos con pedidos registrados."""
+    """Serializa pedidos paginados y períodos con pedidos registrados.
+
+    `hoy` es la fecha del servidor: los pedidos anteriores son de solo
+    lectura.
+    """
     resumen_por_pedido = {}
     for fila in resumenes:
         (
@@ -227,6 +231,7 @@ def serializar_listado_autorizaciones(
             {
                 "id": pedido.id,
                 "fecha_pedido": pedido.fecha_pedido.isoformat(),
+                "solo_lectura": pedido.fecha_pedido.date() < hoy,
                 "sector": {"id": sector.id, "nombre": sector.nombre},
                 "tipo_comida": {
                     "id": tipo_comida.id,

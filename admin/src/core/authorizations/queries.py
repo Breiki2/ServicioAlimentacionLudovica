@@ -193,7 +193,31 @@ def listar_fechas_con_pedidos(filtros):
     return sorted({fecha.date() for fecha in fechas})
 
 
-def _condiciones_pedidos_autorizacion(filtros):
+ESTADOS_CALENDARIO = ("confirmado", "autorizado", "rechazado")
+
+
+def contar_pedidos_por_fecha_y_estado(filtros):
+    """Cuenta pedidos por día y estado; sin estado filtrado, cuenta todos."""
+    consulta = (
+        select(
+            Pedido.fecha_pedido,
+            func.lower(Estado.nombre),
+            func.count(Pedido.id),
+        )
+        .join(Estado, Estado.id == Pedido.estado_id)
+        .where(
+            *_condiciones_pedidos_autorizacion(
+                filtros, estados_por_defecto=ESTADOS_CALENDARIO
+            )
+        )
+        .group_by(Pedido.fecha_pedido, func.lower(Estado.nombre))
+    )
+    return db.session.execute(consulta).all()
+
+
+def _condiciones_pedidos_autorizacion(
+    filtros, estados_por_defecto=("confirmado", "autorizado")
+):
     """Construye condiciones comunes para listado y fechas disponibles."""
     solicitudes_activas = select(Solicitud.pedido_id).where(
         Solicitud.fecha_eliminacion.is_(None)
@@ -228,7 +252,7 @@ def _condiciones_pedidos_autorizacion(filtros):
     if filtros.get("estado"):
         estados = [filtros["estado"]]
     else:
-        estados = ["confirmado", "autorizado"]
+        estados = list(estados_por_defecto)
     estados_ids = select(Estado.id).where(
         func.lower(Estado.nombre).in_(estados)
     )

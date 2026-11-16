@@ -4,17 +4,24 @@ from flask import Blueprint, g, jsonify, request
 
 from core.authorizations.services import (
     autorizar_pedido,
+    listar_fechas_autorizacion,
     obtener_detalle_pedido_autorizacion,
     listar_pedidos_autorizacion,
     rechazar_pedido,
 )
-from core.authorizations.validators import validar_filtros_autorizacion
+from core.authorizations.validators import (
+    validar_filtros_autorizacion,
+    validar_filtros_fechas_autorizacion,
+)
 from core.constants import ROL_SERVICIO_ALIMENTACION
 from web.api_decorators import roles_required
 
 
 authorization_bp = Blueprint(
     "authorizations", __name__, url_prefix="/authorizations"
+)
+authorization_dates_bp = Blueprint(
+    "authorization_dates", __name__, url_prefix="/authorization-dates"
 )
 
 
@@ -50,6 +57,20 @@ def update_authorization(request_id):
         request.get_json(silent=True),
         g.current_user,
     )
+    return jsonify(resultado), status
+
+
+@authorization_dates_bp.get("")
+@roles_required(ROL_SERVICIO_ALIMENTACION)
+def list_authorization_dates():
+    """Lista los días del rango con pedidos, para marcar el calendario."""
+    filtros, errores = validar_filtros_fechas_autorizacion(request.args)
+    if errores:
+        return (
+            jsonify({"error": "Filtros inválidos.", "errores": errores}),
+            400,
+        )
+    resultado, status = listar_fechas_autorizacion(filtros)
     return jsonify(resultado), status
 
 

@@ -105,6 +105,32 @@ def validar_filtros_autorizacion(args):
     return filtros, errores
 
 
+DIAS_MAX_CALENDARIO = 366
+
+
+def validar_filtros_fechas_autorizacion(args):
+    """Valida el rango obligatorio y los filtros del calendario."""
+    filtros, errores = validar_filtros_autorizacion(args)
+    for campo in ("fecha", "page"):
+        if campo in args:
+            errores[campo] = "El filtro no está permitido."
+    for campo in ("fecha_desde", "fecha_hasta"):
+        if campo not in args:
+            errores[campo] = "Indicá fecha desde y fecha hasta."
+    desde, hasta = filtros["fecha_desde"], filtros["fecha_hasta"]
+    if (
+        desde is not None
+        and hasta is not None
+        and (hasta - desde).days >= DIAS_MAX_CALENDARIO
+    ):
+        errores["fecha_hasta"] = (
+            f"El rango no puede superar {DIAS_MAX_CALENDARIO} días."
+        )
+    filtros.pop("pagina")
+    filtros.pop("fecha")
+    return filtros, errores
+
+
 def validar_decisiones_autorizacion(datos):
     """Valida decisiones nominadas y devuelve IDs junto a su decisión."""
     errores = {}

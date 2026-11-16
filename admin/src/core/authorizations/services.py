@@ -1,7 +1,7 @@
 """Servicios de autorización y rechazo de pedidos."""
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 
 from core.authorizations import queries
 from core.authorizations.serializers import (
@@ -35,8 +35,34 @@ def listar_pedidos_autorizacion(filtros, pagina):
         pagina,
         por_pagina,
         total,
+        date.today(),
     )
     return resultado, 200
+
+
+def listar_fechas_autorizacion(filtros):
+    """Devuelve los días del rango con pedidos y sus cantidades por estado."""
+    claves = {
+        "confirmado": "pendientes",
+        "autorizado": "autorizados",
+        "rechazado": "rechazados",
+    }
+    dias = {}
+    for fecha, estado, cantidad in queries.contar_pedidos_por_fecha_y_estado(
+        filtros
+    ):
+        dia = dias.setdefault(
+            fecha.date(),
+            {"pendientes": 0, "autorizados": 0, "rechazados": 0},
+        )
+        dia[claves[estado]] += cantidad
+    return {
+        "hoy": date.today().isoformat(),
+        "fechas": [
+            {"fecha": fecha.isoformat(), **cantidades}
+            for fecha, cantidades in sorted(dias.items())
+        ],
+    }, 200
 
 
 def rechazar_pedido(request_id, usuario):
