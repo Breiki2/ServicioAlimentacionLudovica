@@ -42,8 +42,17 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function login(email: string, password: string): Promise<Usuario> {
     const respuesta = await authService.login(email, password)
-    token.value = respuesta.token
-    guardarToken(respuesta.token)
+    return establecerSesion(respuesta.token)
+  }
+
+  async function loginConGoogle(credential: string): Promise<Usuario> {
+    const respuesta = await authService.loginConGoogle(credential)
+    return establecerSesion(respuesta.token)
+  }
+
+  async function establecerSesion(nuevoToken: string): Promise<Usuario> {
+    token.value = nuevoToken
+    guardarToken(nuevoToken)
     try {
       usuario.value = await authService.obtenerUsuarioActual()
       return usuario.value
@@ -74,5 +83,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { token, usuario, autenticado, login, cargarUsuario, cerrarSesionLocal, logout }
+  return {
+    token,
+    usuario,
+    autenticado,
+    login,
+    loginConGoogle,
+    cargarUsuario,
+    cerrarSesionLocal,
+    logout,
+  }
 })
