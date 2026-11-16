@@ -1,9 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { parseDate, type DateValue } from '@internationalized/date'
+import { CalendarRoot } from 'reka-ui'
 import { ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, CircleXIcon, ClockIcon, LockIcon } from '@lucide/vue'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
+import {
+  CalendarCell,
+  CalendarCellTrigger,
+  CalendarGrid,
+  CalendarGridBody,
+  CalendarGridHead,
+  CalendarGridRow,
+  CalendarHeadCell,
+  CalendarHeader,
+  CalendarHeading,
+  CalendarNextButton,
+  CalendarPrevButton,
+} from '@/components/ui/calendar'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
@@ -19,7 +34,6 @@ import {
   periodoVecino,
   rangoDeVista,
   sumarDias,
-  sumarMeses,
   type Vista,
 } from '../periodos'
 
@@ -40,8 +54,6 @@ interface PedidoListado {
 // shortcut: Anterior/Siguiente no ven pedidos fuera de la ventana; si hace falta, recargarla al llegar al borde.
 const DIAS_ANTES = 182
 const DIAS_DESPUES = 183
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
-const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const ESTADOS: Record<string, { texto: string; icono: typeof ClockIcon; clase: string }> = {
   confirmado: { texto: 'Pendiente', icono: ClockIcon, clase: 'estado--pendiente' },
   autorizado: { texto: 'Autorizado', icono: CircleCheckIcon, clase: 'estado--autorizado' },
@@ -105,8 +117,15 @@ const rango = computed(() => rangoDeVista(vista.value, fecha.value))
 const periodoAnterior = computed(() => rango.value.hasta < hoy.value)
 const anterior = computed(() => periodoVecino(conDatos.value, vista.value, fecha.value, -1))
 const siguiente = computed(() => periodoVecino(conDatos.value, vista.value, fecha.value, 1))
-const calendario = computed(() => diasDelCalendario(mesCalendario.value))
-const tituloMes = computed(() => `${MESES[Number(mesCalendario.value.slice(5, 7)) - 1]} ${mesCalendario.value.slice(0, 4)}`)
+// El calendario de shadcn-vue trabaja con DateValue; la API y el resto del módulo, con texto ISO.
+const fechaCalendario = computed(() => parseDate(fecha.value))
+const mesVisible = computed<DateValue>({
+  get: () => parseDate(mesCalendario.value),
+  set: (valor) => {
+    mesCalendario.value = valor.toString()
+    void asegurarVentana(mesCalendario.value)
+  },
+})
 const tituloPeriodo = computed(() =>
   vista.value === 'diaria'
     ? formatearFecha(fecha.value)
@@ -223,9 +242,14 @@ function cambiarVista(nueva: Vista) {
   void cargarPedidos(1)
 }
 
-function cambiarMes(meses: number) {
-  mesCalendario.value = sumarMeses(mesCalendario.value, meses)
-  void asegurarVentana(mesCalendario.value)
+function elegirDia(valor: DateValue | undefined) {
+  if (valor) irA(valor.toString())
+}
+
+/** Solo se eligen días con pedidos para revisar (y hoy, la pantalla inicial). */
+function diaDeshabilitado(valor: DateValue): boolean {
+  const dia = valor.toString()
+  return !tieneDatos(dia) && dia !== hoy.value
 }
 
 function enPeriodo(dia: string): boolean {
@@ -340,44 +364,61 @@ onMounted(async () => {
 
     <div class="cuerpo">
       <aside class="calendario" aria-labelledby="titulo-calendario">
-        <div class="calendario__cabecera">
-          <Button variant="outline" size="icon" class="control-tactil" type="button" aria-label="Mes anterior" @click="cambiarMes(-1)">
-            <ChevronLeftIcon aria-hidden="true" />
-          </Button>
-          <h3 id="titulo-calendario" class="calendario__mes">{{ tituloMes }}</h3>
-          <Button variant="outline" size="icon" class="control-tactil" type="button" aria-label="Mes siguiente" @click="cambiarMes(1)">
-            <ChevronRightIcon aria-hidden="true" />
-          </Button>
-        </div>
+        <h3 id="titulo-calendario" class="visualmente-oculto">Calendario de días con pedidos</h3>
+        <!-- El calendario no se desmonta al recargar para no perder el foco de Mes anterior/siguiente. -->
         <CargandoIndicador v-if="fechasCargando" texto="Cargando días con pedidos…" />
-        <p v-else-if="fechasError" class="aviso aviso--error" role="alert">
+        <p v-if="fechasError" class="aviso aviso--error" role="alert">
           No se pudieron cargar los días con pedidos.
           <Button variant="outline" class="control-tactil" type="button" @click="cargarFechas(mesCalendario)">Reintentar</Button>
         </p>
         <template v-else>
-          <div class="calendario__grilla">
-            <span v-for="nombre in DIAS_SEMANA" :key="nombre" class="calendario__dia-semana" aria-hidden="true">{{ nombre }}</span>
-            <button
-              v-for="dia in calendario"
-              :key="dia.fecha"
-              type="button"
-              class="calendario__dia"
-              :class="{
-                'calendario__dia--fuera': !dia.delMes,
-                'calendario__dia--datos': tieneDatos(dia.fecha),
-                'calendario__dia--periodo': enPeriodo(dia.fecha),
-                'calendario__dia--hoy': dia.fecha === hoy,
-              }"
-              :disabled="!tieneDatos(dia.fecha) && dia.fecha !== hoy"
-              :aria-label="etiquetaDia(dia.fecha)"
-              :aria-pressed="dia.fecha === fecha"
-              @click="irA(dia.fecha)"
-            >
-              <span>{{ Number(dia.fecha.slice(8)) }}</span>
-              <span v-if="dias[dia.fecha]?.pendientes" class="calendario__pendientes" aria-hidden="true">{{ dias[dia.fecha]!.pendientes }}</span>
-              <span v-else-if="tieneDatos(dia.fecha)" class="calendario__punto" aria-hidden="true"></span>
-            </button>
-          </div>
+          <!-- Composición de las primitivas de shadcn-vue: la celda muestra los pendientes del día. -->
+          <CalendarRoot
+            v-slot="{ grid, weekDays }"
+            v-model:placeholder="mesVisible"
+            :model-value="fechaCalendario"
+            locale="es-AR"
+            :week-starts-on="1"
+            fixed-weeks
+            prevent-deselect
+            :is-date-disabled="diaDeshabilitado"
+            class="calendario__raiz"
+            @update:model-value="elegirDia"
+          >
+            <CalendarHeader class="calendario__cabecera">
+              <CalendarPrevButton class="size-12 opacity-100" aria-label="Mes anterior" />
+              <CalendarHeading class="calendario__mes" />
+              <CalendarNextButton class="size-12 opacity-100" aria-label="Mes siguiente" />
+            </CalendarHeader>
+            <CalendarGrid v-for="mes in grid" :key="mes.value.toString()" class="calendario__grilla">
+              <CalendarGridHead>
+                <CalendarGridRow class="calendario__fila">
+                  <CalendarHeadCell v-for="nombre in weekDays" :key="nombre" class="calendario__dia-semana">{{ nombre }}</CalendarHeadCell>
+                </CalendarGridRow>
+              </CalendarGridHead>
+              <CalendarGridBody>
+                <CalendarGridRow v-for="(semana, indice) in mes.rows" :key="indice" class="calendario__fila">
+                  <CalendarCell v-for="dia in semana" :key="dia.toString()" :date="dia" class="calendario__celda">
+                    <CalendarCellTrigger
+                      :day="dia"
+                      :month="mes.value"
+                      class="calendario__dia size-auto"
+                      :class="{
+                        'calendario__dia--datos': tieneDatos(dia.toString()),
+                        'calendario__dia--periodo': enPeriodo(dia.toString()),
+                      }"
+                      :aria-label="etiquetaDia(dia.toString())"
+                      :tabindex="diaDeshabilitado(dia) ? -1 : undefined"
+                    >
+                      <span>{{ dia.day }}</span>
+                      <span v-if="tieneDatos(dia.toString()) && dias[dia.toString()]?.pendientes" class="calendario__pendientes" aria-hidden="true">{{ dias[dia.toString()]!.pendientes }}</span>
+                      <span v-else-if="tieneDatos(dia.toString())" class="calendario__punto" aria-hidden="true"></span>
+                    </CalendarCellTrigger>
+                  </CalendarCell>
+                </CalendarGridRow>
+              </CalendarGridBody>
+            </CalendarGrid>
+          </CalendarRoot>
           <p class="calendario__leyenda">
             <span class="calendario__pendientes" aria-hidden="true">N</span> pedidos pendientes ·
             <span class="calendario__punto" aria-hidden="true"></span> días con pedidos revisados
@@ -488,20 +529,25 @@ onMounted(async () => {
 .cuerpo { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 24px; align-items: start; }
 
 .calendario { display: grid; gap: 12px; }
-.calendario__cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.calendario__mes { margin: 0; font-size: var(--text-subheading); text-transform: capitalize; }
-.calendario__grilla { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.calendario__dia-semana { text-align: center; font-size: var(--text-caption); color: var(--color-musgo-gris); }
+/* Ajustes sobre las primitivas de shadcn-vue: estados por los data-* de reka-ui y celdas táctiles de 48 px. */
+.calendario__raiz { display: grid; gap: 8px; }
+.calendario__cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0; }
+.calendario__mes { margin: 0; font-size: var(--text-subheading); font-weight: 700; }
+.calendario__mes::first-letter { text-transform: uppercase; }
+.calendario__grilla { width: 100%; }
+.calendario__fila { gap: 2px; margin-top: 2px; }
+.calendario__celda { flex: 1 1 0; min-width: 0; }
+.calendario__dia-semana { flex: 1 1 0; text-align: center; font-size: var(--text-caption); color: var(--color-musgo-gris); text-transform: capitalize; }
 .calendario__dia {
-  position: relative; display: grid; place-items: center; gap: 2px; min-height: 48px; padding: 4px 0;
+  display: grid; place-items: center; gap: 2px; width: 100%; min-height: 48px; padding: 4px 0;
   border: 1px solid transparent; border-radius: 8px; background: none; color: var(--color-tinta); cursor: pointer;
 }
-.calendario__dia:disabled { color: var(--color-piedra); cursor: default; }
-.calendario__dia--fuera { opacity: 0.55; }
+.calendario__dia[data-disabled] { color: var(--color-piedra); opacity: 1; cursor: default; }
+.calendario__dia[data-outside-view] { opacity: 0.55; }
 .calendario__dia--datos { background: var(--color-niebla-menta); font-weight: 700; }
 .calendario__dia--periodo { border-color: var(--color-ludovica); }
-.calendario__dia[aria-pressed='true'] { background: var(--color-ludovica); color: var(--color-hueso); }
-.calendario__dia--hoy span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.calendario__dia[data-selected] { background: var(--color-ludovica); color: var(--color-hueso); }
+.calendario__dia[data-today] span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 .calendario__dia:focus-visible { outline: 3px solid var(--color-menta); outline-offset: 1px; }
 .calendario__pendientes {
   display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px;
