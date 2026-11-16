@@ -44,7 +44,7 @@ interface PedidoListado {
   fecha_pedido: string
   solo_lectura: boolean
   sector: Opcion
-  tipo_comida: Opcion
+  comidas: (Opcion & { cantidad: number })[]
   estado: Opcion
   cantidades_pedidas: { total: number; regulares: number; excepciones: number }
   cantidades_autorizadas: { total: number; pendientes: number } | null
@@ -355,7 +355,7 @@ onMounted(async () => {
           </SelectContent>
         </Select>
       </div>
-      <Button v-if="filtrosActivos" variant="outline" class="control-tactil" type="button" @click="limpiarFiltros">Limpiar filtros</Button>
+      <Button v-if="filtrosActivos" variant="outline" class="control-tactil filtros__limpiar" type="button" @click="limpiarFiltros">Limpiar filtros</Button>
     </fieldset>
     <p v-if="catalogosError" class="aviso aviso--error" role="alert">
       No se pudieron cargar los sectores, comidas y menús para filtrar.
@@ -473,7 +473,7 @@ onMounted(async () => {
               <tr>
                 <th scope="col">Fecha</th>
                 <th scope="col">Sector</th>
-                <th scope="col">Comida</th>
+                <th scope="col">Comidas</th>
                 <th scope="col">Estado</th>
                 <th scope="col">Pedidas</th>
                 <th scope="col">Regulares</th>
@@ -485,7 +485,11 @@ onMounted(async () => {
               <tr v-for="pedido in pedidos" :key="pedido.id" :class="{ 'fila--pendiente': estadoDe(pedido).clase === 'estado--pendiente' }">
                 <td data-etiqueta="Fecha">{{ formatearFecha(pedido.fecha_pedido.slice(0, 10)) }}</td>
                 <th scope="row" data-etiqueta="Sector">{{ pedido.sector.nombre }}</th>
-                <td data-etiqueta="Comida">{{ pedido.tipo_comida.nombre }}</td>
+                <td data-etiqueta="Comidas">
+                  <ul class="comidas">
+                    <li v-for="comida in pedido.comidas" :key="comida.id">{{ comida.nombre }} ({{ comida.cantidad }})</li>
+                  </ul>
+                </td>
                 <td data-etiqueta="Estado">
                   <span class="estado" :class="estadoDe(pedido).clase">
                     <component :is="estadoDe(pedido).icono" aria-hidden="true" />{{ estadoDe(pedido).texto }}
@@ -524,8 +528,12 @@ onMounted(async () => {
 .vista--activa { background: var(--color-ludovica); color: var(--color-hueso); }
 .filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .campo { display: grid; gap: 8px; flex: 1 1 170px; min-width: 0; }
-.control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
+/* El trigger de shadcn no corta el texto (whitespace-nowrap): sin esto invade el control vecino. */
+.control { width: 100%; min-width: 0; min-height: 48px; overflow: hidden; border-color: var(--color-piedra); }
+.control :deep([data-slot='select-value']) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtros__limpiar { flex: 0 0 auto; align-self: flex-end; }
 .excepcion { font-weight: 700; color: var(--color-error); }
+.comidas { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; }
 .cuerpo { display: grid; grid-template-columns: minmax(260px, 320px) 1fr; gap: 24px; align-items: start; }
 
 .calendario { display: grid; gap: 12px; }
@@ -592,7 +600,12 @@ onMounted(async () => {
 }
 @media (max-width: 767px) {
   .panel { padding: 16px; }
-  .navegacion__titulo { font-size: var(--text-body-sm); }
+  .vistas { width: 100%; }
+  .vistas > * { flex: 1 1 0; }
+  /* El título del período va arriba y los botones debajo, para que no se aprieten. */
+  .navegacion { display: grid; grid-template-columns: 1fr 1fr; }
+  .navegacion__titulo { grid-column: 1 / -1; grid-row: 1; font-size: var(--text-body-sm); }
+  .filtros__limpiar { width: 100%; }
   .resumen { gap: 8px; }
   /* La tabla pasa a tarjetas: cada celda muestra su encabezado. */
   .tabla thead { display: none; }
