@@ -152,6 +152,7 @@ CREATE TABLE pedidos (
 	sector_id INTEGER NOT NULL, 
 	usuario_id INTEGER NOT NULL, 
 	estado_id INTEGER NOT NULL, 
+	motivo_rechazo VARCHAR(255),
 	fecha_eliminacion TIMESTAMP WITH TIME ZONE, 
 	fecha_creacion TIMESTAMP WITH TIME ZONE NOT NULL, 
 	fecha_modificacion TIMESTAMP WITH TIME ZONE NOT NULL, 
