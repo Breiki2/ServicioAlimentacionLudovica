@@ -1,11 +1,46 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import logo from '@/assets/img/logo-ludovica.webp'
+import type { ApiError } from '@/api/http'
+import { RUTA_INICIAL } from '@/constants/roles'
+import { useAuthStore } from '@/stores/auth'
 
-// shortcut: maqueta visual sin conexión a la API; conectar con useAuthStore().login
-// y redirigir con RUTA_INICIAL / query.redirect al implementar el login.
 const mostrarPassword = ref(false)
+const email = ref('')
+const password = ref('')
+const errores = ref<Record<string, string>>({})
+const enviando = ref(false)
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+
+async function ingresar() {
+  if (enviando.value) return
+  errores.value = {}
+  if (!email.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) errores.value.email = 'Ingresá un correo electrónico válido.'
+  if (!password.value) errores.value.password = 'Ingresá tu contraseña.'
+  if (Object.keys(errores.value).length) return
+  enviando.value = true
+  try {
+    const usuario = await auth.login(email.value.trim(), password.value)
+    const destino = route.query.redirect
+    const ruta = typeof destino === 'string' && destino.startsWith('/') && !destino.startsWith('//') ? router.resolve(destino) : null
+    await router.replace(ruta && ruta.name !== 'no-encontrado' && (!ruta.meta.roles || ruta.meta.roles.includes(usuario.rol)) ? ruta.fullPath : RUTA_INICIAL[usuario.rol])
+  } catch (error) {
+    auth.cerrarSesionLocal()
+    const api = error as ApiError
+    if (api.errores) {
+      for (const campo of ['email', 'password']) {
+        if (typeof api.errores[campo] === 'string') errores.value[campo] = api.errores[campo] as string
+      }
+    }
+    errores.value.general = api.mensaje || 'No se pudo iniciar sesión. Intentá de nuevo.'
+  } finally {
+    enviando.value = false
+  }
+}
 
 const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor']
 </script>
@@ -29,11 +64,12 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
           Ingresá con tu correo institucional o con tu cuenta de Google.
         </p>
 
-        <form class="formulario" novalidate @submit.prevent>
+        <form class="formulario" novalidate @submit.prevent="ingresar">
           <div class="campo">
             <label for="email">Correo electrónico</label>
             <input
               id="email"
+              v-model="email"
               type="email"
               name="email"
               autocomplete="username"
@@ -41,7 +77,10 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
               spellcheck="false"
               placeholder="nombre.apellido@hospital.gob.ar"
               required
+              :aria-invalid="!!errores.email"
+              :aria-describedby="errores.email ? 'error-email' : undefined"
             />
+            <p v-if="errores.email" id="error-email" role="alert">{{ errores.email }}</p>
           </div>
 
           <div class="campo">
@@ -49,10 +88,13 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
             <div class="campo__password">
               <input
                 id="password"
+                v-model="password"
                 :type="mostrarPassword ? 'text' : 'password'"
                 name="password"
                 autocomplete="current-password"
                 required
+                :aria-invalid="!!errores.password"
+                :aria-describedby="errores.password ? 'error-password' : undefined"
               />
               <button
                 type="button"
@@ -64,10 +106,12 @@ const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor
                 }}<span class="visualmente-oculto"> contraseña</span>
               </button>
             </div>
+            <p v-if="errores.password" id="error-password" role="alert">{{ errores.password }}</p>
           </div>
 
-          <button type="submit" class="accion accion--primaria">
-            Ingresar
+          <p v-if="errores.general" role="alert">{{ errores.general }}</p>
+          <button type="submit" class="accion accion--primaria" :disabled="enviando">
+            {{ enviando ? 'Ingresando…' : 'Ingresar' }}
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M5 12h13m-5-6 6 6-6 6"
