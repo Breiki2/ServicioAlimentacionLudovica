@@ -1,7 +1,5 @@
 """Consultas necesarias para la gestión de cupos."""
 
-from datetime import datetime, time
-
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import selectinload
 
@@ -52,9 +50,8 @@ def max_cantidad_autorizada_o_entregada(sector_id, tipo_comida_id, fecha):
         .outerjoin(Autorizacion, Autorizacion.id == ultima_autorizacion)
         .where(
             Pedido.sector_id == sector_id,
-            Pedido.tipo_comida_id == tipo_comida_id,
-            Pedido.fecha_pedido >= datetime.combine(fecha, time.min),
-            Pedido.fecha_pedido <= datetime.combine(fecha, time.max),
+            Solicitud.tipo_comida_id == tipo_comida_id,
+            Pedido.fecha_pedido == fecha,
             Pedido.fecha_eliminacion.is_(None),
             Solicitud.fecha_eliminacion.is_(None),
             # Una solicitud comprometida se cuenta una sola vez.

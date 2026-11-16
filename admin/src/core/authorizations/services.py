@@ -25,7 +25,7 @@ def listar_pedidos_autorizacion(filtros, pagina):
         pagina,
         por_pagina,
     )
-    pedido_ids = [pedido.id for pedido, _, _, _ in pedidos]
+    pedido_ids = [pedido.id for pedido, _, _ in pedidos]
     resumenes = queries.resumir_solicitudes_por_pedido(pedido_ids)
     fechas = queries.listar_fechas_con_pedidos(filtros)
     resultado = serializar_listado_autorizaciones(
@@ -52,7 +52,7 @@ def listar_fechas_autorizacion(filtros):
         filtros
     ):
         dia = dias.setdefault(
-            fecha.date(),
+            fecha,
             {"pendientes": 0, "autorizados": 0, "rechazados": 0},
         )
         dia[claves[estado]] += cantidad
