@@ -4,13 +4,13 @@ import { defineStore } from 'pinia'
 import * as authService from '@/services/authService'
 import type { Usuario } from '@/services/authService'
 
-// sessionStorage: sobrevive a recargas (kiosco) pero no a cerrar la pestaña, y no
-// se comparte entre pestañas. Riesgo: legible por JS ante un XSS (ver README).
+// localStorage: comparte sesión entre pestañas y sobrevive a cierres breves.
+// shortcut: temporal hasta migrar a cookie HttpOnly; riesgo de lectura por JS ante XSS.
 const CLAVE_TOKEN = 'ludovica.token'
 
 function leerToken(): string | null {
   try {
-    return sessionStorage.getItem(CLAVE_TOKEN)
+    return localStorage.getItem(CLAVE_TOKEN)
   } catch {
     return null
   }
@@ -18,8 +18,8 @@ function leerToken(): string | null {
 
 function guardarToken(token: string | null): void {
   try {
-    if (token) sessionStorage.setItem(CLAVE_TOKEN, token)
-    else sessionStorage.removeItem(CLAVE_TOKEN)
+    if (token) localStorage.setItem(CLAVE_TOKEN, token)
+    else localStorage.removeItem(CLAVE_TOKEN)
   } catch {
     // Sin almacenamiento disponible: el token vive solo en memoria.
   }
@@ -30,6 +30,15 @@ export const useAuthStore = defineStore('auth', () => {
   const usuario = ref<Usuario | null>(null)
 
   const autenticado = computed(() => token.value !== null)
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (evento) => {
+      if (evento.key !== CLAVE_TOKEN && evento.key !== null) return
+      if (evento.newValue === token.value) return
+      token.value = evento.newValue
+      usuario.value = null
+    })
+  }
 
   async function login(email: string, password: string): Promise<Usuario> {
     const respuesta = await authService.login(email, password)
