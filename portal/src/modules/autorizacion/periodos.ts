@@ -41,12 +41,6 @@ export function diasDelCalendario(fecha: string): { fecha: string; delMes: boole
   })
 }
 
-export function sumarMeses(fecha: string, meses: number): string {
-  const actual = aFecha(`${fecha.slice(0, 8)}01`)
-  actual.setUTCMonth(actual.getUTCMonth() + meses)
-  return aIso(actual)
-}
-
 /**
  * Próxima (direccion 1) o anterior (-1) fecha con datos fuera del período actual.
  * `conDatos` debe estar ordenada. Devuelve null si no hay otro período con pedidos.
