@@ -20,4 +20,5 @@ export const eliminarPersonal = (id: number) => http.delete(`/personnel/${id}`)
 
 export const listarCupos = (params?: Parametros) => http.get('/quotas', { params })
 export const listarTiposMenu = () => http.get('/menu-types')
+export const listarTiposPersonal = () => http.get('/personnel-types')
 export const resumenPedidos = (params?: Parametros) => http.get('/summaries/requests', { params })
