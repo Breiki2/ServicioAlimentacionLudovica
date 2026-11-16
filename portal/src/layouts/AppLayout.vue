@@ -8,6 +8,7 @@ import {
   type Rol,
 } from '@/constants/roles'
 import logo from '@/assets/img/logo-ludovica.webp'
+import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -66,6 +67,7 @@ async function cerrarSesion(): Promise<void> {
               >
             </span>
           </p>
+          <ThemeToggle />
           <button type="button" class="boton boton--fantasma" @click="cerrarSesion">
             Cerrar sesión
           </button>

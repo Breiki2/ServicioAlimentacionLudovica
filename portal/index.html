@@ -8,6 +8,22 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500;1,600&display=swap" rel="stylesheet">
     <title>Vite App</title>
+    <script>
+      try {
+        const root = document.documentElement
+        const preferencia = localStorage.getItem('ludovica-tema')
+        if (preferencia === 'oscuro') {
+          root.dataset.theme = 'dark'
+          root.classList.add('dark')
+        } else if (preferencia === 'claro') {
+          root.dataset.theme = 'light'
+        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          root.classList.add('dark')
+        }
+      } catch {
+        // Si no hay acceso al almacenamiento, los estilos siguen la preferencia del sistema.
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

@@ -10,6 +10,7 @@ import { configurarHttp } from './api/http'
 import { useAuthStore } from './stores/auth'
 import { useConfigStore } from './stores/config'
 import { useMensajesStore } from './stores/mensajes'
+import { useTemaStore } from './stores/tema'
 
 const app = createApp(App)
 
@@ -19,6 +20,7 @@ app.use(router)
 const auth = useAuthStore()
 const config = useConfigStore()
 const mensajes = useMensajesStore()
+useTemaStore()
 
 // Durante la navegación inicial no se redirige desde acá: el guard conoce la ruta
 // destino y la conserva en ?redirect (currentRoute todavía es START_LOCATION).
