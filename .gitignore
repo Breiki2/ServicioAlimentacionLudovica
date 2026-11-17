@@ -19,9 +19,7 @@ Thumbs.db
 # Visual Studio Code
 .vscode/
 
-# Graphify
-graphify-out/cache/
-graphify-out/.graphify_*
-graphify-out/.needs_update
+# Graphify: keep generated graph artifacts local.
+/graphify-out/
 
 node_modules/

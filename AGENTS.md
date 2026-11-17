@@ -189,10 +189,11 @@ Esta regla no autoriza cambios ajenos a la tarea ni reinicios de base de datos s
 
 ## Regla de trabajo: consulta del grafo de conocimiento (graphify)
 
-El repositorio cuenta con un grafo de conocimiento estructurado en `graphify-out/` (`graph.json`, `graph.html`, `GRAPH_REPORT.md`).
+El repositorio mantiene localmente un grafo de conocimiento en `graphify-out/` (`graph.json`, `graph.html`, `GRAPH_REPORT.md`). Los artefactos generados están ignorados y no deben stagearse ni commitearse.
 
 1. **Consulta antes de explorar:** Ante cualquier duda o tarea sobre arquitectura, flujos entre módulos, dependencias o trazabilidad de modelos, el agente **debe consultar primero el grafo** mediante `graphify query "<pregunta>"` (o `graphify path "<A>" "<B>"`, `graphify explain "<nodo>"`, o inspeccionando `graphify-out/graph.json` y `graphify-out/GRAPH_REPORT.md`), antes de hacer búsquedas masivas (`grep`/`find`) o lecturas archivo por archivo a ciegas.
-2. **Actualización incremental:** Al finalizar modificaciones no triviales en el código o modelos, el agente debe ejecutar `graphify update .` (o valerse del hook `post-commit` instalado) para mantener el grafo sincronizado sin costo de tokens.
+2. **Actualización incremental:** Al finalizar modificaciones no triviales en el código o modelos, el agente puede ejecutar `graphify update .` (o dejar que el hook `post-commit` lo reconstruya) para mantener el grafo local sincronizado sin costo de tokens.
+3. **Solo local:** Nunca agregar ni incluir archivos de `graphify-out/` en un commit. El hook únicamente actualiza estos artefactos; no crea commits.
 
 ## Regla de trabajo: frontend con shadcn-vue y Tailwind CSS
 
