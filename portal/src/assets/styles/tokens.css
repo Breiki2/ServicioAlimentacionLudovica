@@ -3,6 +3,7 @@
 
 :root {
   --color-pino: #0a2e2c;
+  --color-navbar: #0a2e2c;
   --color-bosque: #10504e;
   --color-menta: #5cc2ba;
   --color-menta-hover: #8fdcd5;
@@ -12,7 +13,7 @@
   --color-musgo-gris: #4e5d64;
   --color-piedra: #7a8a92;
   --color-tinta: #1f2a30;
-  --color-hueso: #fafcfb;
+  --color-hueso: #ecf2ef;
   --color-plata: #d5dcdf;
   --color-neblina: #b9c6c8;
   --color-rocio: #eaf5ee;
@@ -67,8 +68,8 @@
 }
 
 :root[data-theme='dark'] {
-  --color-hueso: #0f1719;
-  --color-brote: #172124;
+  --color-hueso: #142321;
+  --color-brote: #1d302e;
   --color-rocio: #1c282b;
   --color-niebla-menta: #173b39;
   --color-pino: #051716;
@@ -87,9 +88,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --color-hueso: #0f1719;
-    --color-brote: #172124;
+  :root:not([data-theme]) {
+    --color-hueso: #142321;
+    --color-brote: #1d302e;
     --color-rocio: #1c282b;
     --color-niebla-menta: #173b39;
     --color-pino: #051716;

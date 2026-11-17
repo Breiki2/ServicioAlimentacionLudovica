@@ -307,19 +307,19 @@ onMounted(() => { void iniciar() })
     </section>
 
     <section class="grid gap-5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] p-6 max-[767px]:p-[18px]" aria-labelledby="titulo-listado">
-      <div class="grid grid-cols-3 items-end gap-5 max-[767px]:grid-cols-1 max-[767px]:items-stretch">
+      <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-end gap-5 max-[767px]:grid-cols-1 max-[767px]:items-stretch">
         <div>
           <h2 id="titulo-listado" class="text-[length:var(--text-heading-sm)]">Personal disponible</h2>
           <p v-if="!errorCatalogos" class="mt-2 mb-0 text-[var(--color-musgo-gris)]">{{ total }} {{ total === 1 ? 'persona disponible' : 'personas disponibles' }}</p>
         </div>
-        <div class="grid min-w-0 content-start gap-2 w-[min(100%,420px)] justify-self-center max-[767px]:w-full max-[767px]:justify-self-stretch" role="search">
+        <div class="grid w-full min-w-0 content-start gap-2" role="search">
           <Label for="buscar-personal">Buscar por nombre o DNI</Label>
           <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <Input id="buscar-personal" v-model="busqueda" class="w-full min-h-12 border-[var(--color-piedra)]" type="search" placeholder="Nombre o DNI" autocomplete="off" @update:model-value="programarBusqueda" />
-            <Button variant="blue" size="touch" type="button" :disabled="!busqueda" @click="limpiarBusqueda">Limpiar</Button>
+            <Button variant="blue" size="touch" class="px-2.5" type="button" :disabled="!busqueda" @click="limpiarBusqueda">Limpiar</Button>
           </div>
         </div>
-        <div class="grid min-w-0 content-start gap-2 w-[min(100%,220px)] justify-self-end max-[767px]:w-full max-[767px]:justify-self-stretch">
+        <div class="grid min-w-0 content-start gap-2 w-[min(100%,180px)] justify-self-end max-[767px]:w-full max-[767px]:justify-self-stretch">
           <Label for="filtro-tipo-personal">Tipo de personal</Label>
           <Select v-model="filtroTipoPersonal" :disabled="cargando || !!errorCatalogos" @update:model-value="cargarPersonal(1)">
             <SelectTrigger id="filtro-tipo-personal" class="w-full min-h-12 border-[var(--color-piedra)]"><SelectValue /></SelectTrigger>
@@ -347,18 +347,20 @@ onMounted(() => { void iniciar() })
         <article v-for="persona in personal" :key="persona.id" class="grid grid-cols-3 items-center gap-5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-brote)] px-[18px] py-4 max-[767px]:grid-cols-1 max-[767px]:gap-[14px]">
           <div class="flex min-w-0 items-center justify-self-start gap-3.5">
             <span class="grid size-[42px] shrink-0 place-items-center rounded-full bg-gray-300 dark:bg-gray-700 font-bold text-[var(--color-bosque)] uppercase" aria-hidden="true">{{ persona.nombre.charAt(0) }}{{ persona.apellido.charAt(0) }}</span>
-            <div>
-              <h3 class="text-base tracking-normal text-[var(--color-tinta)]">{{ persona.apellido }}, {{ persona.nombre }}</h3>
+            <div class="min-w-0">
+              <h3 class="break-words text-base tracking-normal text-[var(--color-tinta)]">{{ persona.apellido }}, {{ persona.nombre }}</h3>
               <p class="mt-1 mb-0 text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)]">DNI {{ persona.dni }}</p>
               <span class="mt-1.5 inline-flex rounded-[var(--radius-pills)] px-2.5 py-[3px] text-[length:var(--text-caption)] font-bold" :class="persona.tipo_personal.nombre === 'Residente' ? 'bg-indigo-200 dark:bg-cyan-950 dark:text-[var(--color-bosque)]' : 'bg-emerald-200 dark:bg-emerald-900 dark:text-[var(--color-bosque)]'">{{ persona.tipo_personal.nombre }}</span>
             </div>
           </div>
-          <div class="grid justify-items-center gap-[5px] text-center max-[767px]:grid-cols-[auto_1fr] max-[767px]:items-center max-[767px]:gap-[10px]"><span class="text-[length:var(--text-caption)] text-[var(--color-musgo-gris)]">Tipo de menú</span><span class="rounded-[var(--radius-pills)] bg-[var(--color-menta-palida)] dark:bg-[var(--color-menta-palida)]/70 px-3 py-[5px] text-[length:var(--text-body-sm)] text-[var(--color-pino)]">{{ persona.tipo_menu.nombre }}</span></div>
+          <div class="grid justify-items-center gap-[5px] text-center max-[767px]:grid-cols-[auto_1fr] max-[767px]:items-center max-[767px]:gap-[10px]"><span class="text-[length:var(--text-caption)] text-[var(--color-musgo-gris)]">Tipo de menú</span><span class="rounded-[var(--radius-pills)] bg-[var(--color-salvia)]/50 dark:bg-[var(--color-salvia)] px-3 py-[5px] text-[length:var(--text-body-sm)] dark:text-gray-300 text-[var(--color-pino)]">{{ persona.tipo_menu.nombre }}</span></div>
           <div v-if="persona.tipo_personal.nombre === 'Personal Fijo'" class="min-w-0 justify-self-stretch">
-            <div v-if="confirmarRetiroId === persona.id" class="grid justify-items-end gap-2.5 rounded-[var(--radius-cards)] bg-[var(--color-brote)] p-3 text-right" role="group" :aria-label="`Confirmar retiro de ${persona.nombre} ${persona.apellido}`">
-              <p class="m-0">¿Retirar esta ficha? Se conservará el historial asociado.</p>
-              <Button variant="red" size="touch" type="button" :disabled="retirandoId === persona.id" @click="retirar(persona)">{{ retirandoId === persona.id ? 'Retirando…' : 'Confirmar retiro' }}</Button>
-              <Button variant="red" size="touch" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
+            <div v-if="confirmarRetiroId === persona.id" class="grid justify-items-end gap-2 text-right" role="group" :aria-label="`Confirmar retiro de ${persona.nombre} ${persona.apellido}`">
+              <p class="m-0 text-sm">¿Retirar? Se conserva el historial.</p>
+              <div class="flex max-w-full flex-wrap justify-end gap-2">
+                <Button variant="red" size="touch" class="px-2 text-xs" type="button" :disabled="retirandoId === persona.id" @click="retirar(persona)">{{ retirandoId === persona.id ? 'Retirando…' : 'Confirmar' }}</Button>
+                <Button variant="blue" size="touch" class="px-2 text-xs" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
+              </div>
             </div>
             <div v-else class="flex flex-wrap justify-end gap-2 max-[767px]:[&>button]:flex-1">
               <Button variant="blue" size="touch" type="button" :disabled="retirandoId !== null" :aria-label="`Editar ficha de ${persona.nombre} ${persona.apellido}`" @click="abrirEdicion(persona)">Editar</Button>
