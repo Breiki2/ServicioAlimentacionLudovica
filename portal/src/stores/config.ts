@@ -14,7 +14,7 @@ export const useConfigStore = defineStore('config', () => {
         mensajeMantenimiento.value = configuracion.value.mensaje_mantenimiento
       }
     } catch {
-      // Hoy la API exige token para /configuration; se reintenta tras el login.
+      // La configuración se reintenta cuando la API vuelve a estar disponible.
     }
   }
 
