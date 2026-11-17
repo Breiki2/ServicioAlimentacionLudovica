@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/http'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
@@ -32,6 +32,7 @@ const tiposPersonal = ref<Opcion[]>([])
 const tipoPersonalFijoId = ref<number | null>(null)
 const tipoResidenteId = ref<number | null>(null)
 const filtroTipoPersonal = ref('todos')
+const busqueda = ref('')
 const pagina = ref(1)
 const totalPaginas = ref(1)
 const total = ref(0)
@@ -52,6 +53,7 @@ const descripcionVacia = computed(() => filtroTipoPersonal.value === 'todos'
   ? 'No hay personas activas disponibles en este sector.'
   : `No hay personas activas de tipo ${tiposPersonal.value.find((tipo) => String(tipo.id) === filtroTipoPersonal.value)?.nombre ?? 'seleccionado'}.`)
 let consulta = 0
+let temporizadorBusqueda: ReturnType<typeof setTimeout> | undefined
 
 function fichaVacia(): Ficha {
   return { dni: '', nombre: '', apellido: '', tipo_menu_id: '' }
@@ -76,13 +78,19 @@ async function cargarCatalogos() {
 }
 
 async function cargarPersonal(nuevaPagina = pagina.value) {
+  clearTimeout(temporizadorBusqueda)
   const actual = ++consulta
   cargando.value = true
   errorCarga.value = ''
+  const termino = busqueda.value.trim()
+  const filtroBusqueda = termino
+    ? /^\d+$/.test(termino) ? { dni: termino } : { nombre: termino }
+    : {}
   try {
     const respuesta = await buscarPersonal({
       estado: 'activo',
       tipo_personal_id: filtroTipoPersonal.value === 'todos' ? undefined : Number(filtroTipoPersonal.value),
+      ...filtroBusqueda,
       page: nuevaPagina,
     })
     if (actual !== consulta) return
@@ -100,6 +108,16 @@ async function cargarPersonal(nuevaPagina = pagina.value) {
   } finally {
     if (actual === consulta) cargando.value = false
   }
+}
+
+function programarBusqueda() {
+  clearTimeout(temporizadorBusqueda)
+  temporizadorBusqueda = setTimeout(() => { void cargarPersonal(1) }, 250)
+}
+
+function limpiarBusqueda() {
+  busqueda.value = ''
+  void cargarPersonal(1)
 }
 
 function abrirAlta() {
@@ -228,75 +246,83 @@ async function iniciar() {
   else cargando.value = false
 }
 
+onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
 onMounted(() => { void iniciar() })
 </script>
 
 <template>
-  <section class="modulo" aria-labelledby="titulo-modulo">
-    <header class="encabezado">
+  <section class="grid gap-6" aria-labelledby="titulo-modulo">
+    <header class="flex items-end justify-between gap-5 max-[767px]:items-stretch max-[767px]:flex-col">
       <div>
-        <p class="ceja">Pedidos · Personal</p>
-        <h1 id="titulo-modulo">Personal de <em class="destacado">tu sector</em></h1>
-        <p>Consultá las personas activas y mantené sus fichas al día.</p>
+        <p class="mb-1.5 text-[length:var(--text-caption)] font-bold tracking-[0.08em] text-[var(--color-musgo-gris)] uppercase">Pedidos · Personal</p>
+        <h1 id="titulo-modulo" class="mt-2 text-[length:var(--text-heading-lg)]">Personal de <em class="text-[var(--color-ludovica)]">tu sector</em></h1>
+        <p class="mt-2 text-[var(--color-musgo-gris)]">Consultá las personas activas y mantené sus fichas al día.</p>
       </div>
-      <Button v-if="!formularioAbierto" variant="blue" size="touch" type="button" :disabled="!!errorCatalogos" @click="abrirAlta">Agregar personal fijo</Button>
+      <Button v-if="!formularioAbierto" variant="blue" size="touch" class="max-[767px]:w-full" type="button" :disabled="!!errorCatalogos" @click="abrirAlta">Agregar personal fijo</Button>
     </header>
 
-    <p v-if="mensaje" class="mensaje-exito" role="status">{{ mensaje }}</p>
-    <p v-if="errorOperacion" class="error-operacion" role="alert">{{ errorOperacion }}</p>
-    <div v-if="errorCatalogos" class="aviso error" role="alert">
+    <p v-if="mensaje" class="m-0 text-[var(--color-success)]" role="status">{{ mensaje }}</p>
+    <p v-if="errorOperacion" class="m-0 text-[var(--color-error)]" role="alert">{{ errorOperacion }}</p>
+    <div v-if="errorCatalogos" class="flex flex-wrap items-center justify-between gap-3 text-[var(--color-error)]" role="alert">
       <span>{{ errorCatalogos }}</span>
       <Button variant="blue" size="touch" type="button" @click="iniciar">Reintentar</Button>
     </div>
 
-    <section v-if="formularioAbierto" class="panel formulario-panel" aria-labelledby="titulo-formulario">
+    <section v-if="formularioAbierto" class="grid gap-5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] p-6 max-[767px]:p-[18px]" aria-labelledby="titulo-formulario">
       <div>
-        <p class="ceja">Ficha de personal fijo</p>
-        <h2 id="titulo-formulario">{{ tituloFormulario }}</h2>
-        <p class="ayuda">El sector se asigna automáticamente a partir de tu usuario.</p>
+        <p class="mb-1.5 text-[length:var(--text-caption)] font-bold tracking-[0.08em] text-[var(--color-musgo-gris)] uppercase">Ficha de personal fijo</p>
+        <h2 id="titulo-formulario" class="text-[length:var(--text-heading-sm)]">{{ tituloFormulario }}</h2>
+        <p class="mt-2 text-[var(--color-musgo-gris)]">El sector se asigna automáticamente a partir de tu usuario.</p>
       </div>
-      <form class="formulario" novalidate @submit.prevent="guardarFicha">
-        <div class="campo">
+      <form class="grid grid-cols-2 gap-[18px] max-[767px]:grid-cols-1" novalidate @submit.prevent="guardarFicha">
+        <div class="grid min-w-0 content-start gap-2">
           <Label for="personal-dni">DNI</Label>
-          <Input id="personal-dni" v-model="ficha.dni" class="control" inputmode="numeric" autocomplete="off" maxlength="8" :aria-invalid="!!errores.dni" :aria-describedby="errores.dni ? 'error-dni' : undefined" />
-          <p v-if="errores.dni" id="error-dni" class="error-campo">{{ errores.dni }}</p>
+          <Input id="personal-dni" v-model="ficha.dni" class="w-full min-h-12 border-[var(--color-piedra)]" inputmode="numeric" autocomplete="off" maxlength="8" :aria-invalid="!!errores.dni" :aria-describedby="errores.dni ? 'error-dni' : undefined" />
+          <p v-if="errores.dni" id="error-dni" class="m-0 text-[length:var(--text-body-sm)] text-[var(--color-error)]">{{ errores.dni }}</p>
         </div>
-        <div class="campo">
+        <div class="grid min-w-0 content-start gap-2">
           <Label for="personal-nombre">Nombre</Label>
-          <Input id="personal-nombre" v-model="ficha.nombre" class="control" autocomplete="given-name" maxlength="50" :aria-invalid="!!errores.nombre" :aria-describedby="errores.nombre ? 'error-nombre' : undefined" />
-          <p v-if="errores.nombre" id="error-nombre" class="error-campo">{{ errores.nombre }}</p>
+          <Input id="personal-nombre" v-model="ficha.nombre" class="w-full min-h-12 border-[var(--color-piedra)]" autocomplete="given-name" maxlength="50" :aria-invalid="!!errores.nombre" :aria-describedby="errores.nombre ? 'error-nombre' : undefined" />
+          <p v-if="errores.nombre" id="error-nombre" class="m-0 text-[length:var(--text-body-sm)] text-[var(--color-error)]">{{ errores.nombre }}</p>
         </div>
-        <div class="campo">
+        <div class="grid min-w-0 content-start gap-2">
           <Label for="personal-apellido">Apellido</Label>
-          <Input id="personal-apellido" v-model="ficha.apellido" class="control" autocomplete="family-name" maxlength="50" :aria-invalid="!!errores.apellido" :aria-describedby="errores.apellido ? 'error-apellido' : undefined" />
-          <p v-if="errores.apellido" id="error-apellido" class="error-campo">{{ errores.apellido }}</p>
+          <Input id="personal-apellido" v-model="ficha.apellido" class="w-full min-h-12 border-[var(--color-piedra)]" autocomplete="family-name" maxlength="50" :aria-invalid="!!errores.apellido" :aria-describedby="errores.apellido ? 'error-apellido' : undefined" />
+          <p v-if="errores.apellido" id="error-apellido" class="m-0 text-[length:var(--text-body-sm)] text-[var(--color-error)]">{{ errores.apellido }}</p>
         </div>
-        <div class="campo">
+        <div class="grid min-w-0 content-start gap-2">
           <Label for="personal-menu">Tipo de menú</Label>
           <Select v-model="ficha.tipo_menu_id">
-            <SelectTrigger id="personal-menu" class="control" :aria-invalid="!!errores.tipo_menu_id" :aria-describedby="errores.tipo_menu_id ? 'error-menu' : undefined"><SelectValue placeholder="Seleccioná un menú" /></SelectTrigger>
+            <SelectTrigger id="personal-menu" class="w-full min-h-12 border-[var(--color-piedra)]" :aria-invalid="!!errores.tipo_menu_id" :aria-describedby="errores.tipo_menu_id ? 'error-menu' : undefined"><SelectValue placeholder="Seleccioná un menú" /></SelectTrigger>
             <SelectContent><SelectItem v-for="tipo in tiposMenu" :key="tipo.id" :value="String(tipo.id)">{{ tipo.nombre }}</SelectItem></SelectContent>
           </Select>
-          <p v-if="errores.tipo_menu_id" id="error-menu" class="error-campo">{{ errores.tipo_menu_id }}</p>
+          <p v-if="errores.tipo_menu_id" id="error-menu" class="m-0 text-[length:var(--text-body-sm)] text-[var(--color-error)]">{{ errores.tipo_menu_id }}</p>
         </div>
-        <p v-if="errores.general" class="error-general" role="alert">{{ errores.general }}</p>
-        <div class="acciones-formulario">
+        <p v-if="errores.general" class="col-span-full m-0 text-[length:var(--text-body-sm)] text-[var(--color-error)]" role="alert">{{ errores.general }}</p>
+        <div class="col-span-full flex flex-wrap gap-3 max-[767px]:grid max-[767px]:grid-cols-2">
           <Button variant="blue" size="touch" type="submit" :disabled="guardando || !!errorCatalogos">{{ guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Agregar persona' }}</Button>
           <Button variant="red" size="touch" type="button" :disabled="guardando" @click="cancelarFormulario">Cancelar</Button>
         </div>
       </form>
     </section>
 
-    <section class="panel listado" aria-labelledby="titulo-listado">
-      <div class="listado-titulo">
+    <section class="grid gap-5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] p-6 max-[767px]:p-[18px]" aria-labelledby="titulo-listado">
+      <div class="grid grid-cols-3 items-end gap-5 max-[767px]:grid-cols-1 max-[767px]:items-stretch">
         <div>
-          <h2 id="titulo-listado">Personal disponible</h2>
-          <p v-if="!cargando && !errorCarga && !errorCatalogos" class="ayuda">{{ total }} {{ total === 1 ? 'persona disponible' : 'personas disponibles' }}</p>
+          <h2 id="titulo-listado" class="text-[length:var(--text-heading-sm)]">Personal disponible</h2>
+          <p v-if="!errorCatalogos" class="mt-2 mb-0 text-[var(--color-musgo-gris)]">{{ total }} {{ total === 1 ? 'persona disponible' : 'personas disponibles' }}</p>
         </div>
-        <div class="campo filtro-tipo">
+        <div class="grid min-w-0 content-start gap-2 w-[min(100%,420px)] justify-self-center max-[767px]:w-full max-[767px]:justify-self-stretch" role="search">
+          <Label for="buscar-personal">Buscar por nombre o DNI</Label>
+          <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <Input id="buscar-personal" v-model="busqueda" class="w-full min-h-12 border-[var(--color-piedra)]" type="search" placeholder="Nombre o DNI" autocomplete="off" @update:model-value="programarBusqueda" />
+            <Button variant="blue" size="touch" type="button" :disabled="!busqueda" @click="limpiarBusqueda">Limpiar</Button>
+          </div>
+        </div>
+        <div class="grid min-w-0 content-start gap-2 w-[min(100%,220px)] justify-self-end max-[767px]:w-full max-[767px]:justify-self-stretch">
           <Label for="filtro-tipo-personal">Tipo de personal</Label>
           <Select v-model="filtroTipoPersonal" :disabled="cargando || !!errorCatalogos" @update:model-value="cargarPersonal(1)">
-            <SelectTrigger id="filtro-tipo-personal" class="control"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="filtro-tipo-personal" class="w-full min-h-12 border-[var(--color-piedra)]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="todos">Todos</SelectItem>
               <SelectItem v-if="tipoPersonalFijoId" :value="String(tipoPersonalFijoId)">Personal Fijo</SelectItem>
@@ -306,37 +332,42 @@ onMounted(() => { void iniciar() })
         </div>
       </div>
 
-      <CargandoIndicador v-if="cargando" texto="Cargando personal del sector…" />
-      <div v-else-if="errorCarga" class="aviso error" role="alert">
+      <CargandoIndicador v-if="cargando && !personal.length" texto="Cargando personal del sector…" />
+      <div v-else-if="errorCarga && !personal.length" class="flex flex-wrap items-center justify-between gap-3 text-[var(--color-error)]" role="alert">
         <span>{{ errorCarga }}</span>
         <Button variant="blue" size="touch" type="button" @click="cargarPersonal(pagina)">Reintentar</Button>
       </div>
-      <EstadoVacio v-else-if="!errorCatalogos && !personal.length" titulo="No hay personal activo" :descripcion="descripcionVacia" />
-      <div v-else-if="!errorCatalogos" class="personas">
-        <article v-for="persona in personal" :key="persona.id" class="persona">
-          <div class="identidad">
-            <span class="iniciales" aria-hidden="true">{{ persona.nombre.charAt(0) }}{{ persona.apellido.charAt(0) }}</span>
+      <EstadoVacio v-else-if="!errorCatalogos && !cargando && !personal.length" titulo="No hay personal activo" :descripcion="descripcionVacia" />
+      <div v-else-if="!errorCatalogos" class="grid gap-2.5">
+        <p v-if="cargando" class="m-0 text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)]" role="status">Actualizando listado…</p>
+        <div v-if="errorCarga" class="flex flex-wrap items-center justify-between gap-3 text-[var(--color-error)]" role="alert">
+          <span>{{ errorCarga }}</span>
+          <Button variant="blue" size="touch" type="button" @click="cargarPersonal(pagina)">Reintentar</Button>
+        </div>
+        <article v-for="persona in personal" :key="persona.id" class="grid grid-cols-3 items-center gap-5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-brote)] px-[18px] py-4 max-[767px]:grid-cols-1 max-[767px]:gap-[14px]">
+          <div class="flex min-w-0 items-center justify-self-start gap-3.5">
+            <span class="grid size-[42px] shrink-0 place-items-center rounded-full bg-gray-300 dark:bg-gray-700 font-bold text-[var(--color-bosque)] uppercase" aria-hidden="true">{{ persona.nombre.charAt(0) }}{{ persona.apellido.charAt(0) }}</span>
             <div>
-              <h3>{{ persona.apellido }}, {{ persona.nombre }}</h3>
-              <p>DNI {{ persona.dni }}</p>
-              <span class="tipo-personal" :class="persona.tipo_personal.nombre === 'Residente' ? 'tipo-personal--residente' : 'tipo-personal--fijo'">{{ persona.tipo_personal.nombre }}</span>
+              <h3 class="text-base tracking-normal text-[var(--color-tinta)]">{{ persona.apellido }}, {{ persona.nombre }}</h3>
+              <p class="mt-1 mb-0 text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)]">DNI {{ persona.dni }}</p>
+              <span class="mt-1.5 inline-flex rounded-[var(--radius-pills)] px-2.5 py-[3px] text-[length:var(--text-caption)] font-bold" :class="persona.tipo_personal.nombre === 'Residente' ? 'bg-indigo-200 dark:bg-cyan-950 dark:text-[var(--color-bosque)]' : 'bg-emerald-200 dark:bg-emerald-900 dark:text-[var(--color-bosque)]'">{{ persona.tipo_personal.nombre }}</span>
             </div>
           </div>
-          <div class="menu-persona"><span class="etiqueta">Tipo de menú</span><span class="menu">{{ persona.tipo_menu.nombre }}</span></div>
-          <div v-if="persona.tipo_personal.nombre === 'Personal Fijo'" class="acciones-registro" :class="{ 'acciones-registro--confirmando': confirmarRetiroId === persona.id }">
-            <div v-if="confirmarRetiroId === persona.id" class="confirmacion" role="group" :aria-label="`Confirmar retiro de ${persona.nombre} ${persona.apellido}`">
-              <p>¿Retirar esta ficha? Se conservará el historial asociado.</p>
+          <div class="grid justify-items-center gap-[5px] text-center max-[767px]:grid-cols-[auto_1fr] max-[767px]:items-center max-[767px]:gap-[10px]"><span class="text-[length:var(--text-caption)] text-[var(--color-musgo-gris)]">Tipo de menú</span><span class="rounded-[var(--radius-pills)] bg-[var(--color-menta-palida)] dark:bg-[var(--color-menta-palida)]/70 px-3 py-[5px] text-[length:var(--text-body-sm)] text-[var(--color-pino)]">{{ persona.tipo_menu.nombre }}</span></div>
+          <div v-if="persona.tipo_personal.nombre === 'Personal Fijo'" class="min-w-0 justify-self-stretch">
+            <div v-if="confirmarRetiroId === persona.id" class="grid justify-items-end gap-2.5 rounded-[var(--radius-cards)] bg-[var(--color-brote)] p-3 text-right" role="group" :aria-label="`Confirmar retiro de ${persona.nombre} ${persona.apellido}`">
+              <p class="m-0">¿Retirar esta ficha? Se conservará el historial asociado.</p>
               <Button variant="red" size="touch" type="button" :disabled="retirandoId === persona.id" @click="retirar(persona)">{{ retirandoId === persona.id ? 'Retirando…' : 'Confirmar retiro' }}</Button>
               <Button variant="red" size="touch" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
             </div>
-            <div v-else class="acciones-persona">
+            <div v-else class="flex flex-wrap justify-end gap-2 max-[767px]:[&>button]:flex-1">
               <Button variant="blue" size="touch" type="button" :disabled="retirandoId !== null" :aria-label="`Editar ficha de ${persona.nombre} ${persona.apellido}`" @click="abrirEdicion(persona)">Editar</Button>
               <Button variant="red" size="touch" type="button" :disabled="retirandoId !== null" :aria-label="`Retirar a ${persona.nombre} ${persona.apellido}`" @click="confirmarRetiroId = persona.id">Retirar</Button>
             </div>
           </div>
-          <span v-else class="solo-consulta">Solo disponible para pedidos</span>
+          <span v-else class="inline-block justify-self-end text-right text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)]">Solo disponible para pedidos</span>
         </article>
-        <nav v-if="totalPaginas > 1" class="paginacion" aria-label="Páginas del personal">
+        <nav v-if="totalPaginas > 1" class="flex flex-wrap items-center justify-center gap-3.5 pt-3" aria-label="Páginas del personal">
           <Button variant="outline" size="touch" type="button" :disabled="pagina <= 1 || cargando" @click="cargarPersonal(pagina - 1)">Anterior</Button>
           <span>Página {{ pagina }} de {{ totalPaginas }}</span>
           <Button variant="outline" size="touch" type="button" :disabled="pagina >= totalPaginas || cargando" @click="cargarPersonal(pagina + 1)">Siguiente</Button>
@@ -345,55 +376,3 @@ onMounted(() => { void iniciar() })
     </section>
   </section>
 </template>
-
-<style scoped>
-.modulo { display: grid; gap: 24px; }
-.encabezado, .listado-titulo { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
-.encabezado h1 { margin-top: 8px; font-size: var(--text-heading-lg); }
-.encabezado > div > p:last-child, .ayuda { margin: 8px 0 0; color: var(--color-musgo-gris); }
-.ceja { margin: 0 0 6px; color: var(--color-musgo-gris); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.panel { display: grid; gap: 20px; padding: 24px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-hueso); }
-.listado h2, .formulario-panel h2 { font-size: var(--text-heading-sm); }
-.control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
-.formulario { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.campo { display: grid; align-content: start; gap: 8px; min-width: 0; }
-.error-campo, .error-general { margin: 0; color: var(--color-error); font-size: var(--text-body-sm); }
-.error-general { grid-column: 1 / -1; }
-.acciones-formulario { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
-.personas { display: grid; gap: 10px; }
-.persona { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 20px; padding: 16px 18px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote); }
-.identidad { display: flex; align-items: center; justify-self: start; gap: 14px; min-width: 0; }
-.iniciales { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: var(--color-rocio); color: var(--color-bosque); font-weight: 700; text-transform: uppercase; }
-.identidad h3 { color: var(--color-tinta); font-size: 16px; letter-spacing: 0; }
-.identidad p { margin: 4px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
-.tipo-personal { display: inline-flex; margin-top: 6px; padding: 3px 10px; border-radius: var(--radius-pills); font-size: var(--text-caption); font-weight: 700; }
-.tipo-personal--fijo { background: var(--color-niebla-menta); color: var(--color-bosque); }
-.tipo-personal--residente { background: var(--color-rocio); color: var(--color-bosque); }
-.solo-consulta { display: inline-block; justify-self: end; color: var(--color-musgo-gris); font-size: var(--text-body-sm); text-align: right; }
-.menu-persona { display: grid; justify-items: center; gap: 5px; text-align: center; }
-.etiqueta { color: var(--color-musgo-gris); font-size: var(--text-caption); }
-.menu { padding: 5px 12px; border-radius: var(--radius-pills); background: var(--color-menta-palida); color: var(--color-pino); font-size: var(--text-body-sm); }
-.acciones-persona { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.acciones-registro { min-width: 0; justify-self: stretch; }
-.confirmacion { display: grid; justify-items: end; gap: 10px; padding: 12px; border-radius: var(--radius-cards); background: var(--color-brote); text-align: right; }
-.confirmacion p { margin: 0; }
-.paginacion { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding-top: 12px; }
-.aviso { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.error { color: var(--color-error); }
-.mensaje-exito { margin: 0; color: var(--color-success); }
-.error-operacion { margin: 0; color: var(--color-error); }
-.filtro-tipo { flex: 0 1 220px; }
-.listado-titulo > div:first-child { min-width: 0; }
-@media (max-width: 767px) {
-  .encabezado { align-items: stretch; flex-direction: column; }
-  .encabezado > button { width: 100%; }
-  .listado-titulo { align-items: stretch; flex-direction: column; }
-  .filtro-tipo { flex-basis: auto; width: 100%; }
-  .panel { padding: 18px; }
-  .formulario { grid-template-columns: 1fr; }
-  .acciones-formulario { display: grid; grid-template-columns: 1fr 1fr; }
-  .persona { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .menu-persona { grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
-  .acciones-persona > button { flex: 1; }
-}
-</style>

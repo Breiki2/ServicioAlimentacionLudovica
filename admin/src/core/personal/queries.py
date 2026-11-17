@@ -1,6 +1,6 @@
 """Consultas de lectura del dominio de personal."""
 
-from sqlalchemy import String, asc, cast, desc, func, select
+from sqlalchemy import String, and_, asc, cast, desc, func, or_, select
 
 from core.constants import TIPO_PERSONAL_RESIDENTE, PAGE_SIZE_DEFAULT
 from core.database import db
@@ -147,10 +147,26 @@ def listar_personal(
         base = base.where(cast(Personal.dni, String).ilike(f"%{dni.strip()}%"))
 
     if nombre:
-        termino = f"%{nombre.strip()}%"
-        base = base.where(
-            Personal.nombre.ilike(termino) | Personal.apellido.ilike(termino)
-        )
+        palabras = [
+            parte for parte in nombre.replace(",", " ").split() if parte
+        ]
+        if len(palabras) > 1:
+            base = base.where(
+                and_(
+                    *(
+                        or_(
+                            Personal.nombre.ilike(f"%{palabra}%"),
+                            Personal.apellido.ilike(f"%{palabra}%"),
+                        )
+                        for palabra in palabras
+                    )
+                )
+            )
+        else:
+            termino = f"%{(palabras[0] if palabras else nombre.strip())}%"
+            base = base.where(
+                Personal.nombre.ilike(termino) | Personal.apellido.ilike(termino)
+            )
 
     if tipo_personal_id is not None:
         base = base.where(Personal.tipo_personal_id == tipo_personal_id)
