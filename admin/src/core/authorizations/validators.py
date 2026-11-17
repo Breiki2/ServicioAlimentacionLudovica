@@ -1,6 +1,6 @@
 """Validadores de entradas de la API de autorizaciones."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 
 ID_MAX = 2_147_483_647
@@ -103,6 +103,98 @@ def validar_filtros_autorizacion(args):
         "pagina": pagina,
     }
     return filtros, errores
+
+
+DIAS_MAX_CALENDARIO = 366
+CONDICIONES = {"todas", "regular", "excepcion"}
+
+
+def validar_filtros_listado_autorizacion(args):
+    """Agrega la condición Regular/Excepción a los filtros comunes.
+
+    Se valida aparte porque el validador base también lo usan endpoints
+    que no filtran por condición.
+    """
+    parametros = {
+        campo: valor for campo, valor in args.items() if campo != "condicion"
+    }
+    filtros, errores = validar_filtros_autorizacion(parametros)
+    condicion = args.get("condicion", "todas")
+    condicion = (
+        condicion.strip().casefold() if isinstance(condicion, str) else ""
+    )
+    if condicion not in CONDICIONES:
+        errores["condicion"] = (
+            "La condición debe ser todas, regular o excepcion."
+        )
+    filtros["condicion"] = condicion
+    return filtros, errores
+
+
+def validar_filtros_fechas_autorizacion(args):
+    """Valida el rango obligatorio y los filtros del calendario."""
+    filtros, errores = validar_filtros_listado_autorizacion(args)
+    for campo in ("fecha", "page"):
+        if campo in args:
+            errores[campo] = "El filtro no está permitido."
+    for campo in ("fecha_desde", "fecha_hasta"):
+        if campo not in args:
+            errores[campo] = "Indicá fecha desde y fecha hasta."
+    desde, hasta = filtros["fecha_desde"], filtros["fecha_hasta"]
+    if (
+        desde is not None
+        and hasta is not None
+        and (hasta - desde).days >= DIAS_MAX_CALENDARIO
+    ):
+        errores["fecha_hasta"] = (
+            f"El rango no puede superar {DIAS_MAX_CALENDARIO} días."
+        )
+    filtros.pop("pagina")
+    filtros.pop("fecha")
+    return filtros, errores
+
+
+MOTIVO_MIN = 3
+MOTIVO_MAX = 255
+
+
+def validar_rechazo(datos):
+    """Normaliza el motivo de rechazo, que es obligatorio."""
+    motivo = datos.get("motivo") if isinstance(datos, dict) else None
+    if not isinstance(motivo, str) or not motivo.strip():
+        return None, {"motivo": "Indicá el motivo del rechazo."}
+    motivo = " ".join(motivo.split())
+    if len(motivo) < MOTIVO_MIN:
+        return None, {
+            "motivo": f"El motivo debe tener al menos {MOTIVO_MIN} caracteres."
+        }
+    if len(motivo) > MOTIVO_MAX:
+        return None, {
+            "motivo": f"El motivo no puede superar {MOTIVO_MAX} caracteres."
+        }
+    return motivo, {}
+
+
+def validar_version_pedido(datos):
+    """Valida la fecha de modificación que el cliente leyó del pedido.
+
+    Devuelve un datetime con zona horaria (UTC si llegó sin zona) o None con
+    el error correspondiente.
+    """
+    valor = datos.get("fecha_modificacion") if isinstance(datos, dict) else None
+    if not isinstance(valor, str) or not valor.strip():
+        return None, {
+            "fecha_modificacion": "Indicá la fecha de modificación del pedido."
+        }
+    try:
+        version = datetime.fromisoformat(valor.strip())
+    except ValueError:
+        return None, {
+            "fecha_modificacion": "La fecha de modificación no es válida."
+        }
+    if version.tzinfo is None:
+        version = version.replace(tzinfo=timezone.utc)
+    return version, {}
 
 
 def validar_decisiones_autorizacion(datos):

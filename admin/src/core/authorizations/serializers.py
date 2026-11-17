@@ -1,276 +1,180 @@
-"""Serializadores de las respuestas de autorización."""
+"""Serializadores de respuestas de autorizacion."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from core.authorizations import queries
 
 
-def serializar_detalle_autorizacion(pedido_id):
-    """Construye el detalle del pedido y sus cantidades por menú."""
-    datos_pedido = queries.obtener_datos_generales_pedido(pedido_id)
-    pedido, sector, tipo_comida, estado = datos_pedido
+def _ultima_autorizacion(actual, autorizacion):
+    if autorizacion is None or (actual is not None and actual["id"] >= autorizacion.id):
+        return actual
+    return {
+        "id": autorizacion.id,
+        "autorizada": autorizacion.autorizada,
+        "estado": "autorizada" if autorizacion.autorizada else "no_autorizada",
+        "fecha": autorizacion.fecha_autorizacion.isoformat() if autorizacion.fecha_autorizacion else None,
+        "usuario_id": autorizacion.user_id,
+    }
 
+
+def serializar_detalle_autorizacion(pedido_id):
+    """Construye el detalle de todas las comidas de un pedido."""
+    datos_pedido = queries.obtener_datos_generales_pedido(pedido_id)
+    pedido, sector, estado = datos_pedido
     solicitudes_por_id = {}
-    filas = queries.obtener_detalle_para_autorizacion(pedido_id)
-    for solicitud, persona, tipo_menu, autorizacion in filas:
-        detalle = solicitudes_por_id.setdefault(
-            solicitud.id,
-            {
-                "solicitud_id": solicitud.id,
-                "persona": {
-                    "id": persona.id,
-                    "dni": persona.dni,
-                    "nombre": persona.nombre,
-                    "apellido": persona.apellido,
-                },
-                "tipo_menu": {"id": tipo_menu.id, "nombre": tipo_menu.nombre},
-                "tipo_comida": {
-                    "id": tipo_comida.id,
-                    "nombre": tipo_comida.nombre,
-                },
-                "autorizacion": None,
-            },
-        )
-        if autorizacion is not None:
-            actual = detalle["autorizacion"]
-            if actual is None or autorizacion.id > actual["id"]:
-                detalle["autorizacion"] = {
-                    "id": autorizacion.id,
-                    "autorizada": autorizacion.autorizada,
-                    "estado": (
-                        "autorizada"
-                        if autorizacion.autorizada
-                        else "no_autorizada"
-                    ),
-                    "fecha": (
-                        autorizacion.fecha_autorizacion.isoformat()
-                        if autorizacion.fecha_autorizacion
-                        else None
-                    ),
-                    "usuario_id": autorizacion.user_id,
-                }
+    for solicitud, persona, tipo_menu, tipo_comida, autorizacion in queries.obtener_detalle_para_autorizacion(pedido_id):
+        detalle = solicitudes_por_id.setdefault(solicitud.id, {
+            "solicitud_id": solicitud.id,
+            "persona": {"id": persona.id, "dni": persona.dni, "nombre": persona.nombre, "apellido": persona.apellido},
+            "tipo_menu": {"id": tipo_menu.id, "nombre": tipo_menu.nombre},
+            "tipo_comida": {"id": tipo_comida.id, "nombre": tipo_comida.nombre},
+            "condicion": None if solicitud.estado is None else ("excepcion" if solicitud.estado else "regular"),
+            "entregada": solicitud.entrega_id is not None,
+            "autorizacion": None,
+        })
+        detalle["autorizacion"] = _ultima_autorizacion(detalle["autorizacion"], autorizacion)
 
     solicitudes = list(solicitudes_por_id.values())
     conteos_menu = {}
+    conteos_comida = {}
     for solicitud in solicitudes:
         menu = solicitud["tipo_menu"]
-        conteo = conteos_menu.setdefault(
-            menu["id"],
-            {
-                "id": menu["id"],
-                "nombre": menu["nombre"],
-                "pedidas": 0,
-                "autorizadas": 0,
-                "no_autorizadas": 0,
-                "pendientes": 0,
-            },
-        )
+        comida = solicitud["tipo_comida"]
+        conteo = conteos_menu.setdefault(menu["id"], {"id": menu["id"], "nombre": menu["nombre"], "pedidas": 0, "autorizadas": 0, "no_autorizadas": 0, "pendientes": 0})
         conteo["pedidas"] += 1
+        conteos_comida.setdefault(comida["id"], {"id": comida["id"], "nombre": comida["nombre"], "pedidas": 0, "autorizadas": 0})["pedidas"] += 1
         autorizacion = solicitud["autorizacion"]
         if autorizacion is None:
             conteo["pendientes"] += 1
         elif autorizacion["autorizada"]:
             conteo["autorizadas"] += 1
+            conteos_comida[comida["id"]]["autorizadas"] += 1
         else:
             conteo["no_autorizadas"] += 1
 
-    total_autorizado = sum(
-        item["autorizadas"] for item in conteos_menu.values()
-    )
-    total_no_autorizado = sum(
-        item["no_autorizadas"] for item in conteos_menu.values()
-    )
-    total_pendiente = sum(item["pendientes"] for item in conteos_menu.values())
     por_menu = sorted(conteos_menu.values(), key=lambda item: item["nombre"])
-    personas_autorizadas = [
-        solicitud
-        for solicitud in solicitudes
-        if solicitud["autorizacion"] is not None
-        and solicitud["autorizacion"]["autorizada"]
-    ]
+    por_comida = sorted(conteos_comida.values(), key=lambda item: item["nombre"])
+    total_autorizado = sum(item["autorizadas"] for item in por_menu)
+    total_no_autorizado = sum(item["no_autorizadas"] for item in por_menu)
+    total_pendiente = sum(item["pendientes"] for item in por_menu)
+    primera_comida = por_comida[0] if por_comida else None
 
+    return {"pedido": {
+        "id": pedido.id,
+        "fecha_pedido": pedido.fecha_pedido.isoformat(),
+        # Versión del pedido: el portal la reenvía al autorizar para detectar cambios.
+        "fecha_modificacion": pedido.fecha_modificacion.isoformat() if pedido.fecha_modificacion else None,
+        "solo_lectura": pedido.fecha_pedido < date.today(),
+        "tiene_entregas": any(solicitud["entregada"] for solicitud in solicitudes),
+        "sector": {"id": sector.id, "nombre": sector.nombre},
+        "tipo_comida": primera_comida,
+        "comidas": por_comida,
+        "estado": {"id": estado.id, "nombre": estado.nombre},
+        "motivo_rechazo": pedido.motivo_rechazo,
+        "solicitudes": solicitudes,
+        "cantidades_pedidas": {
+            "total": len(solicitudes),
+            "por_comida": [{"id": item["id"], "nombre": item["nombre"], "cantidad": item["pedidas"]} for item in por_comida],
+            "por_tipo_menu": [{"id": item["id"], "nombre": item["nombre"], "cantidad": item["pedidas"]} for item in por_menu],
+        },
+        "cantidades_autorizadas": {
+            "total": total_autorizado,
+            "no_autorizadas": total_no_autorizado,
+            "pendientes": total_pendiente,
+            "por_comida": [{"id": item["id"], "nombre": item["nombre"], "cantidad": item["autorizadas"]} for item in por_comida],
+            "por_tipo_menu": [{"id": item["id"], "nombre": item["nombre"], "cantidad": item["autorizadas"], "no_autorizadas": item["no_autorizadas"], "pendientes": item["pendientes"]} for item in por_menu],
+        },
+    }}
+
+
+def _resumen_vacio():
+    """Acumulador de cantidades de un pedido del listado."""
     return {
-        "pedido": {
-            "id": pedido.id,
-            "fecha_pedido": pedido.fecha_pedido.isoformat(),
-            "sector": {"id": sector.id, "nombre": sector.nombre},
-            "tipo_comida": {
-                "id": tipo_comida.id,
-                "nombre": tipo_comida.nombre,
-            },
-            "estado": {"id": estado.id, "nombre": estado.nombre},
-            "solicitudes": solicitudes,
-            "personas_autorizadas": personas_autorizadas,
-            "cantidades_pedidas": {
-                "total": len(solicitudes),
-                "por_comida": [
-                    {
-                        "id": tipo_comida.id,
-                        "nombre": tipo_comida.nombre,
-                        "cantidad": len(solicitudes),
-                    }
-                ],
-                "por_tipo_menu": [
-                    {
-                        "id": item["id"],
-                        "nombre": item["nombre"],
-                        "cantidad": item["pedidas"],
-                    }
-                    for item in por_menu
-                ],
-            },
-            "cantidades_autorizadas": {
-                "total": total_autorizado,
-                "no_autorizadas": total_no_autorizado,
-                "pendientes": total_pendiente,
-                "por_comida": [
-                    {
-                        "id": tipo_comida.id,
-                        "nombre": tipo_comida.nombre,
-                        "cantidad": total_autorizado,
-                    }
-                ],
-                "por_tipo_menu": [
-                    {
-                        "id": item["id"],
-                        "nombre": item["nombre"],
-                        "cantidad": item["autorizadas"],
-                        "no_autorizadas": item["no_autorizadas"],
-                        "pendientes": item["pendientes"],
-                    }
-                    for item in por_menu
-                ],
-            },
-        }
+        "pedidas": 0, "regulares": 0, "excepciones": 0, "autorizadas": 0,
+        "no_autorizadas": 0, "revisadas": 0, "por_comida": {}, "por_menu": {},
     }
 
 
-def serializar_listado_autorizaciones(
-    pedidos, resumenes, fechas, pagina, por_pagina, total
-):
-    """Serializa pedidos paginados y períodos con pedidos registrados."""
+def serializar_listado_autorizaciones(pedidos, resumenes, fechas, pagina, por_pagina, total, hoy):
+    """Serializa pedidos y sus totales por comida y menu."""
     resumen_por_pedido = {}
     for fila in resumenes:
-        (
-            pedido_id,
+        pedido_id, comida_id, comida_nombre, menu_id, menu_nombre, pedidas, autorizadas, no_autorizadas, revisadas, regulares, excepciones = fila
+        resumen = resumen_por_pedido.setdefault(pedido_id, _resumen_vacio())
+        resumen["pedidas"] += pedidas or 0
+        resumen["regulares"] += regulares or 0
+        resumen["excepciones"] += excepciones or 0
+        resumen["autorizadas"] += autorizadas or 0
+        resumen["no_autorizadas"] += no_autorizadas or 0
+        resumen["revisadas"] += revisadas or 0
+        # Cada fila es comida + menú: se acumula por comida y por menú.
+        comida = resumen["por_comida"].setdefault(
             comida_id,
-            comida_nombre,
+            {"id": comida_id, "nombre": comida_nombre, "cantidad": 0, "autorizadas": 0},
+        )
+        comida["cantidad"] += pedidas or 0
+        comida["autorizadas"] += autorizadas or 0
+        menu = resumen["por_menu"].setdefault(
             menu_id,
-            menu_nombre,
-            cantidad_pedida,
-            cantidad_autorizada,
-            cantidad_no_autorizada,
-            cantidad_revisada,
-        ) = fila
-        resumen = resumen_por_pedido.setdefault(
-            pedido_id,
-            {
-                "pedidas": 0,
-                "autorizadas": 0,
-                "no_autorizadas": 0,
-                "revisadas": 0,
-                "por_comida": {},
-                "por_menu": [],
-            },
+            {"id": menu_id, "nombre": menu_nombre, "cantidad": 0, "autorizadas": 0, "no_autorizadas": 0, "pendientes": 0},
         )
-        resumen["pedidas"] += cantidad_pedida
-        resumen["autorizadas"] += cantidad_autorizada
-        resumen["no_autorizadas"] += cantidad_no_autorizada
-        resumen["revisadas"] += cantidad_revisada
-        resumen["por_comida"][comida_id] = {
-            "id": comida_id,
-            "nombre": comida_nombre,
-            "cantidad": cantidad_pedida,
-        }
-        resumen["por_menu"].append(
-            {
-                "id": menu_id,
-                "nombre": menu_nombre,
-                "cantidad": cantidad_pedida,
-                "autorizadas": cantidad_autorizada,
-                "no_autorizadas": cantidad_no_autorizada,
-                "pendientes": cantidad_pedida - cantidad_revisada,
-            }
-        )
+        menu["cantidad"] += pedidas or 0
+        menu["autorizadas"] += autorizadas or 0
+        menu["no_autorizadas"] += no_autorizadas or 0
+        menu["pendientes"] += (pedidas or 0) - (revisadas or 0)
 
     pedidos_json = []
-    for pedido, sector, tipo_comida, estado in pedidos:
-        resumen = resumen_por_pedido[pedido.id]
-        cantidad_pedida = resumen["pedidas"]
-        revisado = resumen["revisadas"] > 0
+    for pedido, sector, estado in pedidos:
+        resumen = resumen_por_pedido.get(pedido.id, _resumen_vacio())
+        comidas = [
+            {"id": item["id"], "nombre": item["nombre"], "cantidad": item["cantidad"]}
+            for item in resumen["por_comida"].values()
+        ]
+        menus = sorted(resumen["por_menu"].values(), key=lambda item: item["nombre"])
+        primera = comidas[0] if comidas else None
         cantidades_autorizadas = None
-        if revisado:
-            pendientes = cantidad_pedida - resumen["revisadas"]
+        if resumen["revisadas"]:
             cantidades_autorizadas = {
                 "total": resumen["autorizadas"],
                 "no_autorizadas": resumen["no_autorizadas"],
-                "pendientes": pendientes,
+                "pendientes": resumen["pedidas"] - resumen["revisadas"],
                 "por_comida": [
-                    {
-                        "id": tipo_comida.id,
-                        "nombre": tipo_comida.nombre,
-                        "cantidad": resumen["autorizadas"],
-                    }
+                    {"id": item["id"], "nombre": item["nombre"], "cantidad": item["autorizadas"]}
+                    for item in resumen["por_comida"].values()
                 ],
                 "por_tipo_menu": [
-                    {
-                        "id": menu["id"],
-                        "nombre": menu["nombre"],
-                        "cantidad": menu["autorizadas"],
-                        "no_autorizadas": menu["no_autorizadas"],
-                        "pendientes": menu["pendientes"],
-                    }
-                    for menu in resumen["por_menu"]
+                    {"id": item["id"], "nombre": item["nombre"], "cantidad": item["autorizadas"], "no_autorizadas": item["no_autorizadas"], "pendientes": item["pendientes"]}
+                    for item in menus
                 ],
             }
-        pedidos_json.append(
-            {
-                "id": pedido.id,
-                "fecha_pedido": pedido.fecha_pedido.isoformat(),
-                "sector": {"id": sector.id, "nombre": sector.nombre},
-                "tipo_comida": {
-                    "id": tipo_comida.id,
-                    "nombre": tipo_comida.nombre,
-                },
-                "estado": {"id": estado.id, "nombre": estado.nombre},
-                "cantidades_pedidas": {
-                    "total": cantidad_pedida,
-                    "por_comida": list(resumen["por_comida"].values()),
-                    "por_tipo_menu": [
-                        {
-                            "id": menu["id"],
-                            "nombre": menu["nombre"],
-                            "cantidad": menu["cantidad"],
-                        }
-                        for menu in resumen["por_menu"]
-                    ],
-                },
-                "cantidades_autorizadas": cantidades_autorizadas,
-            }
-        )
+        pedidos_json.append({
+            "id": pedido.id,
+            "fecha_pedido": pedido.fecha_pedido.isoformat(),
+            "solo_lectura": pedido.fecha_pedido < hoy,
+            "sector": {"id": sector.id, "nombre": sector.nombre},
+            "tipo_comida": primera,
+            "comidas": comidas,
+            "estado": {"id": estado.id, "nombre": estado.nombre},
+            "cantidades_pedidas": {
+                "total": resumen["pedidas"],
+                "regulares": resumen["regulares"],
+                "excepciones": resumen["excepciones"],
+                "por_comida": comidas,
+                "por_tipo_menu": [
+                    {"id": item["id"], "nombre": item["nombre"], "cantidad": item["cantidad"]}
+                    for item in menus
+                ],
+            },
+            "cantidades_autorizadas": cantidades_autorizadas,
+        })
 
-    fechas_iso = [fecha.isoformat() for fecha in fechas]
     semanas = {}
     for fecha in fechas:
-        inicio_semana = fecha - timedelta(days=fecha.weekday())
-        semanas.setdefault(inicio_semana, []).append(fecha.isoformat())
-    semanas_iso = [
-        {
-            "fecha_desde": inicio.isoformat(),
-            "fecha_hasta": (inicio + timedelta(days=6)).isoformat(),
-            "fechas_con_pedidos": dias,
-        }
-        for inicio, dias in sorted(semanas.items())
-    ]
-
+        inicio = fecha - timedelta(days=fecha.weekday())
+        semanas.setdefault(inicio, []).append(fecha.isoformat())
     return {
         "pedidos": pedidos_json,
-        "fechas_disponibles": fechas_iso,
-        "semanas_disponibles": semanas_iso,
-        "paginacion": {
-            "total": total,
-            "pagina": pagina,
-            "por_pagina": por_pagina,
-            "total_paginas": max(1, (total + por_pagina - 1) // por_pagina),
-        },
+        "fechas_disponibles": [fecha.isoformat() for fecha in fechas],
+        "semanas_disponibles": [{"fecha_desde": inicio.isoformat(), "fecha_hasta": (inicio + timedelta(days=6)).isoformat(), "fechas_con_pedidos": dias} for inicio, dias in sorted(semanas.items())],
+        "paginacion": {"total": total, "pagina": pagina, "por_pagina": por_pagina, "total_paginas": max(1, (total + por_pagina - 1) // por_pagina)},
     }

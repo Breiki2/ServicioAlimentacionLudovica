@@ -155,7 +155,7 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
 <template>
   <section class="cupos" aria-labelledby="titulo-cupos">
     <header class="encabezado">
-      <div><RouterLink to="/autorizacion">← Autorización</RouterLink><h1 id="titulo-cupos">Cupos de comidas</h1><p>Consultá la capacidad asignada a cada sector y comida.</p></div>
+      <div><Button as-child class="accion mb-4 min-h-12 px-6"><RouterLink to="/autorizacion" aria-label="Volver a Autorización">Volver</RouterLink></Button><h1 id="titulo-cupos">Cupos de comidas</h1><p>Consultá la capacidad asignada a cada sector y comida.</p></div>
     </header>
     <p v-if="catalogosCargando" role="status">Cargando sectores y comidas…</p>
     <div v-if="catalogosError" role="alert">No se pudieron cargar los sectores y comidas. <Button variant="outline" type="button" @click="cargarCatalogos">Reintentar</Button></div>

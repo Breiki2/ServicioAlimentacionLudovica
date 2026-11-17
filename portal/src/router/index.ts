@@ -56,6 +56,12 @@ const router = createRouter({
           meta: { roles: [ROL_SERVICIO_ALIMENTACION], titulo: 'Autorización' },
         },
         {
+          path: 'autorizacion/pedidos/:id(\\d+)',
+          name: 'autorizacion-detalle',
+          component: () => import('@/modules/autorizacion/views/DetalleAutorizacionView.vue'),
+          meta: { roles: [ROL_SERVICIO_ALIMENTACION], titulo: 'Detalle del pedido' },
+        },
+        {
           path: 'autorizacion/cupos',
           name: 'cupos',
           component: () => import('@/modules/autorizacion/views/CuposView.vue'),

@@ -1,9 +1,14 @@
 import http from '@/api/http'
 
-// shortcut: solo los campos que la API devuelve hoy; sumar horarios de comidas y
-// hora de corte cuando GET /api/configuration los incluya (Ampliaciones de la API).
+export interface HorarioComida {
+  inicio: string
+  fin: string
+}
+
 export interface Configuracion {
   elementos_por_pagina: number
+  hora_corte_pedidos: string
+  horarios_comida: Record<'desayuno' | 'almuerzo' | 'merienda' | 'cena', HorarioComida>
   modo_mantenimiento: boolean
   mensaje_mantenimiento: string
 }

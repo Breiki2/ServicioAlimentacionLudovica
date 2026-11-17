@@ -121,25 +121,31 @@ def _cliente_autenticado(app, rol, datos):
 def _crear_historial(app, datos, con_solicitud):
     """Registra un retiro y, opcionalmente, un pedido autorizado."""
     with app.app_context():
+        responsable = db.session.get(
+            Personal, datos["otra_persona"] if con_solicitud else datos["persona"]
+        )
         entrega = Entrega(
-            personal_id=(
-                datos["otra_persona"] if con_solicitud else datos["persona"]
-            ),
+            personal_id=responsable.id,
+            responsable_dni=str(responsable.dni),
+            responsable_nombre=responsable.nombre,
+            responsable_apellido=responsable.apellido,
             usuario_id=datos["jefe"],
         )
         db.session.add(entrega)
         if con_solicitud:
+            comida = TipoComida(nombre="Almuerzo")
+            db.session.add(comida)
             pedido = Pedido(
-                fecha_pedido=datetime(2026, 10, 10),
+                fecha_pedido=datetime(2026, 10, 10).date(),
                 sector_id=datos["sector"],
                 usuario_id=datos["jefe"],
-                tipo_comida=TipoComida(nombre="Almuerzo"),
                 Estado=Estado(nombre="autorizado"),
             )
             solicitud = Solicitud(
                 pedido=pedido,
                 personal_id=datos["persona"],
                 entrega=entrega,
+                tipo_comida=comida,
                 tipo_menu=db.session.get(Personal, datos["persona"]).tipo_menu,
             )
             db.session.add(

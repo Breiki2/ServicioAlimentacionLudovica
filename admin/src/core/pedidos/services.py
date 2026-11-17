@@ -1,13 +1,15 @@
-"""Reglas de negocio para la creación y gestión de pedidos nominados."""
+"""Reglas de negocio para pedidos agrupados por sector y fecha."""
 
 import logging
 from calendar import monthrange
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from core.configuracion.services import obtener_elementos_por_pagina
+from core.configuracion.services import obtener_configuracion, obtener_elementos_por_pagina
+from core.constants import TIPO_PERSONAL_RESIDENTE
 from core.database import db
 from core.models import Pedido, ProgramacionPedido, Solicitud
 from core.pedidos import queries
@@ -17,99 +19,351 @@ from core.pedidos.validators import (
     validar_reemplazo_pedido,
 )
 
-
 _LOGGER = logging.getLogger(__name__)
 MAX_FECHAS_PROGRAMACION = 366
 ESTADO_SOLICITUD_REGULAR = False
 ESTADO_SOLICITUD_EXCEPCION = True
+ZONA_HOSPITAL = ZoneInfo("America/Argentina/Buenos_Aires")
 
 
-def delete_pedido(request_id, usuario):
-    """Elimina un pedido si pertenece al sector del Jefe autenticado."""
-    sector = queries.obtener_sector_activo_de_jefe(usuario.id)
+def _respuesta_error(mensaje, estado, errores=None):
+    respuesta = {"error": mensaje}
+    if errores:
+        respuesta["errores"] = errores
+    return respuesta, estado
+
+
+class _ErrorPedido(Exception):
+    """Error de negocio con respuesta HTTP."""
+
+    def __init__(self, mensaje, estado, errores=None):
+        super().__init__(mensaje)
+        self.mensaje = mensaje
+        self.estado = estado
+        self.errores = errores
+
+
+def _rechazar(mensaje, estado, errores=None):
+    raise _ErrorPedido(mensaje, estado, errores)
+
+
+def _fecha_actual():
+    return datetime.now(ZONA_HOSPITAL).date()
+
+
+def _validar_fechas_disponibles(fechas):
+    """Valida fechas pasadas y el corte configurado por el Administrador."""
+    configuracion = obtener_configuracion()
+    ahora = datetime.now(ZONA_HOSPITAL)
+    errores = []
+    for fecha in fechas:
+        if fecha < ahora.date():
+            errores.append({"fecha": fecha.isoformat(), "motivo": "pasada"})
+            continue
+        limite = datetime.combine(
+            fecha - timedelta(days=1), configuracion.hora_corte_pedidos,
+            tzinfo=ZONA_HOSPITAL,
+        )
+        if ahora > limite:
+            errores.append({"fecha": fecha.isoformat(), "motivo": "corte_vencido"})
+    return errores
+
+
+def _obtener_sector(usuario_id):
+    sector = queries.obtener_sector_activo_de_jefe(usuario_id)
     if sector is None:
-        return {"error": "El Jefe de Servicio no tiene un sector activo."}, 403
+        _rechazar("El Jefe de Servicio no tiene un sector activo.", 403)
+    return sector
 
-    pedido = queries.obtener_pedido_por_id(request_id, bloquear=True)
-    if pedido is None:
-        return {"error": "El pedido no existe."}, 404
-    if pedido.sector_id != sector.id:
-        return {"error": "El pedido no pertenece a tu sector."}, 403
-    if pedido.Estado.nombre.strip().casefold() != "confirmado":
-        return {"error": "Solo se pueden eliminar pedidos confirmados."}, 409
 
-    if queries.pedido_tiene_historial(pedido.id):
-        return {
-            "error": "No se puede eliminar un pedido con autorizaciones o entregas."
-        }, 409
+def _obtener_comidas_y_cupos(sector, comidas_solicitadas):
+    comidas = queries.obtener_comidas_por_nombre(comidas_solicitadas)
+    faltantes = sorted(set(comidas_solicitadas) - set(comidas))
+    if faltantes:
+        _rechazar(
+            "Hay tipos de comida inexistentes.",
+            400,
+            {"comidas": faltantes},
+        )
+    cupos = queries.bloquear_cupos(sector.id, [comida.id for comida in comidas.values()])
+    por_id = {cupo.tipo_comida_id: cupo for cupo in cupos}
+    faltantes = [comida.nombre for comida in comidas.values() if comida.id not in por_id]
+    if faltantes:
+        _rechazar(
+            "No hay cupo configurado para todas las comidas seleccionadas.",
+            409,
+            {"comidas": sorted(faltantes)},
+        )
+    return comidas, por_id
 
-    solicitudes = queries.obtener_solicitudes_por_pedido(pedido.id)
-    try:
-        for solicitud in solicitudes:
-            solicitud.delete()
+
+def _obtener_personal_valido(ids_personal, sector):
+    personal = queries.obtener_personal_por_ids(ids_personal)
+    if len(personal) != len(ids_personal):
+        _rechazar("Una o mas personas no existen.", 400)
+    for persona in personal.values():
+        if not persona.estado or persona.fecha_eliminacion is not None:
+            _rechazar(
+                "No se pueden incluir personas inactivas.",
+                400,
+                {"person_id": persona.id},
+            )
+        tipo = persona.tipo_personal.nombre.strip().casefold()
+        if tipo != TIPO_PERSONAL_RESIDENTE.casefold() and persona.sector_id != sector.id:
+            _rechazar(
+                "El personal fijo debe pertenecer al sector del Jefe.",
+                403,
+                {"person_id": persona.id},
+            )
+    return personal
+
+
+def _validar_residentes_entre_sectores(personal, comidas, fechas, sector):
+    residentes = [
+        persona_id
+        for persona_id, persona in personal.items()
+        if persona.tipo_personal.nombre.strip().casefold() == TIPO_PERSONAL_RESIDENTE.casefold()
+    ]
+    if not residentes:
+        return
+    conflictos = [
+        {
+            "person_id": persona_id,
+            "fecha": fecha.isoformat(),
+            "comida": comida,
+            "sector": sector_nombre,
+        }
+        for persona_id, fecha, comida, sector_nombre in queries.solicitudes_residentes_en_otros_sectores(
+            residentes, [item.id for item in comidas.values()], fechas, sector.id
+        )
+        if fecha in fechas
+    ]
+    if conflictos:
+        _rechazar(
+            "Hay residentes con comidas asignadas en otro sector.",
+            409,
+            {"conflictos": conflictos},
+        )
+
+
+def _obtener_regulares_y_validar_duplicados(
+    sector, comidas, comidas_solicitadas, fechas, fecha_inicio, fecha_fin,
+    pedido_excluido=None,
+):
+    """Cuenta regulares previos y detecta solicitudes repetidas."""
+    regulares_por_comida = {}
+    for comida in comidas.values():
+        filas = queries.obtener_solicitudes_del_periodo(
+            sector.id, comida.id, fecha_inicio, fecha_fin, pedido_excluido
+        )
+        regulares_por_fecha = {fecha: 0 for fecha in fechas}
+        seleccionadas = set(comidas_solicitadas[comida.nombre.strip().lower()])
+        repetidos = []
+        for personal_id, fecha_pedido, estado in filas:
+            if fecha_pedido not in regulares_por_fecha:
+                continue
+            if personal_id in seleccionadas:
+                repetidos.append({"person_id": personal_id, "fecha": fecha_pedido.isoformat(), "comida": comida.nombre})
+            if estado is ESTADO_SOLICITUD_REGULAR:
+                regulares_por_fecha[fecha_pedido] += 1
+        if repetidos:
+            _rechazar(
+                "La programacion contiene solicitudes ya registradas.",
+                409,
+                {"conflictos": repetidos},
+            )
+        regulares_por_comida[comida.id] = regulares_por_fecha
+    return regulares_por_comida
+
+
+def _personas_por_comida(personas):
+    resultado = {}
+    for persona in personas:
+        for comida in persona["comidas"]:
+            resultado.setdefault(comida, []).append(persona["person_id"])
+    return resultado
+
+
+def _persistir_programacion(
+    datos, fechas, usuario, sector, comidas, cupos_por_comida,
+    personal_por_id, estado_confirmado, regulares_existentes,
+):
+    """Persiste una programación y un pedido por fecha sin hacer commit."""
+    programacion = ProgramacionPedido(
+        periodicidad=datos["periodicidad"],
+        fecha_inicio=datos["fecha_inicio"],
+        fecha_fin=datos["fecha_fin"],
+        sector_id=sector.id,
+        usuario_id=usuario.id,
+    )
+    db.session.add(programacion)
+    db.session.flush()
+    comidas_por_persona = _personas_por_comida(datos["personas"])
+    pedidos_json = []
+
+    for fecha in fechas:
+        pedido = Pedido(
+            fecha_pedido=fecha,
+            programacion_id=programacion.id,
+            sector_id=sector.id,
+            usuario_id=usuario.id,
+            estado_id=estado_confirmado.id,
+        )
+        db.session.add(pedido)
         db.session.flush()
-        pedido.delete()
+        solicitudes_json = []
+        for nombre, persona_ids in comidas_por_persona.items():
+            comida = comidas[nombre]
+            regulares = regulares_existentes[comida.id][fecha]
+            for persona_id in persona_ids:
+                persona = personal_por_id[persona_id]
+                estado = (
+                    ESTADO_SOLICITUD_EXCEPCION
+                    if regulares >= cupos_por_comida[comida.id].cantidad
+                    else ESTADO_SOLICITUD_REGULAR
+                )
+                if estado is ESTADO_SOLICITUD_REGULAR:
+                    regulares += 1
+                solicitud = Solicitud(
+                    pedido_id=pedido.id,
+                    personal_id=persona_id,
+                    tipo_comida_id=comida.id,
+                    tipo_menu_id=persona.tipo_menu_id,
+                    estado=estado,
+                )
+                db.session.add(solicitud)
+                db.session.flush()
+                solicitudes_json.append({
+                    "id": solicitud.id,
+                    "person_id": persona_id,
+                    "tipo_comida": {"id": comida.id, "nombre": comida.nombre},
+                    "clasificacion": "excepcion" if estado else "regular",
+                })
+        pedidos_json.append({
+            "id": pedido.id,
+            "fecha": fecha.isoformat(),
+            "estado": estado_confirmado.nombre,
+            "solicitudes": solicitudes_json,
+        })
+    return {
+        "message": "Programacion de pedidos creada correctamente.",
+        "programacion": {
+            "id": programacion.id,
+            "periodicidad": programacion.periodicidad,
+            "fecha_inicio": programacion.fecha_inicio.isoformat(),
+            "fecha_fin": programacion.fecha_fin.isoformat(),
+            "sector_id": programacion.sector_id,
+            "usuario_id": programacion.usuario_id,
+            "fechas": [fecha.isoformat() for fecha in fechas],
+        },
+        "pedidos": pedidos_json,
+    }
+
+
+def crear_pedido(datos_entrada, usuario):
+    """Crea una programacion completa de forma atomica."""
+    datos, errores = validar_datos_pedido(datos_entrada)
+    if errores:
+        return {"error": "Datos invalidos.", "errores": errores}, 400
+    try:
+        try:
+            fechas_generadas = generar_fechas(
+                datos["periodicidad"], datos["fecha_inicio"], datos["fecha_fin"]
+            )
+        except ValueError as error:
+            return _respuesta_error(str(error), 400)
+        fechas = [fecha for fecha in fechas_generadas if fecha not in datos["excluidos"]]
+        fuera_del_rango = [
+            fecha.isoformat()
+            for fecha in datos["excluidos"]
+            if fecha < datos["fecha_inicio"] or fecha > datos["fecha_fin"]
+        ]
+        if fuera_del_rango:
+            return _respuesta_error(
+                "Hay exclusiones fuera del rango solicitado.",
+                400,
+                {"excluidos": fuera_del_rango},
+            )
+        if not fechas:
+            return _respuesta_error("No quedan fechas despues de las exclusiones.", 400)
+        errores_fechas = _validar_fechas_disponibles(fechas)
+        if errores_fechas:
+            return _respuesta_error("Hay fechas no disponibles.", 400, {"fechas": errores_fechas})
+
+        sector = _obtener_sector(usuario.id)
+        existentes = [
+            fecha.isoformat()
+            for fecha in fechas
+            if queries.obtener_pedido_sector_fecha(sector.id, fecha) is not None
+        ]
+        if existentes:
+            return _respuesta_error(
+                "Ya existen pedidos para algunas fechas.", 409, {"fechas": existentes}
+            )
+        comidas_solicitadas = _personas_por_comida(datos["personas"])
+        comidas, cupos = _obtener_comidas_y_cupos(sector, comidas_solicitadas)
+        personal = _obtener_personal_valido(
+            {persona["person_id"] for persona in datos["personas"]}, sector
+        )
+        _validar_residentes_entre_sectores(personal, comidas, fechas, sector)
+        regulares = _obtener_regulares_y_validar_duplicados(
+            sector, comidas, comidas_solicitadas, fechas,
+            datos["fecha_inicio"], datos["fecha_fin"],
+        )
+        estado = queries.obtener_estado_confirmado()
+        if estado is None:
+            return {"error": "No esta configurado el estado Confirmado."}, 500
+        respuesta = _persistir_programacion(
+            datos, fechas, usuario, sector, comidas, cupos, personal, estado, regulares
+        )
         db.session.commit()
-        return {"message": "Pedido eliminado correctamente."}, 200
+        return respuesta, 201
+    except _ErrorPedido as error:
+        db.session.rollback()
+        return _respuesta_error(error.mensaje, error.estado, error.errores)
     except IntegrityError:
         db.session.rollback()
-        _LOGGER.exception("Conflicto de integridad al eliminar el pedido %s", pedido.id)
-        return {
-            "error": "No se puede eliminar el pedido porque tiene registros asociados."
-        }, 409
+        _LOGGER.exception("Conflicto al crear pedidos")
+        return {"error": "Conflicto al guardar los pedidos."}, 409
     except Exception:
         db.session.rollback()
-        _LOGGER.exception("Error al eliminar el pedido %s", pedido.id)
-        return {"error": "Ocurrió un error interno al eliminar el pedido."}, 500
+        _LOGGER.exception("Error al crear una programacion de pedidos")
+        return {"error": "Ocurrio un error interno al crear el pedido."}, 500
+
 
 def obtener_pedidos(usuario, filtros, pagina=1):
-    """Lista los pedidos del sector del Jefe de Servicio autenticado.
-
-    Args:
-        usuario (User): Jefe de Servicio autenticado; el sector se toma de él.
-        filtros (dict): Filtros ya validados del listado.
-        pagina (int): Número de página.
-
-    Returns:
-        tuple[dict, int]: Pedidos, totales por comida y menú y datos de
-            paginación con 200, o un error con 403 si el Jefe no tiene un
-            sector activo.
-    """
+    """Lista pedidos del sector del Jefe autenticado."""
     sector = queries.obtener_sector_activo_de_jefe(usuario.id)
     if sector is None:
-        return (
-            {"error": "El Jefe de Servicio no tiene un sector activo asociado."},
-            403,
-        )
+        return {"error": "El Jefe de Servicio no tiene un sector activo asociado."}, 403
     por_pagina = obtener_elementos_por_pagina()
-    pedidos, total, total_solicitudes, por_comida, por_menu = (
-        queries.listar_pedidos_por_sector(
-            sector.id,
-            filtros,
-            pagina,
-            por_pagina,
-        )
+    filas, total, total_solicitudes, por_comida, por_menu = queries.listar_pedidos_por_sector(
+        sector.id, filtros, pagina, por_pagina
     )
-    pedidos_json = []
-    for pedido, comida_id, comida_nombre, estado_id, estado_nombre, cantidad in pedidos:
-        estado_normalizado = estado_nombre.strip().lower()
-        estado_api = estado_normalizado
-        pedidos_json.append(
-            {
-                "id": pedido.id,
-                "fecha_pedido": pedido.fecha_pedido.isoformat(),
-                "programacion_id": pedido.programacion_id,
-                "sector_id": pedido.sector_id,
-                "usuario_id": pedido.usuario_id,
-                "tipo_comida": {"id": comida_id, "nombre": comida_nombre},
-                "estado": {"id": estado_id, "nombre": estado_api},
-                "total_solicitudes": cantidad,
-            }
-        )
-
+    pedidos = []
+    for pedido, estado, cantidad in filas:
+        solicitudes = queries.obtener_solicitudes_por_pedido(pedido.id)
+        comidas = {}
+        for solicitud in solicitudes:
+            item = comidas.setdefault(
+                solicitud.tipo_comida_id,
+                {"id": solicitud.tipo_comida_id, "nombre": solicitud.tipo_comida.nombre, "solicitudes": 0, "regulares": 0, "excepciones": 0},
+            )
+            item["solicitudes"] += 1
+            item["excepciones" if solicitud.estado else "regulares"] += 1
+        pedidos.append({
+            "id": pedido.id,
+            "fecha_pedido": pedido.fecha_pedido.isoformat(),
+            "programacion_id": pedido.programacion_id,
+            "sector_id": pedido.sector_id,
+            "usuario_id": pedido.usuario_id,
+            "estado": {"id": estado.id, "nombre": estado.nombre.strip().lower()},
+            "total_solicitudes": cantidad,
+            "comidas": list(comidas.values()),
+        })
     total_paginas = max(1, (total + por_pagina - 1) // por_pagina)
     return {
-        "pedidos": pedidos_json,
+        "pedidos": pedidos,
         "totales": {
             "pedidos": total,
             "solicitudes": total_solicitudes,
@@ -132,545 +386,128 @@ def obtener_pedidos(usuario, filtros, pagina=1):
 
 
 def obtener_detalle_pedido(request_id, usuario):
-    """Obtiene el detalle si el pedido pertenece al sector del Jefe."""
+    """Obtiene el detalle de un pedido del sector del Jefe."""
     filas = queries.obtener_pedido_detalle(request_id)
     if not filas:
         return {"error": "El pedido no existe."}, 404
-
-    pedido = filas[0][0]
-    sector = queries.obtener_sector_activo_de_jefe(usuario.id)
-    if sector is None or pedido.sector_id != sector.id:
+    pedido, estado, sector, creador = filas[0][:4]
+    propio = queries.obtener_sector_activo_de_jefe(usuario.id)
+    if propio is None or pedido.sector_id != propio.id:
         return {"error": "El pedido no pertenece a tu sector."}, 403
 
     solicitudes = {}
-    for (
-        _,
-        _,
-        _,
-        _,
-        _,
-        solicitud,
-        personal,
-        tipo_menu,
-        autorizacion,
-    ) in filas:
+    for _, _, _, _, solicitud, personal, menu, comida, autorizacion in filas:
         if solicitud is None:
             continue
-        detalle = solicitudes.setdefault(
-            solicitud.id,
-            {
-                "solicitud_id": solicitud.id,
-                "persona": {
-                    "id": personal.id,
-                    "dni": personal.dni,
-                    "nombre": personal.nombre,
-                    "apellido": personal.apellido,
-                },
-                "tipo_menu": {
-                    "id": tipo_menu.id,
-                    "nombre": tipo_menu.nombre,
-                },
-                "autorizacion": None,
-            },
-        )
-        autorizacion_actual = detalle["autorizacion"]
+        detalle = solicitudes.setdefault(solicitud.id, {
+            "solicitud_id": solicitud.id,
+            "persona": {"id": personal.id, "dni": personal.dni, "nombre": personal.nombre, "apellido": personal.apellido},
+            "comida": {"id": comida.id, "nombre": comida.nombre},
+            "tipo_menu": {"id": menu.id, "nombre": menu.nombre},
+            "clasificacion": None if solicitud.estado is None else ("excepcion" if solicitud.estado else "regular"),
+            "autorizacion": None,
+        })
         if autorizacion is not None and (
-            autorizacion_actual is None
-            or autorizacion.id > autorizacion_actual["id"]
+            detalle["autorizacion"] is None or autorizacion.id > detalle["autorizacion"]["id"]
         ):
             detalle["autorizacion"] = {
                 "id": autorizacion.id,
                 "autorizada": autorizacion.autorizada,
                 "estado": "autorizada" if autorizacion.autorizada else "rechazada",
-                "fecha": (
-                    autorizacion.fecha_autorizacion.isoformat()
-                    if autorizacion.fecha_autorizacion
-                    else None
-                ),
+                "fecha": autorizacion.fecha_autorizacion.isoformat() if autorizacion.fecha_autorizacion else None,
             }
-
     personas = list(solicitudes.values())
-    cantidades_pedidas_por_menu = {}
-    cantidades_autorizadas_por_menu = {}
-    revisado = False
-    for detalle in personas:
-        menu = detalle["tipo_menu"]
-        cantidades_pedidas_por_menu.setdefault(
-            menu["id"],
-            {"id": menu["id"], "nombre": menu["nombre"], "cantidad": 0},
-        )["cantidad"] += 1
-        autorizacion = detalle["autorizacion"]
-        if autorizacion is not None:
-            revisado = True
-            if autorizacion["autorizada"]:
-                cantidades_autorizadas_por_menu.setdefault(
-                    menu["id"],
-                    {
-                        "id": menu["id"],
-                        "nombre": menu["nombre"],
-                        "cantidad": 0,
-                    },
-                )["cantidad"] += 1
-
-    total_autorizado = sum(
-        1
-        for detalle in personas
-        if detalle["autorizacion"]
-        and detalle["autorizacion"]["autorizada"]
-    )
-    estado_normalizado = filas[0][2].nombre.strip().lower()
-    estado = estado_normalizado
-    cantidad_pedida = len(personas)
-    tipo_comida = filas[0][1]
-
-    resultado = {
+    pedidas = len(personas)
+    autorizadas = sum(1 for item in personas if item["autorizacion"] and item["autorizacion"]["autorizada"])
+    por_comida = {}
+    por_menu = {}
+    for item in personas:
+        comida = item["comida"]
+        menu = item["tipo_menu"]
+        por_comida.setdefault(comida["id"], {**comida, "cantidad": 0})["cantidad"] += 1
+        por_menu.setdefault(menu["id"], {**menu, "cantidad": 0})["cantidad"] += 1
+    return {
         "id": pedido.id,
         "fecha_pedido": pedido.fecha_pedido.isoformat(),
         "programacion_id": pedido.programacion_id,
-        "sector": {"id": filas[0][3].id, "nombre": filas[0][3].nombre},
+        "sector": {"id": sector.id, "nombre": sector.nombre},
         "usuario_id": pedido.usuario_id,
-        "tipo_comida": {"id": tipo_comida.id, "nombre": tipo_comida.nombre},
-        "estado": {"id": filas[0][2].id, "nombre": estado},
-        "cantidades_pedidas": {
-            "total": cantidad_pedida,
-            "por_comida": [
-                {
-                    "id": tipo_comida.id,
-                    "nombre": tipo_comida.nombre,
-                    "cantidad": cantidad_pedida,
-                }
-            ],
-            "por_tipo_menu": sorted(
-                cantidades_pedidas_por_menu.values(), key=lambda item: item["nombre"]
-            ),
-        },
+        "estado": {"id": estado.id, "nombre": estado.nombre.strip().lower()},
+        "motivo_rechazo": pedido.motivo_rechazo,
+        "cantidades_pedidas": {"total": pedidas, "por_comida": list(por_comida.values()), "por_tipo_menu": list(por_menu.values())},
+        "cantidades_autorizadas": {"total": autorizadas} if any(item["autorizacion"] for item in personas) else None,
         "personas": personas,
-        "cantidades_autorizadas": (
-            {
-                "total": total_autorizado,
-                "por_comida": [
-                    {
-                        "id": tipo_comida.id,
-                        "nombre": tipo_comida.nombre,
-                        "cantidad": total_autorizado,
-                    }
-                ],
-                "por_tipo_menu": [
-                    {
-                        "id": menu_id,
-                        "nombre": cantidades_pedidas_por_menu[menu_id]["nombre"],
-                        "cantidad": cantidades_autorizadas_por_menu.get(
-                            menu_id, {"cantidad": 0}
-                        )["cantidad"],
-                    }
-                    for menu_id in sorted(
-                        cantidades_pedidas_por_menu,
-                        key=lambda item: cantidades_pedidas_por_menu[item]["nombre"],
-                    )
-                ],
-            }
-            if revisado
-            else None
-        ),
-    }
-    return resultado, 200
+    }, 200
 
 
 def generar_fechas(periodicidad: str, fecha_inicio: date, fecha_fin: date):
-    """Expande el rango inclusivo según la periodicidad recibida."""
-    fechas = []
-    desplazamiento = {
-        "diaria": timedelta(days=1),
-        "semanal": timedelta(days=7),
-    }
-
-    if periodicidad == "mensual":
-        indice_mes = 0
+    """Expande un rango inclusivo según periodicidad."""
+    if periodicidad == "diaria":
+        paso = timedelta(days=1)
+    elif periodicidad == "semanal":
+        paso = timedelta(days=7)
+    elif periodicidad == "mensual":
+        fechas = []
+        indice = 0
         while True:
-            mes_total = fecha_inicio.month - 1 + indice_mes
-            anio = fecha_inicio.year + mes_total // 12
-            if anio > 9999:
-                break
-            mes = mes_total % 12 + 1
-            dia = min(fecha_inicio.day, monthrange(anio, mes)[1])
-            fecha = date(anio, mes, dia)
+            total = fecha_inicio.month - 1 + indice
+            anio = fecha_inicio.year + total // 12
+            mes = total % 12 + 1
+            fecha = date(anio, mes, min(fecha_inicio.day, monthrange(anio, mes)[1]))
             if fecha > fecha_fin:
-                break
+                return fechas
             fechas.append(fecha)
             if len(fechas) > MAX_FECHAS_PROGRAMACION:
-                raise ValueError("El rango supera el máximo de fechas permitido.")
-            indice_mes += 1
-        return fechas
-
-    paso = desplazamiento.get(periodicidad)
-    if paso is None:
+                raise ValueError("El rango supera el máximo permitido.")
+            indice += 1
+    else:
         raise ValueError("La periodicidad no es válida.")
-
+    fechas = []
     fecha = fecha_inicio
     while fecha <= fecha_fin:
         fechas.append(fecha)
         if len(fechas) > MAX_FECHAS_PROGRAMACION:
-            raise ValueError("El rango supera el máximo de fechas permitido.")
-        try:
-            fecha += paso
-        except OverflowError:
-            break
+            raise ValueError("El rango supera el máximo permitido.")
+        fecha += paso
     return fechas
 
 
-def _respuesta_error(mensaje, estado, errores=None):
-    """Revierte la unidad de trabajo y arma una respuesta de dominio."""
-    db.session.rollback()
-    respuesta = {"error": mensaje}
-    if errores:
-        respuesta["errores"] = errores
-    return respuesta, estado
-
-
-def _fecha_de_registro(fecha_pedido):
-    """Normaliza el valor DateTime del modelo a una fecha calendario."""
-    if isinstance(fecha_pedido, datetime):
-        return fecha_pedido.date()
-    return fecha_pedido
-
-
-class _ErrorPedido(Exception):
-    """Error de regla de negocio con su respuesta HTTP asociada."""
-
-    def __init__(self, mensaje, estado, errores=None):
-        """Guarda el mensaje, el código HTTP y los errores por campo, si los
-        hay.
-        """
-        super().__init__(mensaje)
-        self.mensaje = mensaje
-        self.estado = estado
-        self.errores = errores
-
-
-def _rechazar(mensaje, estado, errores=None):
-    """Interrumpe la operación con un error de negocio controlado."""
-    raise _ErrorPedido(mensaje, estado, errores)
-
-
-def _obtener_sector(usuario_id):
-    """Resuelve el sector activo asociado al Jefe autenticado."""
-    sector = queries.obtener_sector_activo_de_jefe(usuario_id)
-    if sector is None:
-        _rechazar("El Jefe de Servicio no tiene un sector activo asociado.", 403)
-    return sector
-
-
-def _obtener_comidas_y_cupos(sector, comidas_solicitadas):
-    """Resuelve el catálogo y bloquea los cupos requeridos por el pedido."""
-    catalogo = queries.obtener_comidas_por_nombre(list(comidas_solicitadas))
-    comidas_faltantes = sorted(set(comidas_solicitadas) - set(catalogo))
-    if comidas_faltantes:
-        _rechazar(
-            "Hay tipos de comida que no están configurados.",
-            409,
-            {
-                nombre: "El tipo de comida no existe en el catálogo."
-                for nombre in comidas_faltantes
-            },
-        )
-
-    comidas = sorted(catalogo.values(), key=lambda comida: comida.id)
-    cupos_por_comida = {}
-    for cupo in queries.bloquear_cupos(
-        sector.id, [comida.id for comida in comidas]
-    ):
-        if cupo.tipo_comida_id in cupos_por_comida:
-            _rechazar(
-                "Hay más de un cupo configurado para una comida del sector.",
-                409,
-            )
-        cupos_por_comida[cupo.tipo_comida_id] = cupo
-
-    for comida in comidas:
-        cupo = cupos_por_comida.get(comida.id)
-        if cupo is None or cupo.cantidad <= 0:
-            _rechazar(
-                "Falta un cupo válido para una de las comidas solicitadas.",
-                409,
-                {
-                    comida.nombre: (
-                        "No hay un cupo positivo configurado para el sector."
-                    )
-                },
-            )
-    return comidas, cupos_por_comida
-
-
-def _obtener_personal_valido(ids_personal, sector):
-    """Carga personas y verifica estado y alcance del sector autenticado."""
-    personal_por_id = queries.obtener_personal_por_ids(ids_personal)
-    inexistentes = sorted(ids_personal - set(personal_por_id))
-    if inexistentes:
-        _rechazar("Hay personas que no existen.", 404, {"person_ids": inexistentes})
-
-    errores = {}
-    for persona_id, persona in personal_por_id.items():
-        if not persona.estado or persona.fecha_eliminacion is not None:
-            errores[str(persona_id)] = "La persona está inactiva."
-            continue
-        tipo = persona.tipo_personal.nombre.strip().casefold()
-        if tipo == "personal fijo" and persona.sector_id != sector.id:
-            errores[str(persona_id)] = (
-                "El Personal Fijo debe pertenecer al sector del Jefe autenticado."
-            )
-        elif tipo not in {"personal fijo", "residente"}:
-            errores[str(persona_id)] = "El tipo de personal no es válido."
-    if errores:
-        _rechazar(
-            "Hay personas que no pueden incluirse en el pedido.",
-            400,
-            {"personas": errores},
-        )
-    return personal_por_id
-
-
-def _obtener_estado_confirmado():
-    """Obtiene el estado inicial de los pedidos o informa su falta."""
-    estado = queries.obtener_estado_confirmado()
-    if estado is None:
-        _rechazar("No está configurado el estado inicial de los pedidos.", 409)
-    return estado
-
-
-def _validar_residentes_entre_sectores(personal, comidas, fechas, sector):
-    """Rechaza residentes con la misma comida y fecha en otro sector."""
-    residentes = [
-        persona.id for persona in personal.values()
-        if persona.tipo_personal.nombre.strip().casefold() == "residente"
-    ]
-    conflictos = [
-        {"person_id": persona_id, "fecha": fecha.date().isoformat(),
-         "comida": comida, "sector": sector_nombre}
-        for persona_id, fecha, comida, sector_nombre
-        in queries.solicitudes_residentes_en_otros_sectores(
-            residentes, [comida.id for comida in comidas], fechas, sector.id
-        )
-        if fecha.date() in fechas
-    ]
-    if conflictos:
-        _rechazar(
-            "Hay residentes con comidas asignadas en otro sector.", 409,
-            {"conflictos": conflictos},
-        )
-
-
-def _obtener_regulares_y_validar_duplicados(
-    sector,
-    comidas,
-    comidas_solicitadas,
-    fechas,
-    fecha_inicio,
-    fecha_fin,
-    pedido_excluido=None,
-):
-    """Cuenta solicitudes regulares existentes y rechaza las duplicadas."""
-    fechas_programadas = set(fechas)
-    ids_personal = {
-        persona_id
-        for personas in comidas_solicitadas.values()
-        for persona_id in personas
+def _reemplazar_solicitudes(pedido, personas, personal, comidas, cupos, regulares):
+    existentes = {
+        (solicitud.personal_id, solicitud.tipo_comida_id): solicitud
+        for solicitud in queries.obtener_solicitudes_por_pedido(pedido.id)
     }
-    regulares_por_comida = {}
-
-    for comida in comidas:
-        filas = queries.obtener_solicitudes_del_periodo(
-            sector.id, comida.id, fecha_inicio, fecha_fin, pedido_excluido
-        )
-        existentes = set()
-        regulares_por_fecha = {fecha: 0 for fecha in fechas}
-        for personal_id, fecha_pedido, estado_solicitud in filas:
-            fecha_registro = _fecha_de_registro(fecha_pedido)
-            if fecha_registro not in fechas_programadas:
-                continue
-            if personal_id in ids_personal:
-                existentes.add((fecha_registro, personal_id))
-            if estado_solicitud is ESTADO_SOLICITUD_REGULAR:
-                regulares_por_fecha[fecha_registro] += 1
-
-        personas = comidas_solicitadas[comida.nombre.strip().lower()]
-        duplicados = [
-            persona_id
-            for fecha in fechas
-            for persona_id in personas
-            if (fecha, persona_id) in existentes
-        ]
-        if duplicados:
-            _rechazar(
-                "La programación contiene solicitudes ya registradas.",
-                409,
-                {
-                    "person_ids": sorted(set(duplicados)),
-                    "comida": comida.nombre,
-                },
-            )
-        regulares_por_comida[comida.id] = regulares_por_fecha
-
-    return regulares_por_comida
-
-
-def _persistir_programacion(
-    datos,
-    fechas,
-    usuario,
-    sector,
-    comidas,
-    cupos_por_comida,
-    personal_por_id,
-    estado_confirmado,
-    regulares_existentes,
-):
-    """Persiste la programación y sus pedidos/solicitudes, sin hacer commit."""
-    programacion = ProgramacionPedido(
-        periodicidad=datos["periodicidad"],
-        fecha_inicio=datos["fecha_inicio"],
-        fecha_fin=datos["fecha_fin"],
-        sector_id=sector.id,
-        usuario_id=usuario.id,
-    )
-    db.session.add(programacion)
-    db.session.flush()
-
-    pedidos_creados = []
-    for fecha in fechas:
-        for comida in comidas:
-            personas = datos["personas"]
-
-            pedido = Pedido(
-                fecha_pedido=datetime.combine(fecha, time.min),
-                programacion_id=programacion.id,
-                sector_id=sector.id,
-                usuario_id=usuario.id,
-                tipo_comida_id=comida.id,
-                estado_id=estado_confirmado.id,
-            )
-            db.session.add(pedido)
-            db.session.flush()
-
-            solicitudes_json = []
-            regulares = regulares_existentes[comida.id][fecha]
-            for persona_id in personas:
-                persona = personal_por_id[persona_id]
-                estado_solicitud = (
-                    ESTADO_SOLICITUD_EXCEPCION
-                    if regulares >= cupos_por_comida[comida.id].cantidad
-                    else ESTADO_SOLICITUD_REGULAR
-                )
-                if estado_solicitud is ESTADO_SOLICITUD_REGULAR:
-                    regulares += 1
+    personas_por_comida = _personas_por_comida(personas)
+    seleccionadas = {
+        (persona_id, comidas[nombre].id)
+        for nombre, persona_ids in personas_por_comida.items()
+        for persona_id in persona_ids
+    }
+    for clave, solicitud in existentes.items():
+        if clave not in seleccionadas:
+            solicitud.delete()
+    contador = dict(regulares)
+    for nombre, persona_ids in personas_por_comida.items():
+        comida = comidas[nombre]
+        cupo = cupos[comida.id]
+        for persona_id in persona_ids:
+            solicitud = existentes.get((persona_id, comida.id))
+            estado = contador[comida.id] >= cupo.cantidad
+            if solicitud is None:
                 solicitud = Solicitud(
                     pedido_id=pedido.id,
-                    personal_id=persona.id,
-                    entrega_id=None,
-                    tipo_menu_id=persona.tipo_menu_id,
-                    estado=estado_solicitud,
+                    personal_id=persona_id,
+                    tipo_comida_id=comida.id,
+                    tipo_menu_id=personal[persona_id].tipo_menu_id,
                 )
                 db.session.add(solicitud)
-                db.session.flush()
-                solicitudes_json.append(
-                    {
-                        "id": solicitud.id,
-                        "person_id": persona.id,
-                        "clasificacion": (
-                            "excepcion"
-                            if estado_solicitud is ESTADO_SOLICITUD_EXCEPCION
-                            else "regular"
-                        ),
-                    }
-                )
-            pedidos_creados.append(
-                {
-                    "id": pedido.id,
-                    "fecha": fecha.isoformat(),
-                    "tipo_comida": comida.nombre,
-                    "estado": estado_confirmado.nombre,
-                    "solicitudes": solicitudes_json,
-                }
-            )
-
-    return {
-        "message": "Programación de pedidos creada correctamente.",
-        "programacion": {
-            "id": programacion.id,
-            "periodicidad": programacion.periodicidad,
-            "fecha_inicio": programacion.fecha_inicio.isoformat(),
-            "fecha_fin": programacion.fecha_fin.isoformat(),
-            "sector_id": programacion.sector_id,
-            "usuario_id": programacion.usuario_id,
-        },
-        "pedidos": pedidos_creados,
-    }
-
-
-def crear_pedido(datos_entrada, usuario):
-    """Orquesta validación, reglas de negocio y persistencia del pedido."""
-    datos, errores = validar_datos_pedido(datos_entrada)
-    if errores:
-        return {"error": "Datos inválidos.", "errores": errores}, 400
-
-    try:
-        fechas = generar_fechas(
-            datos["periodicidad"], datos["fecha_inicio"], datos["fecha_fin"]
-        )
-    except ValueError as error:
-        return _respuesta_error(str(error), 400)
-
-    try:
-        sector = _obtener_sector(usuario.id)
-        comidas_solicitadas = {
-            nombre: datos["personas"] for nombre in datos["comidas"]
-        }
-        comidas, cupos_por_comida = _obtener_comidas_y_cupos(
-            sector, comidas_solicitadas
-        )
-        ids_personal = {
-            persona_id
-            for personas in comidas_solicitadas.values()
-            for persona_id in personas
-        }
-        personal_por_id = _obtener_personal_valido(ids_personal, sector)
-        _validar_residentes_entre_sectores(personal_por_id, comidas, fechas, sector)
-        estado_confirmado = _obtener_estado_confirmado()
-        regulares_existentes = _obtener_regulares_y_validar_duplicados(
-            sector,
-            comidas,
-            comidas_solicitadas,
-            fechas,
-            datos["fecha_inicio"],
-            datos["fecha_fin"],
-        )
-        respuesta = _persistir_programacion(
-            datos,
-            fechas,
-            usuario,
-            sector,
-            comidas,
-            cupos_por_comida,
-            personal_por_id,
-            estado_confirmado,
-            regulares_existentes,
-        )
-        db.session.commit()
-        return respuesta, 201
-    except _ErrorPedido as error:
-        return _respuesta_error(error.mensaje, error.estado, error.errores)
-    except IntegrityError:
-        db.session.rollback()
-        return {
-            "error": "Conflicto al guardar el pedido; verificá si ya fue registrado."
-        }, 409
-    except Exception:
-        db.session.rollback()
-        _LOGGER.exception("Error al crear una programación de pedidos")
-        return {"error": "Ocurrió un error interno al crear el pedido."}, 500
+            solicitud.estado = estado
+            if not estado:
+                contador[comida.id] += 1
 
 
 def modificar_pedido(request_id, datos_entrada, usuario):
-    """Reemplaza las personas de un pedido confirmado en una transacción."""
+    """Reemplaza las solicitudes de un pedido confirmado."""
     if request_id > ID_MAX:
         return {"error": "El pedido no existe."}, 404
     try:
@@ -680,33 +517,28 @@ def modificar_pedido(request_id, datos_entrada, usuario):
         sector = _obtener_sector(usuario.id)
         if pedido.sector_id != sector.id:
             _rechazar("El pedido no pertenece a tu sector.", 403)
-        if pedido.estado_id != _obtener_estado_confirmado().id:
+        if pedido.Estado.nombre.strip().casefold() != "confirmado":
             _rechazar("Solo se pueden modificar pedidos confirmados.", 409)
-
+        if _validar_fechas_disponibles([pedido.fecha_pedido]):
+            _rechazar("El pedido ya superó el horario de corte.", 409)
+        if queries.pedido_tiene_historial(pedido.id):
+            _rechazar("No se puede modificar un pedido con historial.", 409)
         personas, errores = validar_reemplazo_pedido(datos_entrada)
         if errores:
-            return _respuesta_error("Datos inválidos.", 400, errores)
-        if queries.pedido_tiene_historial(pedido.id):
-            _rechazar(
-                "No se puede modificar un pedido con autorizaciones "
-                "o entregas.",
-                409,
-            )
-
-        nombre_comida = pedido.tipo_comida.nombre.strip().lower()
-        comidas_solicitadas = {nombre_comida: personas}
+            return _respuesta_error("Datos invalidos.", 400, errores)
+        comidas_solicitadas = _personas_por_comida(personas)
+        if not comidas_solicitadas:
+            _rechazar("Debe quedar al menos una comida seleccionada.", 400)
         comidas, cupos = _obtener_comidas_y_cupos(sector, comidas_solicitadas)
-        personal = _obtener_personal_valido(set(personas), sector)
-        fecha = _fecha_de_registro(pedido.fecha_pedido)
-        _validar_residentes_entre_sectores(personal, comidas, [fecha], sector)
-        regulares = _obtener_regulares_y_validar_duplicados(
-            sector, comidas, comidas_solicitadas, [fecha], fecha, fecha,
-            pedido_excluido=pedido.id,
+        ids = {persona["person_id"] for persona in personas}
+        personal = _obtener_personal_valido(ids, sector)
+        _validar_residentes_entre_sectores(personal, comidas, [pedido.fecha_pedido], sector)
+        filas = _obtener_regulares_y_validar_duplicados(
+            sector, comidas, comidas_solicitadas, [pedido.fecha_pedido],
+            pedido.fecha_pedido, pedido.fecha_pedido, pedido.id,
         )
-        _reemplazar_solicitudes(
-            pedido, personas, personal, cupos[pedido.tipo_comida_id].cantidad,
-            regulares[pedido.tipo_comida_id][fecha],
-        )
+        regulares = {comida_id: filas[comida_id][pedido.fecha_pedido] for comida_id in filas}
+        _reemplazar_solicitudes(pedido, personas, personal, comidas, cupos, regulares)
         pedido.fecha_modificacion = func.now()
         db.session.flush()
         resultado, status = obtener_detalle_pedido(pedido.id, usuario)
@@ -715,6 +547,7 @@ def modificar_pedido(request_id, datos_entrada, usuario):
         db.session.commit()
         return resultado, 200
     except _ErrorPedido as error:
+        db.session.rollback()
         return _respuesta_error(error.mensaje, error.estado, error.errores)
     except IntegrityError:
         db.session.rollback()
@@ -723,31 +556,30 @@ def modificar_pedido(request_id, datos_entrada, usuario):
     except Exception:
         db.session.rollback()
         _LOGGER.exception("Error al modificar el pedido %s", request_id)
-        return {
-            "error": "Ocurrió un error interno al modificar el pedido."
-        }, 500
+        return {"error": "Ocurrio un error interno al modificar el pedido."}, 500
 
 
-def _reemplazar_solicitudes(pedido, personas, personal, cupo, regulares):
-    """Conserva IDs y menús; retira y agrega personas según el reemplazo."""
-    existentes = {
-        solicitud.personal_id: solicitud
-        for solicitud in queries.obtener_solicitudes_por_pedido(pedido.id)
-    }
-    for persona_id, solicitud in existentes.items():
-        if persona_id not in personal:
+def delete_pedido(request_id, usuario):
+    """Elimina logicamente un pedido confirmado sin historial."""
+    try:
+        sector = _obtener_sector(usuario.id)
+        pedido = queries.obtener_pedido_por_id(request_id, bloquear=True)
+        if pedido is None:
+            return {"error": "El pedido no existe."}, 404
+        if pedido.sector_id != sector.id:
+            return {"error": "El pedido no pertenece a tu sector."}, 403
+        if pedido.Estado.nombre.strip().casefold() != "confirmado":
+            return {"error": "Solo se pueden eliminar pedidos confirmados."}, 409
+        if _validar_fechas_disponibles([pedido.fecha_pedido]):
+            return {"error": "El pedido ya superó el horario de corte."}, 409
+        if queries.pedido_tiene_historial(pedido.id):
+            return {"error": "No se puede eliminar un pedido con historial."}, 409
+        for solicitud in queries.obtener_solicitudes_por_pedido(pedido.id):
             solicitud.delete()
-    for persona_id in personas:
-        solicitud = existentes.get(persona_id)
-        if solicitud is None:
-            solicitud = Solicitud(
-                pedido_id=pedido.id, personal_id=persona_id,
-                tipo_menu_id=personal[persona_id].tipo_menu_id,
-            )
-            db.session.add(solicitud)
-        solicitud.estado = (
-            ESTADO_SOLICITUD_EXCEPCION if regulares >= cupo
-            else ESTADO_SOLICITUD_REGULAR
-        )
-        if solicitud.estado is ESTADO_SOLICITUD_REGULAR:
-            regulares += 1
+        pedido.delete()
+        db.session.commit()
+        return {"message": "Pedido eliminado correctamente."}, 200
+    except Exception:
+        db.session.rollback()
+        _LOGGER.exception("Error al eliminar el pedido %s", request_id)
+        return {"error": "Ocurrio un error interno al eliminar el pedido."}, 500

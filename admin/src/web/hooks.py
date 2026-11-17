@@ -25,8 +25,14 @@ def register_hooks(app):
             ):
                 return None
             if (
-                request.endpoint == "api.api_auth.login"
+                request.endpoint
+                in ("api.api_auth.login", "api.api_auth.login_google")
                 and request.method == "POST"
+            ):
+                return None
+            if (
+                request.endpoint == "api.api_configuracion.show"
+                and request.method == "GET"
             ):
                 return None
             return autenticar_peticion_api()

@@ -91,7 +91,7 @@ onMounted(cargarResidentes)
 
 <template>
   <section class="residentes" aria-labelledby="titulo-residentes">
-    <header><RouterLink to="/autorizacion">← Autorización</RouterLink><h1 id="titulo-residentes">Almuerzos de residentes</h1><p>Seleccioná el período y las personas que no recibirán almuerzo.</p></header>
+    <header><Button as-child class="accion mb-4 min-h-12 px-6"><RouterLink to="/autorizacion" aria-label="Volver a Autorización">Volver</RouterLink></Button><h1 id="titulo-residentes">Almuerzos de residentes</h1><p>Seleccioná el período y las personas que no recibirán almuerzo.</p></header>
     <section class="panel" aria-labelledby="periodo"><h2 id="periodo">Período</h2>
       <div class="fechas">
         <div class="campo"><Label for="desde">Desde</Label><Input id="desde" v-model="desde" type="date" :min="hoyLocal()" class="control" :aria-invalid="!!error" :aria-describedby="error ? 'error-periodo' : undefined" @update:model-value="vistaPrevia = false" /></div>

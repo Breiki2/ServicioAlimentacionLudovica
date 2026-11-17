@@ -15,11 +15,21 @@ __pycache__/
 # Sistema operativo
 Thumbs.db
 .DS_Store
+/desktop.ini
+
+# Archivos temporales locales
+/.tmp/
 
 # Visual Studio Code
 .vscode/
 
-# Graphify: keep generated graph artifacts local.
-/graphify-out/
+# Archivos temporales locales
+/.tmp/
+
+# Graphify
+graphify-out/
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/.needs_update
 
 node_modules/

@@ -1,7 +1,5 @@
 """Consultas de solicitudes autorizadas y su estado de entrega."""
 
-from datetime import datetime, time
-
 from sqlalchemy import String, cast, func, select
 
 from core.database import db
@@ -44,19 +42,16 @@ def _condiciones_comidas_autorizadas(filtros):
     fecha = filtros.get("fecha")
     if fecha is not None:
         condiciones.append(
-            Pedido.fecha_pedido.between(
-                datetime.combine(fecha, time.min),
-                datetime.combine(fecha, time.max),
-            )
+            Pedido.fecha_pedido == fecha
         )
     if filtros.get("fecha_desde") is not None:
-        condiciones.append(Pedido.fecha_pedido >= datetime.combine(filtros["fecha_desde"], time.min))
+        condiciones.append(Pedido.fecha_pedido >= filtros["fecha_desde"])
     if filtros.get("fecha_hasta") is not None:
-        condiciones.append(Pedido.fecha_pedido <= datetime.combine(filtros["fecha_hasta"], time.max))
+        condiciones.append(Pedido.fecha_pedido <= filtros["fecha_hasta"])
     if filtros.get("sector_id") is not None:
         condiciones.append(Pedido.sector_id == filtros["sector_id"])
     if filtros.get("tipo_comida_id") is not None:
-        condiciones.append(Pedido.tipo_comida_id == filtros["tipo_comida_id"])
+        condiciones.append(Solicitud.tipo_comida_id == filtros["tipo_comida_id"])
     if filtros.get("tipo_menu_id") is not None:
         condiciones.append(Solicitud.tipo_menu_id == filtros["tipo_menu_id"])
     if filtros.get("condicion") == "regular":
@@ -112,7 +107,7 @@ def consultar_comidas_autorizadas(filtros, pagina=None, por_pagina=None):
         .join(Pedido, Pedido.id == Solicitud.pedido_id)
         .join(Personal, Personal.id == Solicitud.personal_id)
         .join(Sector, Sector.id == Pedido.sector_id)
-        .join(TipoComida, TipoComida.id == Pedido.tipo_comida_id)
+        .join(TipoComida, TipoComida.id == Solicitud.tipo_comida_id)
         .join(TipoMenu, TipoMenu.id == Solicitud.tipo_menu_id)
         .outerjoin(Entrega, Entrega.id == Solicitud.entrega_id)
         .where(*condiciones)

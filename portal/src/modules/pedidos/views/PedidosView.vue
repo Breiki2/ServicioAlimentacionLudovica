@@ -239,14 +239,14 @@ onMounted(() => { void iniciar() })
         <h1 id="titulo-modulo">Personal de <em class="destacado">tu sector</em></h1>
         <p>Consultá las personas activas y mantené sus fichas al día.</p>
       </div>
-      <Button v-if="!formularioAbierto" class="accion" type="button" :disabled="!!errorCatalogos" @click="abrirAlta">Agregar personal fijo</Button>
+      <Button v-if="!formularioAbierto" variant="blue" size="touch" type="button" :disabled="!!errorCatalogos" @click="abrirAlta">Agregar personal fijo</Button>
     </header>
 
     <p v-if="mensaje" class="mensaje-exito" role="status">{{ mensaje }}</p>
     <p v-if="errorOperacion" class="error-operacion" role="alert">{{ errorOperacion }}</p>
     <div v-if="errorCatalogos" class="aviso error" role="alert">
       <span>{{ errorCatalogos }}</span>
-      <Button variant="outline" type="button" @click="iniciar">Reintentar</Button>
+      <Button variant="blue" size="touch" type="button" @click="iniciar">Reintentar</Button>
     </div>
 
     <section v-if="formularioAbierto" class="panel formulario-panel" aria-labelledby="titulo-formulario">
@@ -281,8 +281,8 @@ onMounted(() => { void iniciar() })
         </div>
         <p v-if="errores.general" class="error-general" role="alert">{{ errores.general }}</p>
         <div class="acciones-formulario">
-          <Button class="accion" type="submit" :disabled="guardando || !!errorCatalogos">{{ guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Agregar persona' }}</Button>
-          <Button variant="outline" type="button" :disabled="guardando" @click="cancelarFormulario">Cancelar</Button>
+          <Button variant="blue" size="touch" type="submit" :disabled="guardando || !!errorCatalogos">{{ guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Agregar persona' }}</Button>
+          <Button variant="red" size="touch" type="button" :disabled="guardando" @click="cancelarFormulario">Cancelar</Button>
         </div>
       </form>
     </section>
@@ -309,7 +309,7 @@ onMounted(() => { void iniciar() })
       <CargandoIndicador v-if="cargando" texto="Cargando personal del sector…" />
       <div v-else-if="errorCarga" class="aviso error" role="alert">
         <span>{{ errorCarga }}</span>
-        <Button variant="outline" type="button" @click="cargarPersonal(pagina)">Reintentar</Button>
+        <Button variant="blue" size="touch" type="button" @click="cargarPersonal(pagina)">Reintentar</Button>
       </div>
       <EstadoVacio v-else-if="!errorCatalogos && !personal.length" titulo="No hay personal activo" :descripcion="descripcionVacia" />
       <div v-else-if="!errorCatalogos" class="personas">
@@ -326,20 +326,20 @@ onMounted(() => { void iniciar() })
           <div v-if="persona.tipo_personal.nombre === 'Personal Fijo'" class="acciones-registro" :class="{ 'acciones-registro--confirmando': confirmarRetiroId === persona.id }">
             <div v-if="confirmarRetiroId === persona.id" class="confirmacion" role="group" :aria-label="`Confirmar retiro de ${persona.nombre} ${persona.apellido}`">
               <p>¿Retirar esta ficha? Se conservará el historial asociado.</p>
-              <Button class="boton-retiro" type="button" :disabled="retirandoId === persona.id" @click="retirar(persona)">{{ retirandoId === persona.id ? 'Retirando…' : 'Confirmar retiro' }}</Button>
-              <Button variant="outline" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
+              <Button variant="red" size="touch" type="button" :disabled="retirandoId === persona.id" @click="retirar(persona)">{{ retirandoId === persona.id ? 'Retirando…' : 'Confirmar retiro' }}</Button>
+              <Button variant="red" size="touch" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
             </div>
             <div v-else class="acciones-persona">
-              <Button variant="outline" type="button" :disabled="retirandoId !== null" :aria-label="`Editar ficha de ${persona.nombre} ${persona.apellido}`" @click="abrirEdicion(persona)">Editar</Button>
-              <Button variant="outline" type="button" :disabled="retirandoId !== null" :aria-label="`Retirar a ${persona.nombre} ${persona.apellido}`" @click="confirmarRetiroId = persona.id">Retirar</Button>
+              <Button variant="blue" size="touch" type="button" :disabled="retirandoId !== null" :aria-label="`Editar ficha de ${persona.nombre} ${persona.apellido}`" @click="abrirEdicion(persona)">Editar</Button>
+              <Button variant="red" size="touch" type="button" :disabled="retirandoId !== null" :aria-label="`Retirar a ${persona.nombre} ${persona.apellido}`" @click="confirmarRetiroId = persona.id">Retirar</Button>
             </div>
           </div>
           <span v-else class="solo-consulta">Solo disponible para pedidos</span>
         </article>
         <nav v-if="totalPaginas > 1" class="paginacion" aria-label="Páginas del personal">
-          <Button variant="outline" type="button" :disabled="pagina <= 1 || cargando" @click="cargarPersonal(pagina - 1)">Anterior</Button>
+          <Button variant="outline" size="touch" type="button" :disabled="pagina <= 1 || cargando" @click="cargarPersonal(pagina - 1)">Anterior</Button>
           <span>Página {{ pagina }} de {{ totalPaginas }}</span>
-          <Button variant="outline" type="button" :disabled="pagina >= totalPaginas || cargando" @click="cargarPersonal(pagina + 1)">Siguiente</Button>
+          <Button variant="outline" size="touch" type="button" :disabled="pagina >= totalPaginas || cargando" @click="cargarPersonal(pagina + 1)">Siguiente</Button>
         </nav>
       </div>
     </section>
@@ -354,7 +354,6 @@ onMounted(() => { void iniciar() })
 .ceja { margin: 0 0 6px; color: var(--color-musgo-gris); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .panel { display: grid; gap: 20px; padding: 24px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-hueso); }
 .listado h2, .formulario-panel h2 { font-size: var(--text-heading-sm); }
-.accion { min-height: 48px; background: var(--color-ludovica); color: var(--color-hueso); }
 .control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
 .formulario { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .campo { display: grid; align-content: start; gap: 8px; min-width: 0; }
@@ -376,10 +375,8 @@ onMounted(() => { void iniciar() })
 .menu { padding: 5px 12px; border-radius: var(--radius-pills); background: var(--color-menta-palida); color: var(--color-pino); font-size: var(--text-body-sm); }
 .acciones-persona { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .acciones-registro { min-width: 0; justify-self: stretch; }
-.acciones-persona button, .confirmacion button, .paginacion button { min-height: 44px; }
 .confirmacion { display: grid; justify-items: end; gap: 10px; padding: 12px; border-radius: var(--radius-cards); background: var(--color-brote); text-align: right; }
 .confirmacion p { margin: 0; }
-.boton-retiro { background: var(--color-error); color: var(--color-hueso); }
 .paginacion { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding-top: 12px; }
 .aviso { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .error { color: var(--color-error); }
@@ -395,9 +392,8 @@ onMounted(() => { void iniciar() })
   .panel { padding: 18px; }
   .formulario { grid-template-columns: 1fr; }
   .acciones-formulario { display: grid; grid-template-columns: 1fr 1fr; }
-  .acciones-formulario button { min-height: 48px; }
   .persona { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .menu-persona { grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
-  .acciones-persona > button { flex: 1; min-height: 48px; }
+  .acciones-persona > button { flex: 1; }
 }
 </style>

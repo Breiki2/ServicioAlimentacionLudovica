@@ -38,7 +38,7 @@ def seed_database() -> int:
     """Agrega escenarios de demostración en una transacción y cuenta las altas.
 
     Conserva registros existentes, incluso bloqueados o eliminados. Si ya hay
-    un pedido de un sector/comida/día, no modifica su circuito. Las fechas son
+    un pedido de un sector/día, no modifica su circuito. Las fechas son
     relativas al día de ejecución; repetir otro día agrega los casos faltantes.
     """
     BaseModel.metadata.create_all(db.engine)
@@ -55,6 +55,9 @@ def seed_database() -> int:
         return instance
 
     try:
+        pedidos_previos = set(session.execute(select(
+            Pedido.sector_id, Pedido.fecha_pedido,
+        )).all())
         roles = {
             nombre: ensure(Rol, {"nombre": nombre})
             for nombre in (
@@ -265,13 +268,13 @@ def seed_database() -> int:
             ))
             programacion = None
             for dia in dias:
-                existente = session.scalar(select(Pedido.id).where(
-                    Pedido.sector_id == sector.id,
-                    Pedido.tipo_comida_id == comida.id,
-                    func.date(Pedido.fecha_pedido) == dia,
-                ))
-                if existente is not None:
+                if (sector.id, dia) in pedidos_previos:
                     continue
+                existente = session.scalar(select(Pedido).where(
+                    Pedido.sector_id == sector.id,
+                    Pedido.fecha_pedido == dia,
+                    Pedido.fecha_eliminacion.is_(None),
+                ))
                 if any(
                     p.fecha_eliminacion is not None
                     or (dia >= hoy and (not p.estado or not menu.activo))
@@ -293,10 +296,13 @@ def seed_database() -> int:
                 estado = "Confirmado" if autorizadas is None else (
                     "Autorizado" if autorizadas else "Rechazado"
                 )
-                pedido = ensure(
-                    Pedido, {"sector_id": sector.id, "tipo_comida_id": comida.id,
-                             "fecha_pedido": datetime.combine(dia, time())},
+                pedido = existente or ensure(
+                    Pedido, {"sector_id": sector.id, "fecha_pedido": dia},
                     usuario_id=jefe.id, estado_id=estados[estado].id,
+                    motivo_rechazo=(
+                        "Pedido de demostración rechazado por planificación."
+                        if estado == "Rechazado" else None
+                    ),
                     programacion_id=programacion.id,
                     fecha_creacion=min(ahora, datetime.combine(dia, time())),
                 )
@@ -304,7 +310,8 @@ def seed_database() -> int:
                 instante = min(ahora, datetime.combine(dia, time(12)))
                 for indice, (p, menu) in enumerate(participantes):
                     solicitud = ensure(
-                        Solicitud, {"pedido_id": pedido.id, "personal_id": p.id},
+                        Solicitud, {"pedido_id": pedido.id, "personal_id": p.id,
+                                    "tipo_comida_id": comida.id},
                         tipo_menu_id=menu.id, estado=indice >= cupo.cantidad,
                     )
                     solicitudes.append(solicitud)
@@ -317,6 +324,9 @@ def seed_database() -> int:
                 for responsable, indices in retiros:
                     entrega = Entrega(
                         fecha=instante, personal_id=responsable.id,
+                        responsable_dni=str(responsable.dni),
+                        responsable_nombre=responsable.nombre,
+                        responsable_apellido=responsable.apellido,
                         usuario_id=comedor.id,
                     )
                     session.add(entrega)
@@ -334,7 +344,7 @@ def seed_database() -> int:
         caso("Quirófano", "Almuerzo", [hoy],
              [(p, p.tipo_menu) for p in equipo[:28]], 26,
              ((equipo[0], (0,)), (equipo[29], (1, 2, 3))))
-        caso("Quirófano", "Merienda", [hoy], incluidos(30000001, 30000002, 30000004))
+        caso("Quirófano", "Merienda", [hoy], incluidos(30000001, 30000002, 30000004), 2)
         caso("Quirófano", "Cena", [hoy], incluidos(30000001, 30000002), 2)
         caso("Médicos Internos", "Almuerzo", [hoy],
              incluidos(30000003, 30000004, 30000006))
@@ -364,6 +374,11 @@ def seed_database() -> int:
         ensure(
             Configuracion, {"id": 1}, elementos_por_pagina=10,
             modo_mantenimiento=False, mensaje_mantenimiento="",
+            hora_corte_pedidos=time(18, 0),
+            hora_inicio_desayuno=time(7, 0), hora_fin_desayuno=time(9, 0),
+            hora_inicio_almuerzo=time(12, 0), hora_fin_almuerzo=time(14, 0),
+            hora_inicio_merienda=time(16, 0), hora_fin_merienda=time(18, 0),
+            hora_inicio_cena=time(20, 0), hora_fin_cena=time(22, 0),
         )
         session.commit()
         return created

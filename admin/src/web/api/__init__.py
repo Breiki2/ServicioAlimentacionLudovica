@@ -7,7 +7,7 @@ from web.api.sectores import bp as sectores_api_bp
 from web.api.personal import personal_bp as personal_api_bp
 from web.api.catalogos import bp as catalogos_api_bp
 from web.api.pedidos import pedidos_bp
-from web.api.authorizations import authorization_bp
+from web.api.authorizations import authorization_bp, authorization_dates_bp
 from web.api.cupos import bp as cupos_api_bp
 from web.api.resumenes import resumenes_bp
 from web.api.comidas_autorizadas import bp as comidas_autorizadas_api_bp
@@ -24,6 +24,7 @@ api_bp.register_blueprint(personal_api_bp)
 api_bp.register_blueprint(catalogos_api_bp)
 api_bp.register_blueprint(pedidos_bp)
 api_bp.register_blueprint(authorization_bp)
+api_bp.register_blueprint(authorization_dates_bp)
 api_bp.register_blueprint(cupos_api_bp)
 api_bp.register_blueprint(resumenes_bp)
 api_bp.register_blueprint(comidas_autorizadas_api_bp)
