@@ -32,7 +32,8 @@ configurarHttp({
     auth.cerrarSesionLocal()
     const actual = router.currentRoute.value
     if (!enNavegacionInicial() && actual.name !== 'login') {
-      router.push({ name: 'login', query: { redirect: actual.fullPath } })
+      if (actual.name !== 'no-encontrado') auth.rutaDestino = actual.fullPath
+      router.push({ name: 'login' })
     }
   },
   mantenimiento: (mensaje) => {
