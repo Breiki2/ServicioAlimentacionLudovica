@@ -1,13 +1,20 @@
-# Estado del portal (Etapa 2) — 10/11/2026
+# Estado del portal (Etapa 2) — 16/11/2026
 
-Resumen de lo realizado en la sesión de trabajo sobre el portal Vue y el diseño. No se hizo ningún commit y no se tocó el backend.
+Resumen acumulado del portal Vue y su integración con la API. Las secciones históricas de abajo conservan el contexto de las tareas anteriores; el estado vigente se agrega por HU.
+
+## Avance HU-36 — actividad del turno
+
+- El kiosco tiene un acceso discreto a `Actividad` desde `KioskLayout.vue`.
+- El panel consulta `GET /api/deliveries` y `GET /api/deliveries/summary` para mostrar entregas, responsables, comidas y totales autorizados/entregados/pendientes del día.
+- Incluye carga, error con reintento, estado vacío y cierre accesible del panel.
+- El cierre de sesión está dentro del panel y requiere confirmación; la entrada y salida usan una transición lateral breve con soporte para `prefers-reduced-motion`.
+- La vista principal de búsqueda y confirmación del kiosco continúa pendiente para HU-33 y HU-34.
+- Verificación: `npm run build` pasó con `vue-tsc` y Vite.
 
 ## Endpoints de la API
 
 ### Conectados (se llaman hoy desde la app)
-- `GET /api/configuration`: se llama al iniciar la app (`stores/config.ts`).
-  - Hoy la API exige token. Sin sesión responde 401 y la app lo ignora.
-  - Pendiente del backend: hacerlo público, según el enunciado.
+- `GET /api/configuration`: se llama al iniciar la app (`stores/config.ts`) y ahora es público.
 - `GET /api/auth/me`: lo llama el guard del router (`router/index.ts`) cuando hay token en `sessionStorage`, para obtener el rol y redirigir.
 - `POST /api/auth/logout`: lo llama el botón "Cerrar sesión" del layout común y del kiosco.
   - Solo es alcanzable con una sesión, y hoy no hay forma de obtenerla desde la UI porque el login es una maqueta.

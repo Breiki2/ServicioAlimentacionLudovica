@@ -1,10 +1,12 @@
 """Alcance por rol y presentación de los resúmenes de comidas."""
 
 from datetime import date, timedelta
+from io import StringIO
+import csv
 
 from core.constants import ROL_JEFE_SERVICIO
 from core.pedidos.queries import obtener_sector_activo_de_jefe
-from core.resumenes.queries import consultar_cantidades_comidas
+from core.resumenes.queries import consultar_cantidades_comidas, nombres_de_grupos
 
 
 def obtener_resumen_comidas(filtros, usuario, tipo):
@@ -22,6 +24,11 @@ def obtener_resumen_comidas(filtros, usuario, tipo):
         "requests": ("pedidas",),
         "authorizations": ("pedidas", "autorizadas"),
         "deliveries": ("autorizadas", "entregadas"),
+        "reports": ("pedidas", "autorizadas", "entregadas"),
+        "indicators": (
+            "pedidas", "regulares", "excepciones", "sin_condicion",
+            "autorizadas", "entregadas",
+        ),
     }[tipo]
     totales = {campo: 0 for campo in campos}
     grupos = {}
@@ -52,7 +59,41 @@ def obtener_resumen_comidas(filtros, usuario, tipo):
             {"grupo": grupo, **_comparar_cantidades(grupos[grupo], campos)}
             for grupo in sorted(grupos)
         ]
+        if tipo in {"reports", "indicators"}:
+            nombres = nombres_de_grupos(agrupamiento, list(grupos))
+            for fila in resultado["grupos"]:
+                grupo = fila["grupo"]
+                fila["etiqueta"] = (
+                    date.fromisoformat(grupo).strftime("%d/%m/%Y")
+                    if agrupamiento in {"dia", "semana", "mes"}
+                    else nombres.get(grupo, f"Grupo {grupo}")
+                )
     return resultado, 200
+
+
+def generar_csv_resumen(resultado):
+    """Exporta los mismos agregados del JSON, protegiendo etiquetas de texto."""
+    campos = [c for c in (
+        "pedidas", "regulares", "excepciones", "sin_condicion",
+        "autorizadas", "entregadas", "diferencia",
+        "diferencia_pedidas_autorizadas", "diferencia_autorizadas_entregadas",
+    ) if c in resultado]
+    titulos = {
+        "regulares": "Pedidas regulares", "excepciones": "Pedidas por excepción",
+        "sin_condicion": "Pedidas sin condición",
+        "diferencia_pedidas_autorizadas": "Pedidas − autorizadas",
+        "diferencia_autorizadas_entregadas": "Autorizadas − entregadas",
+    }
+    salida = StringIO(newline="")
+    escritor = csv.writer(salida)
+    escritor.writerow(["Grupo", *[titulos.get(c, c.capitalize()) for c in campos]])
+    filas = resultado.get("grupos", [{"etiqueta": "Total del período", **resultado}])
+    for fila in filas:
+        etiqueta = str(fila.get("etiqueta", fila.get("grupo", "")))
+        if etiqueta.lstrip().startswith(("=", "+", "-", "@")):
+            etiqueta = "'" + etiqueta
+        escritor.writerow([etiqueta, *[fila[c] for c in campos]])
+    return salida.getvalue()
 
 
 def _comparar_cantidades(cantidades, campos):
@@ -60,4 +101,11 @@ def _comparar_cantidades(cantidades, campos):
     resultado = dict(cantidades)
     if len(campos) == 2:
         resultado["diferencia"] = cantidades[campos[0]] - cantidades[campos[1]]
+    if "regulares" in resultado:
+        resultado["diferencia_pedidas_autorizadas"] = (
+            cantidades["pedidas"] - cantidades["autorizadas"]
+        )
+        resultado["diferencia_autorizadas_entregadas"] = (
+            cantidades["autorizadas"] - cantidades["entregadas"]
+        )
     return resultado

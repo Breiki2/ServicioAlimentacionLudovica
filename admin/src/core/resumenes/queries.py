@@ -3,7 +3,7 @@
 from sqlalchemy import case, func, select
 
 from core.database import db
-from core.models import Autorizacion, Pedido, Solicitud
+from core.models import Autorizacion, Estado, Pedido, Sector, Solicitud, TipoComida, TipoMenu
 
 
 def consultar_cantidades_comidas(filtros):
@@ -23,6 +23,9 @@ def consultar_cantidades_comidas(filtros):
                 func.sum(case((ultima_decision.is_(True), 1), else_=0)), 0
             ).label("autorizadas"),
             func.count(Solicitud.entrega_id).label("entregadas"),
+            func.count(case((Solicitud.estado.is_(False), 1))).label("regulares"),
+            func.count(case((Solicitud.estado.is_(True), 1))).label("excepciones"),
+            func.count(case((Solicitud.estado.is_(None), 1))).label("sin_condicion"),
         )
         .select_from(Solicitud)
         .join(Pedido, Pedido.id == Solicitud.pedido_id)
@@ -51,6 +54,14 @@ def consultar_cantidades_comidas(filtros):
         consulta = consulta.where(
             Solicitud.tipo_menu_id == filtros["tipo_menu_id"]
         )
+    if filtros.get("estado") is not None:
+        consulta = consulta.join(Estado, Estado.id == Pedido.estado_id).where(
+            func.lower(Estado.nombre) == filtros["estado"]
+        )
+    if filtros.get("condicion") in {"regular", "excepcion"}:
+        consulta = consulta.where(
+            Solicitud.estado.is_(filtros["condicion"] == "excepcion")
+        )
     agrupamiento = filtros.get("agrupamiento")
     if agrupamiento is not None:
         grupo = {
@@ -64,3 +75,19 @@ def consultar_cantidades_comidas(filtros):
         consulta = consulta.add_columns(grupo.label("grupo"))
         consulta = consulta.group_by(grupo).order_by(grupo)
     return db.session.execute(consulta).mappings().all()
+
+
+def nombres_de_grupos(agrupamiento, ids):
+    """Resuelve etiquetas de catálogos incluso para registros históricos."""
+    modelo = {"sector": Sector, "comida": TipoComida, "tipo_menu": TipoMenu}.get(agrupamiento)
+    if modelo is None or not ids:
+        return {}
+    nombres = dict(db.session.execute(
+        select(modelo.id, modelo.nombre).where(modelo.id.in_(ids))
+    ).all())
+    if agrupamiento == "sector":
+        nombres = {
+            id_: "Residentes" if nombre.strip().casefold() == "residentes" else nombre
+            for id_, nombre in nombres.items()
+        }
+    return nombres
