@@ -73,8 +73,11 @@ class DevelopmentConfig(Config):
 class ProductionConfig(Config):
     """Configuración de producción: cookies seguras y base de datos de
     DATABASE_URL.
+    Las variables de entorno deben tener el prefijo ".ENV_".
     """
     SECRET_KEY = os.environ.get(".ENV_SECRET_KEY")
+    CORS_ORIGINS = os.environ.get(".ENV_CORS_ORIGINS", "").split(",")
+    GOOGLE_CLIENT_ID = os.environ.get(".ENV_GOOGLE_CLIENT_ID", "").strip()
     SESSION_COOKIE_SECURE = True
     SQLALCHEMY_ENGINES = {"default": os.environ.get("DATABASE_URL")}
 
