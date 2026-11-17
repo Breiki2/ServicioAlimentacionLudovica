@@ -5,7 +5,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from core.configuracion.services import obtener_configuracion, obtener_elementos_por_pagina
@@ -426,10 +426,41 @@ def obtener_detalle_pedido(request_id, usuario):
         menu = item["tipo_menu"]
         por_comida.setdefault(comida["id"], {**comida, "cantidad": 0})["cantidad"] += 1
         por_menu.setdefault(menu["id"], {**menu, "cantidad": 0})["cantidad"] += 1
+    programacion_datos = None
+    if pedido.programacion_id:
+        prog = db.session.get(ProgramacionPedido, pedido.programacion_id)
+        if prog:
+            pedidos_prog = db.session.scalars(
+                select(Pedido.fecha_pedido)
+                .where(Pedido.programacion_id == prog.id, Pedido.fecha_eliminacion.is_(None))
+                .order_by(Pedido.fecha_pedido)
+            ).all()
+            fechas_efectivas = [p.isoformat() for p in pedidos_prog]
+            todas_fechas = [f.isoformat() for f in generar_fechas(prog.periodicidad, prog.fecha_inicio, prog.fecha_fin)]
+            excluidas = [f for f in todas_fechas if f not in fechas_efectivas]
+            programacion_datos = {
+                "id": prog.id,
+                "periodicidad": prog.periodicidad,
+                "fecha_inicio": prog.fecha_inicio.isoformat(),
+                "fecha_fin": prog.fecha_fin.isoformat(),
+                "total_dias": len(fechas_efectivas),
+                "fechas": fechas_efectivas,
+                "excluidos": excluidas,
+            }
+            factor_dias = len(fechas_efectivas)
+            if factor_dias > 1:
+                pedidas *= factor_dias
+                autorizadas *= factor_dias
+                for item in por_comida.values():
+                    item["cantidad"] *= factor_dias
+                for item in por_menu.values():
+                    item["cantidad"] *= factor_dias
+
     return {
         "id": pedido.id,
         "fecha_pedido": pedido.fecha_pedido.isoformat(),
         "programacion_id": pedido.programacion_id,
+        "programacion": programacion_datos,
         "sector": {"id": sector.id, "nombre": sector.nombre},
         "usuario_id": pedido.usuario_id,
         "estado": {"id": estado.id, "nombre": estado.nombre.strip().lower()},
@@ -444,8 +475,8 @@ def generar_fechas(periodicidad: str, fecha_inicio: date, fecha_fin: date):
     """Expande un rango inclusivo según periodicidad."""
     if periodicidad == "diaria":
         paso = timedelta(days=1)
-    elif periodicidad == "semanal":
-        paso = timedelta(days=7)
+    elif periodicidad in {"semanal", "mensual"}:
+        paso = timedelta(days=1)
     elif periodicidad == "mensual":
         fechas = []
         indice = 0
@@ -560,7 +591,7 @@ def modificar_pedido(request_id, datos_entrada, usuario):
 
 
 def delete_pedido(request_id, usuario):
-    """Elimina logicamente un pedido confirmado sin historial."""
+    """Elimina logicamente un pedido o toda su programacion sin historial."""
     try:
         sector = _obtener_sector(usuario.id)
         pedido = queries.obtener_pedido_por_id(request_id, bloquear=True)
@@ -568,15 +599,27 @@ def delete_pedido(request_id, usuario):
             return {"error": "El pedido no existe."}, 404
         if pedido.sector_id != sector.id:
             return {"error": "El pedido no pertenece a tu sector."}, 403
-        if pedido.Estado.nombre.strip().casefold() != "confirmado":
+        pedidos = [pedido]
+        if pedido.programacion_id:
+            pedidos = db.session.scalars(
+                select(Pedido)
+                .where(
+                    Pedido.programacion_id == pedido.programacion_id,
+                    Pedido.sector_id == sector.id,
+                    Pedido.fecha_eliminacion.is_(None),
+                )
+                .with_for_update()
+            ).all()
+        if any(item.Estado.nombre.strip().casefold() != "confirmado" for item in pedidos):
             return {"error": "Solo se pueden eliminar pedidos confirmados."}, 409
-        if _validar_fechas_disponibles([pedido.fecha_pedido]):
+        if _validar_fechas_disponibles([item.fecha_pedido for item in pedidos]):
             return {"error": "El pedido ya superó el horario de corte."}, 409
-        if queries.pedido_tiene_historial(pedido.id):
+        if any(queries.pedido_tiene_historial(item.id) for item in pedidos):
             return {"error": "No se puede eliminar un pedido con historial."}, 409
-        for solicitud in queries.obtener_solicitudes_por_pedido(pedido.id):
-            solicitud.delete()
-        pedido.delete()
+        for item in pedidos:
+            for solicitud in queries.obtener_solicitudes_por_pedido(item.id):
+                solicitud.delete()
+            item.delete()
         db.session.commit()
         return {"message": "Pedido eliminado correctamente."}, 200
     except Exception:

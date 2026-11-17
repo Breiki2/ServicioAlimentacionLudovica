@@ -28,6 +28,7 @@ function guardarToken(token: string | null): void {
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(leerToken())
   const usuario = ref<Usuario | null>(null)
+  const rutaDestino = ref<string | null>(null)
 
   const autenticado = computed(() => token.value !== null)
 
@@ -68,6 +69,13 @@ export const useAuthStore = defineStore('auth', () => {
     return usuario.value
   }
 
+  /** Devuelve y limpia la ruta destino guardada tras redirigir al login. */
+  function consumirRutaDestino(): string | null {
+    const destino = rutaDestino.value
+    rutaDestino.value = null
+    return destino
+  }
+
   /** Limpia la sesión local sin llamar a la API (p. ej. ante un 401). */
   function cerrarSesionLocal(): void {
     token.value = null
@@ -79,6 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       if (token.value) await authService.logout()
     } finally {
+      rutaDestino.value = null
       cerrarSesionLocal()
     }
   }
@@ -86,10 +95,12 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     token,
     usuario,
+    rutaDestino,
     autenticado,
     login,
     loginConGoogle,
     cargarUsuario,
+    consumirRutaDestino,
     cerrarSesionLocal,
     logout,
   }

@@ -1,6 +1,24 @@
-# Estado del portal (Etapa 2) — 16/11/2026
+# Estado del portal (Etapa 2) — 17/11/2026
 
 Resumen acumulado del portal Vue y su integración con la API. Las secciones históricas de abajo conservan el contexto de las tareas anteriores; el estado vigente se agrega por HU.
+
+## Avance HU-14 y HU-17 — consulta y periodicidad de pedidos (Jefe de Servicio)
+
+- **HU-17 (Consulta de pedidos e históricos):**
+  - Implementado `ListadoPedidos.vue` con filtros combinables por rango de fechas (desde/hasta), tipo de comida, tipo de menú y estado (`confirmado`, `autorizado`, `rechazado`).
+  - Muestra tarjetas de pedidos con fecha, estado (`EstadoPedido`), badge si es periódico, totales y desglose por comida.
+  - Implementado `DetallePedidoModal.vue` accesible con desglose nominativo de personas y viandas, motivo de rechazo visible si fue rechazado, y visualización clara de cantidades autorizadas como solo lectura.
+  - Permite cancelar pedidos en estado `confirmado` antes del horario de corte, con confirmación previa e interacción bloqueada durante el envío.
+- **HU-14 (Periodicidad y fechas en carga de pedidos):**
+  - Implementado `FormularioPedido.vue` con soporte para periodicidad diaria, semanal y mensual.
+  - Permite exclusión de días específicos (francos/feriados) dentro del período.
+  - Consulta y muestra el horario de corte (`stores/config.ts`) y valida que no se carguen pedidos pasados ni con corte vencido.
+  - Muestra los cupos del sector vs. solicitudes en tiempo real indicando visualmente las viandas que van a Excepción.
+  - Manejo del error 409 por fechas con pedidos existentes informando las fechas en conflicto.
+- **Estructura y refactor:**
+  - `PedidosView.vue` unificado con sistema de pestañas accesibles (`Histórico de Pedidos`, `Nuevo Pedido`, `Personal del Sector`).
+  - Gestión de fichas de personal modularizada en `PersonalSector.vue` conservando la funcionalidad previa sin regresiones.
+- **Verificación:** `npm run build` (`vue-tsc --build` y Vite) verificado y aprobado sin errores.
 
 ## Avance HU-36 — actividad del turno
 
@@ -12,6 +30,13 @@ Resumen acumulado del portal Vue y su integración con la API. Las secciones his
 - Verificación: `npm run build` pasó con `vue-tsc` y Vite.
 
 ## Endpoints de la API
+
+## Correcciones HU-14/HU-17
+
+- El formulario de pedidos conserva el límite mínimo de la fecha de fin según la fecha de inicio y corrige el valor inválido al editar el rango.
+- Se ajustaron textos de cupos, menú, horario de corte y pestañas para el tema oscuro.
+- El detalle muestra periodicidad, período, días incluidos y fechas excluidas; los totales de una programación agrupan todas sus fechas.
+- La compilación del portal pasó con `npm.cmd run build`.
 
 ### Conectados (se llaman hoy desde la app)
 - `GET /api/configuration`: se llama al iniciar la app (`stores/config.ts`) y ahora es público.

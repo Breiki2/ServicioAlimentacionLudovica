@@ -90,7 +90,7 @@ async function cerrarSesion(): Promise<void> {
 }
 
 .barra {
-  background-color: var(--color-pino);
+  background-color: var(--color-navbar);
   color: #fafcfb;
 }
 
@@ -156,9 +156,16 @@ async function cerrarSesion(): Promise<void> {
 
 .cuenta__datos {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   text-align: right;
   line-height: 1.3;
+}
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .menu { order: 3; flex: 1 0 100%; }
+  .cuenta { min-width: 0; }
 }
 
 .cuenta__nombre {
@@ -177,6 +184,10 @@ async function cerrarSesion(): Promise<void> {
   color: inherit;
 }
 
+.boton--fantasma:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 .contenido {
   flex: 1;
   padding-block: 32px;
@@ -189,7 +200,7 @@ async function cerrarSesion(): Promise<void> {
     inset: auto 0 0;
     z-index: 40;
     justify-content: space-around;
-    background-color: var(--color-pino);
+    background-color: var(--color-navbar);
     border-top: 1px solid rgb(255 255 255 / 12%);
   }
 
@@ -207,11 +218,14 @@ async function cerrarSesion(): Promise<void> {
   /* Nombre, rol y sector siguen visibles (requisito), en una segunda fila. */
   .cuenta {
     width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 
   .cuenta__datos {
     min-width: 0;
+    flex: 1 1 100%;
     text-align: left;
   }
 

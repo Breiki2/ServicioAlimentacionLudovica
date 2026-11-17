@@ -23,6 +23,9 @@ Thumbs.db
 # Visual Studio Code
 .vscode/
 
+# Archivos temporales locales
+/.tmp/
+
 # Graphify
 graphify-out/
 graphify-out/cache/

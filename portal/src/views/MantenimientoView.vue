@@ -2,8 +2,6 @@
 import { useRoute, useRouter } from 'vue-router'
 
 import { useConfigStore } from '@/stores/config'
-import ThemeToggle from '@/components/ThemeToggle.vue'
-
 const config = useConfigStore()
 const route = useRoute()
 const router = useRouter()
