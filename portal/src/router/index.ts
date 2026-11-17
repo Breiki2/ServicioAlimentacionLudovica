@@ -103,7 +103,7 @@ const router = createRouter({
       path: '/:ruta(.*)*',
       name: 'no-encontrado',
       component: () => import('@/views/NoEncontradoView.vue'),
-      meta: { publica: true, titulo: 'Página no encontrada' },
+      meta: { titulo: 'Página no encontrada' },
     },
   ],
 })
@@ -124,8 +124,13 @@ router.beforeEach(async (to) => {
 
   if (to.meta.publica) return true
 
+  const irALogin = () => {
+    if (to.name !== 'no-encontrado') auth.rutaDestino = to.fullPath
+    return { name: 'login' }
+  }
+
   if (!auth.autenticado) {
-    return { name: 'login', query: { redirect: to.fullPath } }
+    return irALogin()
   }
 
   const usuario = await auth.cargarUsuario().catch(() => null)
@@ -134,7 +139,7 @@ router.beforeEach(async (to) => {
     if (config.mensajeMantenimiento) {
       return { name: 'mantenimiento', query: { redirect: to.fullPath } }
     }
-    if (!auth.autenticado) return { name: 'login', query: { redirect: to.fullPath } }
+    if (!auth.autenticado) return irALogin()
     return false // error de red/500: el cliente HTTP ya mostró el aviso
   }
 
