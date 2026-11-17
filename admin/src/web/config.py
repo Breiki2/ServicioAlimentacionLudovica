@@ -8,7 +8,8 @@ from cachelib import FileSystemCache
 from sqlalchemy.engine import URL
 from pathlib import Path
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+ENV_LOADED = load_dotenv(ENV_PATH)
 
 class Config:
     """Configuración común: secreto, CORS y sesiones del lado del servidor."""
@@ -90,3 +91,14 @@ config = {
     "production": ProductionConfig,
     "testing": TestingConfig,
 }
+
+print(
+    f"[ENV_INIT] dotenv_path={str(ENV_PATH)!r} exists={ENV_PATH.exists()} loaded={ENV_LOADED} | "
+    f"FLASK_ENV={os.environ.get('FLASK_ENV')!r} | "
+    f"CORS_ORIGINS={Config.CORS_ORIGINS!r} | "
+    f"GOOGLE_CLIENT_ID={Config.GOOGLE_CLIENT_ID!r} | "
+    f"SECRET_KEY={'set' if os.environ.get('SECRET_KEY') else 'unset'} "
+    f".ENV_SECRET_KEY={'set' if os.environ.get('.ENV_SECRET_KEY') else 'unset'} | "
+    f"DATABASE_URL={'set' if os.environ.get('DATABASE_URL') else 'unset'}",
+    flush=True,
+)
