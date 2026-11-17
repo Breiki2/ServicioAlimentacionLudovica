@@ -1,34 +1,30 @@
 <script setup lang="ts">
-import { RouterView, useRouter } from 'vue-router'
+import { ref } from 'vue'
+import { RouterView } from 'vue-router'
 
+import ActividadTurno from '@/modules/entrega/components/ActividadTurno.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
-import { useAuthStore } from '@/stores/auth'
 
-const auth = useAuthStore()
-const router = useRouter()
-
-// shortcut: el acceso discreto solo ofrece salir; sumar entregas del turno y
-// totales del día al implementar el módulo de Entrega.
-async function cerrarSesion(): Promise<void> {
-  try {
-    await auth.logout()
-  } catch {
-    // El interceptor HTTP ya avisó el error; la sesión local quedó limpia.
-  } finally {
-    router.push({ name: 'login' })
-  }
-}
+const actividadAbierta = ref(false)
 </script>
 
 <template>
   <div class="kiosco">
     <div class="kiosco__controles">
       <ThemeToggle />
-      <button type="button" class="kiosco__salir" aria-label="Cerrar sesión" @click="cerrarSesion">⏻</button>
+      <button
+        type="button"
+        class="kiosco__actividad"
+        aria-label="Ver actividad del turno"
+        @click="actividadAbierta = true"
+      >
+        Actividad
+      </button>
     </div>
     <main class="kiosco__contenido">
       <RouterView />
     </main>
+    <ActividadTurno :abierto="actividadAbierta" @cerrar="actividadAbierta = false" />
   </div>
 </template>
 
@@ -57,14 +53,18 @@ async function cerrarSesion(): Promise<void> {
   gap: 8px;
 }
 
-.kiosco__salir {
-  width: var(--kiosk-target);
-  height: var(--kiosk-target);
+.kiosco__actividad {
+  min-height: var(--kiosk-target);
+  padding: 0 14px;
   border: 1px solid rgb(255 255 255 / 25%);
-  border-radius: 50%;
+  border-radius: var(--radius-pills);
   background: transparent;
   color: var(--color-salvia);
-  font-size: 1.25rem;
   cursor: pointer;
+}
+
+.kiosco__actividad:hover,
+.kiosco__actividad:focus-visible {
+  background: rgb(255 255 255 / 12%);
 }
 </style>
