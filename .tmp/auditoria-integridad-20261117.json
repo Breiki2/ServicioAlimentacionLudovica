@@ -1,0 +1,124 @@
+{
+  "rechazados_historicos": [
+    {
+      "id": 1,
+      "estado": "Autorizado"
+    },
+    {
+      "id": 2,
+      "estado": "Confirmado"
+    },
+    {
+      "id": 3,
+      "estado": "Rechazado"
+    }
+  ],
+  "constraints_no_validadas": [],
+  "triggers_usuario": [],
+  "rls": [],
+  "views": [],
+  "secuencias": [
+    {
+      "tabla": "programaciones_pedidos",
+      "max_id": null,
+      "siguiente": 1,
+      "conflicto": false
+    },
+    {
+      "tabla": "cupos",
+      "max_id": 2,
+      "siguiente": 3,
+      "conflicto": false
+    },
+    {
+      "tabla": "tipos_menu",
+      "max_id": 3,
+      "siguiente": 4,
+      "conflicto": false
+    },
+    {
+      "tabla": "permisos",
+      "max_id": 26,
+      "siguiente": 27,
+      "conflicto": false
+    },
+    {
+      "tabla": "tipos_personal",
+      "max_id": 2,
+      "siguiente": 3,
+      "conflicto": false
+    },
+    {
+      "tabla": "personal",
+      "max_id": 6,
+      "siguiente": 7,
+      "conflicto": false
+    },
+    {
+      "tabla": "sectores",
+      "max_id": 8,
+      "siguiente": 9,
+      "conflicto": false
+    },
+    {
+      "tabla": "roles",
+      "max_id": 4,
+      "siguiente": 5,
+      "conflicto": false
+    },
+    {
+      "tabla": "users",
+      "max_id": 8,
+      "siguiente": 9,
+      "conflicto": false
+    },
+    {
+      "tabla": "entregas",
+      "max_id": 1,
+      "siguiente": 2,
+      "conflicto": false
+    },
+    {
+      "tabla": "operaciones",
+      "max_id": 4,
+      "siguiente": 5,
+      "conflicto": false
+    },
+    {
+      "tabla": "tipos_operacion",
+      "max_id": 5,
+      "siguiente": 6,
+      "conflicto": false
+    },
+    {
+      "tabla": "tipos_comida",
+      "max_id": 4,
+      "siguiente": 5,
+      "conflicto": false
+    },
+    {
+      "tabla": "estados",
+      "max_id": 3,
+      "siguiente": 4,
+      "conflicto": false
+    },
+    {
+      "tabla": "autorizaciones",
+      "max_id": 1,
+      "siguiente": 2,
+      "conflicto": false
+    },
+    {
+      "tabla": "pedidos",
+      "max_id": 3,
+      "siguiente": 4,
+      "conflicto": false
+    },
+    {
+      "tabla": "solicitudes",
+      "max_id": 1,
+      "siguiente": 2,
+      "conflicto": false
+    }
+  ]
+}

@@ -1,0 +1,257 @@
+{
+  "comprobaciones": {
+    "conflictos_cupo": [],
+    "conflictos_menu": [],
+    "pedidos_a_unificar": [],
+    "pedidos_fechas": [
+      {
+        "id": 1,
+        "fecha_pedido": "2026-10-06 12:00:00",
+        "tipo_comida_id": 2,
+        "sector_id": 1,
+        "estado_id": 2,
+        "eliminado": false
+      },
+      {
+        "id": 2,
+        "fecha_pedido": "2026-10-07 12:00:00",
+        "tipo_comida_id": 2,
+        "sector_id": 2,
+        "estado_id": 1,
+        "eliminado": false
+      },
+      {
+        "id": 3,
+        "fecha_pedido": "2026-10-06 12:00:00",
+        "tipo_comida_id": 4,
+        "sector_id": 3,
+        "estado_id": 3,
+        "eliminado": false
+      }
+    ],
+    "solicitudes_a_completar": [
+      {
+        "id": 1,
+        "pedido_id": 1,
+        "tipo_comida_id": 2,
+        "entrega_id": 1,
+        "estado": false
+      }
+    ],
+    "conflictos_solicitud_post_unificacion": [],
+    "responsables_recuperables": [
+      {
+        "id": 1,
+        "persona_existe": true,
+        "tiene_dni": true,
+        "tiene_nombre": true,
+        "tiene_apellido": true
+      }
+    ],
+    "autorizaciones_multiples": [],
+    "secuencias": [
+      {
+        "sequencename": "autorizaciones_id_seq",
+        "last_value": 1
+      },
+      {
+        "sequencename": "cupos_id_seq",
+        "last_value": 2
+      },
+      {
+        "sequencename": "entregas_id_seq",
+        "last_value": 1
+      },
+      {
+        "sequencename": "estados_id_seq",
+        "last_value": 3
+      },
+      {
+        "sequencename": "operaciones_id_seq",
+        "last_value": 4
+      },
+      {
+        "sequencename": "pedidos_id_seq",
+        "last_value": 3
+      },
+      {
+        "sequencename": "permisos_id_seq",
+        "last_value": 26
+      },
+      {
+        "sequencename": "personal_id_seq",
+        "last_value": 6
+      },
+      {
+        "sequencename": "programaciones_pedidos_id_seq",
+        "last_value": null
+      },
+      {
+        "sequencename": "roles_id_seq",
+        "last_value": 4
+      },
+      {
+        "sequencename": "sectores_id_seq",
+        "last_value": 8
+      },
+      {
+        "sequencename": "solicitudes_id_seq",
+        "last_value": 1
+      },
+      {
+        "sequencename": "tipos_comida_id_seq",
+        "last_value": 4
+      },
+      {
+        "sequencename": "tipos_menu_id_seq",
+        "last_value": 3
+      },
+      {
+        "sequencename": "tipos_operacion_id_seq",
+        "last_value": 5
+      },
+      {
+        "sequencename": "tipos_personal_id_seq",
+        "last_value": 2
+      },
+      {
+        "sequencename": "users_id_seq",
+        "last_value": 8
+      }
+    ],
+    "configuracion_valida": [
+      {
+        "filas": 1,
+        "invalidas": 0
+      }
+    ],
+    "solicitudes_entregadas_sin_autorizacion_vigente": []
+  },
+  "referencias": [
+    {
+      "tabla": "programaciones_pedidos",
+      "fk": "programaciones_pedidos_sector_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "programaciones_pedidos",
+      "fk": "programaciones_pedidos_usuario_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "cupos",
+      "fk": "cupos_sector_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "cupos",
+      "fk": "cupos_tipo_comida_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "personal",
+      "fk": "personal_sector_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "personal",
+      "fk": "personal_tipo_menu_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "personal",
+      "fk": "personal_tipo_personal_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "users",
+      "fk": "users_rol_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "entregas",
+      "fk": "entregas_personal_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "entregas",
+      "fk": "entregas_usuario_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "jefes_sector",
+      "fk": "jefes_sector_sector_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "jefes_sector",
+      "fk": "jefes_sector_usuario_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "operaciones",
+      "fk": "operaciones_tipo_operacion_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "operaciones",
+      "fk": "operaciones_user_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "autorizaciones",
+      "fk": "autorizaciones_solicitud_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "autorizaciones",
+      "fk": "autorizaciones_user_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "pedidos",
+      "fk": "pedidos_estado_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "pedidos",
+      "fk": "pedidos_programacion_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "pedidos",
+      "fk": "pedidos_sector_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "pedidos",
+      "fk": "pedidos_tipo_comida_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "pedidos",
+      "fk": "pedidos_usuario_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "solicitudes",
+      "fk": "solicitudes_entrega_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "solicitudes",
+      "fk": "solicitudes_pedido_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "solicitudes",
+      "fk": "solicitudes_personal_id_fkey",
+      "huerfanos": 0
+    },
+    {
+      "tabla": "solicitudes",
+      "fk": "solicitudes_tipo_menu_id_fkey",
+      "huerfanos": 0
+    }
+  ]
+}

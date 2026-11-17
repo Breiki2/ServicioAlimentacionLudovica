@@ -38,14 +38,26 @@ El usuario de demostración es `demo@example.com` y su contraseña es `demo1234`
 El seed integral incluye los cuatro roles, personal fijo y residentes, cupos,
 pedidos diarios/semanales/mensuales, autorizaciones parciales, rechazos,
 entregas individuales/grupales e históricos. Las fechas se calculan al ejecutar.
-Consultar la [guía de demostración](demo/GUIA_DEMOSTRACION.md) para las cuentas,
-los casos, los resultados esperados y su correspondencia con la rúbrica.
 Las credenciales son públicas y están destinadas al entorno de evaluación.
 
-Si solo se dispone de pgAdmin, abrir y ejecutar completo
-[`demo/seed_integral_pgadmin.sql`](demo/seed_integral_pgadmin.sql) en Query Tool.
-Es SQL PostgreSQL independiente de Python: requiere las tablas actuales en
-`public`, conserva los registros existentes y muestra los totales al terminar.
+| Rol | Email | Contraseña |
+| --- | --- | --- |
+| Administrador (panel HTML) | admin@hospital.gob.ar | admin1234 |
+| Servicio de Alimentación (portal) | alimentacion@hospital.gob.ar | demo1234 |
+| Jefe de Servicio | jefe.quirofano@hospital.gob.ar | demo1234 |
+| Sector Comedor | comedor@hospital.gob.ar | demo1234 |
+
+Los pedidos se agrupan por sector y fecha, con las comidas en cada solicitud.
+Incluyen días actuales, futuros e históricos, condiciones Regular/Excepción,
+rechazos con motivo y responsables de retiro. Repetir `seed-db` conserva los
+pedidos existentes y sus autorizaciones y entregas, incluso las bajas lógicas.
+
+Si solo se dispone de pgAdmin, ejecutar completo [schema_main.sql](../schema_main.sql)
+en Query Tool sobre una **base vacía**. Incluye las 20 tablas del esquema actual,
+datos ficticios y secuencias, dentro de una transacción; no es una migración ni
+debe ejecutarse sobre una base con tablas. Es una copia de demostración del
+17/11/2026 con fechas fijas. Para obtener fechas relativas al día de carga,
+usar `seed-db` desde Python sobre el esquema actual.
 
 ## Acceso HTML y API operativa
 
