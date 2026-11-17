@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import Chart from 'chart.js/auto'
+import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { FilaGrafico } from '../datosGraficos'
 
-const props = defineProps<{ titulo: string; dimension: string; filas: FilaGrafico[]; tipo?: 'bar' | 'line' | 'doughnut' }>()
+const props = defineProps<{ titulo: string; dimension: string; filas: FilaGrafico[]; tipo?: 'bar' | 'line' | 'doughnut'; exportando?: boolean }>()
+defineEmits<{ exportar: [] }>()
 const series = [['pedidas', 'Pedidas', '#285e61'], ['autorizadas', 'Autorizadas', '#956018'], ['entregadas', 'Entregadas', '#6654a3']] as const
 const canvas = ref<HTMLCanvasElement | null>(null)
 let grafico: Chart | undefined
@@ -57,5 +59,6 @@ onBeforeUnmount(() => grafico?.destroy())
         </TableRow></TableBody>
       </Table>
     </details>
+    <Button type="button" variant="outline" class="mt-4" :disabled="exportando" :aria-label="`Exportar CSV: ${titulo}`" @click="$emit('exportar')">Exportar CSV</Button>
   </section>
 </template>

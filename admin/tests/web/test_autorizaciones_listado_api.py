@@ -379,15 +379,15 @@ def test_condicion_invalida_responde_400(
         assert "condicion" in respuesta.json["errores"]
 
 
-def test_resumenes_siguen_rechazando_condicion(
+def test_resumenes_aceptan_condicion(
     app, usuarios_api, bearer_headers,
 ):
-    """El filtro nuevo no se filtra a endpoints que no lo aplican."""
+    """Los resúmenes de Reportes incorporan el filtro de condición."""
     respuesta = _get(
         app, usuarios_api, bearer_headers, "/api/summaries/requests",
         {"condicion": "regular"},
     )
-    assert respuesta.status_code == 400
+    assert respuesta.status_code == 200
 
 
 def test_listado_informa_todas_las_comidas_del_pedido(
