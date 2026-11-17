@@ -38,7 +38,7 @@ def seed_database() -> int:
     """Agrega escenarios de demostración en una transacción y cuenta las altas.
 
     Conserva registros existentes, incluso bloqueados o eliminados. Si ya hay
-    un pedido de un sector/comida/día, no modifica su circuito. Las fechas son
+    un pedido de un sector/día, no modifica su circuito. Las fechas son
     relativas al día de ejecución; repetir otro día agrega los casos faltantes.
     """
     BaseModel.metadata.create_all(db.engine)
@@ -55,6 +55,9 @@ def seed_database() -> int:
         return instance
 
     try:
+        pedidos_previos = set(session.execute(select(
+            Pedido.sector_id, Pedido.fecha_pedido,
+        )).all())
         roles = {
             nombre: ensure(Rol, {"nombre": nombre})
             for nombre in (
@@ -265,6 +268,8 @@ def seed_database() -> int:
             ))
             programacion = None
             for dia in dias:
+                if (sector.id, dia) in pedidos_previos:
+                    continue
                 existente = session.scalar(select(Pedido).where(
                     Pedido.sector_id == sector.id,
                     Pedido.fecha_pedido == dia,
@@ -294,6 +299,10 @@ def seed_database() -> int:
                 pedido = existente or ensure(
                     Pedido, {"sector_id": sector.id, "fecha_pedido": dia},
                     usuario_id=jefe.id, estado_id=estados[estado].id,
+                    motivo_rechazo=(
+                        "Pedido de demostración rechazado por planificación."
+                        if estado == "Rechazado" else None
+                    ),
                     programacion_id=programacion.id,
                     fecha_creacion=min(ahora, datetime.combine(dia, time())),
                 )
@@ -335,7 +344,7 @@ def seed_database() -> int:
         caso("Quirófano", "Almuerzo", [hoy],
              [(p, p.tipo_menu) for p in equipo[:28]], 26,
              ((equipo[0], (0,)), (equipo[29], (1, 2, 3))))
-        caso("Quirófano", "Merienda", [hoy], incluidos(30000001, 30000002, 30000004))
+        caso("Quirófano", "Merienda", [hoy], incluidos(30000001, 30000002, 30000004), 2)
         caso("Quirófano", "Cena", [hoy], incluidos(30000001, 30000002), 2)
         caso("Médicos Internos", "Almuerzo", [hoy],
              incluidos(30000003, 30000004, 30000006))
