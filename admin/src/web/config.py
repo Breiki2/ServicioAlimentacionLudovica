@@ -16,10 +16,10 @@ class Config:
     # Para conservar sesiones/tokens entre reinicios, definir SECRET_KEY estable.
     SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(48)
     GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS",
-                            "http://localhost:5173",
-                            "https://grupo23.proyecto2026.linti.unlp.edu.ar"
-                    ).split(",")
+    CORS_ORIGINS = os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,https://grupo23.proyecto2026.linti.unlp.edu.ar",
+    ).split(",")
     CORS_SUPPORTS_CREDENTIALS = (
         os.getenv("CORS_SUPPORTS_CREDENTIALS", "false").lower() == "true"
     )
