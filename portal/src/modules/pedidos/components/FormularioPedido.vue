@@ -90,11 +90,11 @@ async function cargarDatos() {
     comidas.value = comidasResp.data ?? []
 
     // Inicializar mapa de cupos
-    const cuposData = cuposResp.data.quotas ?? cuposResp.data ?? []
+    const cuposData = cuposResp.data.cupos ?? []
     cupos.value = {}
     for (const c of cuposData) {
-      if (c.tipo_comida?.id) {
-        cupos.value[c.tipo_comida.id] = c.cantidad
+      if (c.comida?.id) {
+        cupos.value[c.comida.id] = c.cantidad
       }
     }
 
@@ -171,6 +171,35 @@ const totalesSeleccion = computed(() => {
   }
   return res
 })
+
+const totalesPorMenu = computed(() => {
+  const res: Record<string, number> = {}
+  for (const persona of personas.value) {
+    const menu = persona.tipo_menu.nombre
+    const cantidad = Object.values(seleccion.value[persona.id] ?? {}).filter(Boolean).length
+    res[menu] = (res[menu] ?? 0) + cantidad
+  }
+  return res
+})
+
+const excepcionesPorComida = computed(() => {
+  const res: Record<string, number> = {}
+  for (const comida of comidas.value) {
+    const total = totalesSeleccion.value[comida.nombre.toLowerCase()] ?? 0
+    const cupo = cupos.value[comida.id]
+    res[comida.nombre.toLowerCase()] = cupo === undefined ? 0 : Math.max(0, total - cupo)
+  }
+  return res
+})
+
+function personaEsExcepcion(persona: Persona, comida: Opcion): boolean {
+  if (!seleccion.value[persona.id]?.[comida.nombre.toLowerCase()]) return false
+  const cupo = cupos.value[comida.id]
+  const seleccionadasAntes = personas.value.filter((item) =>
+    item.id !== persona.id && seleccion.value[item.id]?.[comida.nombre.toLowerCase()],
+  ).length
+  return cupo !== undefined && seleccionadasAntes >= cupo
+}
 
 // Validación de corte en cliente
 function fechaSuperaCorte(fechaStr: string): boolean {
@@ -377,7 +406,15 @@ watch(periodicidad, () => {
           >
             +{{ (totalesSeleccion[com.nombre.toLowerCase()] ?? 0) - (cupos[com.id] ?? 0) }} Excepción
           </div>
+          <div class="prevision-linea">
+            Previstas: {{ Math.min(totalesSeleccion[com.nombre.toLowerCase()] ?? 0, cupos[com.id] ?? Infinity) }} regulares ·
+            {{ excepcionesPorComida[com.nombre.toLowerCase()] ?? 0 }} excepciones
+          </div>
         </div>
+      </div>
+      <div class="prevision-resumen">
+        <strong>Previsión por menú:</strong>
+        <span v-for="(cantidad, menu) in totalesPorMenu" :key="menu">{{ menu }}: {{ cantidad }}</span>
       </div>
     </section>
 
@@ -421,7 +458,7 @@ watch(periodicidad, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in personas" :key="p.id">
+            <tr v-for="p in personas" :key="p.id" :class="{ 'fila-excepcion': comidas.some((com) => personaEsExcepcion(p, com)) }">
               <td>
                 <div class="persona-col">
                   <strong>{{ p.apellido }}, {{ p.nombre }}</strong>
@@ -439,6 +476,7 @@ watch(periodicidad, () => {
                   class="checkbox-comida"
                   :aria-label="`${com.nombre} para ${p.nombre} ${p.apellido}`"
                 />
+                <span v-if="personaEsExcepcion(p, com)" class="marca-excepcion">Excepción prevista</span>
               </td>
               <td>
                 <Button variant="ghost" size="sm" type="button" @click="seleccionarTodasParaPersona(p.id, true)">
@@ -550,6 +588,17 @@ watch(periodicidad, () => {
   border-radius: var(--radius-pills);
   text-align: center;
 }
+.prevision-linea { font-size: 11px; color: var(--color-musgo-gris); }
+.prevision-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--color-tinta);
+  font-size: var(--text-body-sm);
+}
+.prevision-resumen span { padding: 3px 8px; border-radius: var(--radius-pills); background: var(--color-niebla-menta); color: var(--color-bosque); }
+.aclaracion-api { margin: 0; color: var(--color-musgo-gris); font-size: var(--text-caption); font-style: italic; }
 
 .personas-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
 .acciones-masivas-global { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -561,6 +610,8 @@ watch(periodicidad, () => {
 .tabla-asignacion th { background: var(--color-brote); font-weight: 600; }
 .th-comida, .td-check { text-align: center; }
 .checkbox-comida { width: 18px; height: 18px; cursor: pointer; accent-color: var(--color-ludovica); }
+.fila-excepcion { background: color-mix(in srgb, var(--color-ambar) 10%, transparent); }
+.marca-excepcion { display: block; margin-top: 3px; color: var(--color-warning); font-size: 10px; font-weight: 700; }
 .persona-col { display: grid; }
 .persona-sub { font-size: 11px; color: var(--color-musgo-gris); }
 .menu-tag { padding: 2px 8px; border-radius: var(--radius-pills); background: var(--color-niebla-menta); color: var(--color-tinta); font-size: 11px; font-weight: 600; }
