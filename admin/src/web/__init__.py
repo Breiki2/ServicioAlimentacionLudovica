@@ -13,7 +13,7 @@ from web.api import register_api_blueprints
 from web.hooks import register_hooks
 from web.mantenimiento import register_mantenimiento
 from .handlers.register_error_handlers import register_error_handlers
-from .config import ENV_LOADED, ENV_PATH, config
+from .config import config
 
 import core.database as db
 
@@ -52,23 +52,6 @@ def create_app(env=None, static_folder="../../static"):
     app = Flask(__name__, static_folder=static_folder)
 
     app.config.from_object(config[env])
-
-    # debug de configuración y variables de entorno para printear en consola:
-
-    secret_val = app.config.get("SECRET_KEY")
-    secret_bytes = len(secret_val.encode("utf-8")) if isinstance(secret_val, str) else 0
-    print(
-        f"[CONFIG] env={env!r} FLASK_ENV={os.environ.get('FLASK_ENV')!r} "
-        f"dotenv_file={ENV_PATH.exists()} dotenv_loaded={ENV_LOADED} | "
-        f"CORS_ORIGINS={app.config.get('CORS_ORIGINS')!r} "
-        f"CORS_SUPPORTS_CREDENTIALS={app.config.get('CORS_SUPPORTS_CREDENTIALS')!r} | "
-        f"GOOGLE_CLIENT_ID={app.config.get('GOOGLE_CLIENT_ID')!r} | "
-        f"SECRET_KEY_env={'set' if os.environ.get('SECRET_KEY') else 'unset'} "
-        f".ENV_SECRET_KEY_env={'set' if os.environ.get('.ENV_SECRET_KEY') else 'unset'} "
-        f"active_secret_bytes={secret_bytes} | "
-        f"DATABASE_URL={'set' if os.environ.get('DATABASE_URL') else 'unset'}",
-        flush=True,
-    )
 
     if env == "production":
         secret = app.config.get("SECRET_KEY")
