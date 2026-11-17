@@ -92,7 +92,7 @@ def _rutas_api(app):
         if (
             not regla.rule.startswith("/api/")
             or regla.endpoint
-            in ("api.api_auth.login", "api.api_auth.login_google")
+            in ("api.api_auth.login", "api.api_auth.login_google", "api.api_configuracion.show")
         ):
             continue
         ruta = re.sub(r"<int:[^>]+>", "999", regla.rule)
@@ -101,13 +101,23 @@ def _rutas_api(app):
 
 
 def test_toda_la_api_exige_bearer_antes_de_procesar_datos(app):
-    """Todas las operaciones rechazan JSON inválido sin buscar datos ni redirigir."""
+    """Las operaciones privadas rechazan JSON inválido antes de procesarlo."""
     client = app.test_client()
     for ruta, metodo in _rutas_api(app):
         respuesta = client.open(ruta, method=metodo, json=[])
         assert respuesta.status_code == 401, (metodo, ruta)
         assert respuesta.is_json
         assert "Location" not in respuesta.headers
+
+
+def test_configuracion_es_publica(app):
+    """La excepción pública de Etapa 2 expone solo parámetros del sistema."""
+    respuesta = app.test_client().get("/api/configuration")
+    assert respuesta.status_code == 200
+    assert set(respuesta.json) == {
+        "elementos_por_pagina", "modo_mantenimiento", "mensaje_mantenimiento",
+        "hora_corte_pedidos", "horarios_comida",
+    }
 
 
 def test_cookie_administrativa_no_autentica_la_api(app):

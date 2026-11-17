@@ -1,4 +1,17 @@
 export interface FilaGrafico { etiqueta: string; pedidas: number; autorizadas: number; entregadas: number }
+export interface Indicadores {
+  pedidas: number
+  regulares: number
+  excepciones: number
+  sin_condicion: number
+  autorizadas: number
+  entregadas: number
+  diferencia_pedidas_autorizadas: number
+  diferencia_autorizadas_entregadas: number
+}
+export interface ResumenIndicadores extends Indicadores {
+  grupos: (Indicadores & { grupo: number | string; etiqueta: string })[]
+}
 export interface Resumen {
   pedidas?: number
   autorizadas: number

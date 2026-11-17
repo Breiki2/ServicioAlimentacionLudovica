@@ -61,6 +61,12 @@ usar `seed-db` desde Python sobre el esquema actual.
 
 ## Acceso HTML y API operativa
 
+Las [ampliaciones de Reportes](docs/api-reportes.md) documentan los filtros
+combinables de fecha, sector, comida, menú, estado y condición, y la exportación
+CSV de los mismos agregados usados por las tablas y gráficos del portal.
+Incluyen los indicadores por condición, las diferencias y totales agrupados
+por día, semana, mes, sector, comida o menú, con residentes sin condición separados.
+
 El Administrador inicia sesión mediante el formulario `/auth/login`. El panel
 usa sesiones de servidor y devuelve páginas Jinja: `/users`, `/sectors`, `/staff`
 y `/settings`. Personal se lista y administra en `/staff`; la importación CSV se
