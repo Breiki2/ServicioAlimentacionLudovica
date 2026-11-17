@@ -77,6 +77,8 @@ def list_authorization_dates():
 @authorization_bp.post("/<int:request_id>/reject")
 @roles_required(ROL_SERVICIO_ALIMENTACION)
 def reject_request(request_id):
-    """Rechaza un pedido y registra el rechazo de sus solicitudes."""
-    resultado, status = rechazar_pedido(request_id, g.current_user)
+    """Rechaza un pedido completo con el motivo indicado."""
+    resultado, status = rechazar_pedido(
+        request_id, request.get_json(silent=True), g.current_user
+    )
     return jsonify(resultado), status

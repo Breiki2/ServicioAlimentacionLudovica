@@ -1,6 +1,6 @@
 import './assets/styles/base.css'
 
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { START_LOCATION } from 'vue-router'
 
@@ -44,5 +44,17 @@ configurarHttp({
   },
   avisar: (error) => mensajes.mostrar('error', error.mensaje),
 })
+
+// Sincroniza el cierre de sesión desde otra pestaña (evento storage).
+watch(
+  () => auth.token,
+  (nuevo) => {
+    if (nuevo) return
+    const actual = router.currentRoute.value
+    if (!enNavegacionInicial() && !actual.meta.publica && actual.name !== 'login') {
+      router.push({ name: 'login' })
+    }
+  },
+)
 
 config.cargar().finally(() => app.mount('#app'))

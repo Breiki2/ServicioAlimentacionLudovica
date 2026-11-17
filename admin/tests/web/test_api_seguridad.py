@@ -91,7 +91,8 @@ def _rutas_api(app):
     for regla in app.url_map.iter_rules():
         if (
             not regla.rule.startswith("/api/")
-            or regla.endpoint in {"api.api_auth.login", "api.api_configuracion.show"}
+            or regla.endpoint
+            in ("api.api_auth.login", "api.api_auth.login_google")
         ):
             continue
         ruta = re.sub(r"<int:[^>]+>", "999", regla.rule)
@@ -736,3 +737,126 @@ def test_mantenimiento_exige_token_antes_del_bloqueo(
     assert client.get("/api/configuration", headers=headers).status_code == 200
     assert client.get("/api/auth/me", headers=headers).status_code == 200
     assert client.post("/api/auth/logout", headers=headers).status_code == 200
+
+
+def test_login_google_valida_token_y_reglas_de_acceso(
+    app, usuarios_api, monkeypatch
+):
+    """Verifica CRI-09 y CRI-10 en POST /api/auth/google."""
+    from core.auth import services as auth_services
+
+    client_id = "test-client-id.apps.googleusercontent.com"
+    app.config["GOOGLE_CLIENT_ID"] = client_id
+    jefe = db.session.get(User, usuarios_api[ROL_JEFE_SERVICIO])
+    admin = db.session.get(User, usuarios_api[ROL_ADMINISTRADOR])
+
+    tokens_simulados = {
+        "tok-jefe": {
+            "iss": "https://accounts.google.com",
+            "aud": client_id,
+            "sub": "google-sub-123",
+            "email": jefe.email,
+            "email_verified": True,
+        },
+        "tok-iss-invalido": {
+            "iss": "https://evil.example.com",
+            "aud": client_id,
+            "sub": "google-sub-123",
+            "email": jefe.email,
+            "email_verified": True,
+        },
+        "tok-email-no-verificado": {
+            "iss": "https://accounts.google.com",
+            "aud": client_id,
+            "sub": "google-sub-123",
+            "email": jefe.email,
+            "email_verified": False,
+        },
+        "tok-no-registrado": {
+            "iss": "https://accounts.google.com",
+            "aud": client_id,
+            "sub": "google-sub-999",
+            "email": "nuevo.no.registrado@hospital.gob.ar",
+            "email_verified": True,
+        },
+        "tok-admin": {
+            "iss": "https://accounts.google.com",
+            "aud": client_id,
+            "sub": "google-sub-admin",
+            "email": admin.email,
+            "email_verified": True,
+        },
+    }
+
+    def _verificar_falso(id_token, _request, audience):
+        if audience != client_id or id_token not in tokens_simulados:
+            raise ValueError("Token inválido o expirado.")
+        return tokens_simulados[id_token]
+
+    monkeypatch.setattr(
+        auth_services.google_id_token, "verify_oauth2_token", _verificar_falso
+    )
+
+    client = app.test_client(use_cookies=False)
+
+    # 1. Cuerpos inválidos -> 400
+    for invalido in (None, [], {}, {"credential": ""}, {"credential": 123}):
+        assert client.post("/api/auth/google", json=invalido).status_code == 400
+
+    # 2. Login exitoso ignora cualquier email enviado por el cliente en el body
+    resp = client.post(
+        "/api/auth/google",
+        json={"credential": "tok-jefe", "email": "otro@hospital.gob.ar"},
+    )
+    assert resp.status_code == 200
+    assert resp.json["user"]["email"] == jefe.email
+    me_resp = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {resp.json['token']}"},
+    )
+    assert me_resp.status_code == 200
+
+    # 3. Firma/vencimiento/audiencia, emisor o email no verificado -> 401
+    for cred in (
+        "tok-inexistente-o-expirado",
+        "tok-iss-invalido",
+        "tok-email-no-verificado",
+    ):
+        assert (
+            client.post(
+                "/api/auth/google", json={"credential": cred}
+            ).status_code
+            == 401
+        )
+
+    # 4. Usuario no registrado -> 403 y no lo crea en la base de datos
+    assert (
+        client.post(
+            "/api/auth/google", json={"credential": "tok-no-registrado"}
+        ).status_code
+        == 403
+    )
+    assert (
+        db.session.query(User)
+        .filter_by(email="nuevo.no.registrado@hospital.gob.ar")
+        .first()
+        is None
+    )
+
+    # 5. Administrador -> 403
+    assert (
+        client.post(
+            "/api/auth/google", json={"credential": "tok-admin"}
+        ).status_code
+        == 403
+    )
+
+    # 6. Usuario bloqueado -> 403
+    jefe.activo = False
+    db.session.commit()
+    assert (
+        client.post(
+            "/api/auth/google", json={"credential": "tok-jefe"}
+        ).status_code
+        == 403
+    )

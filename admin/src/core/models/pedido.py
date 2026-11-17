@@ -3,7 +3,7 @@
 from datetime import date
 
 from core.database import BaseModel, SoftDeleteMixin, TimestampMixin
-from sqlalchemy import Date, ForeignKey, Index, Integer, text
+from sqlalchemy import Date, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -46,3 +46,8 @@ class Pedido(BaseModel, SoftDeleteMixin, TimestampMixin):
         Integer, ForeignKey("estados.id"), nullable=False
     )
     Estado: Mapped["Estado"] = relationship()
+
+    # Motivo obligatorio que informa el Servicio de Alimentación al rechazar.
+    motivo_rechazo: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
