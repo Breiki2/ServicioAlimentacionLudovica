@@ -1,6 +1,6 @@
 """Validadores de entradas de la API de autorizaciones."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 
 ID_MAX = 2_147_483_647
@@ -152,6 +152,49 @@ def validar_filtros_fechas_autorizacion(args):
     filtros.pop("pagina")
     filtros.pop("fecha")
     return filtros, errores
+
+
+MOTIVO_MIN = 3
+MOTIVO_MAX = 255
+
+
+def validar_rechazo(datos):
+    """Normaliza el motivo de rechazo, que es obligatorio."""
+    motivo = datos.get("motivo") if isinstance(datos, dict) else None
+    if not isinstance(motivo, str) or not motivo.strip():
+        return None, {"motivo": "Indicá el motivo del rechazo."}
+    motivo = " ".join(motivo.split())
+    if len(motivo) < MOTIVO_MIN:
+        return None, {
+            "motivo": f"El motivo debe tener al menos {MOTIVO_MIN} caracteres."
+        }
+    if len(motivo) > MOTIVO_MAX:
+        return None, {
+            "motivo": f"El motivo no puede superar {MOTIVO_MAX} caracteres."
+        }
+    return motivo, {}
+
+
+def validar_version_pedido(datos):
+    """Valida la fecha de modificación que el cliente leyó del pedido.
+
+    Devuelve un datetime con zona horaria (UTC si llegó sin zona) o None con
+    el error correspondiente.
+    """
+    valor = datos.get("fecha_modificacion") if isinstance(datos, dict) else None
+    if not isinstance(valor, str) or not valor.strip():
+        return None, {
+            "fecha_modificacion": "Indicá la fecha de modificación del pedido."
+        }
+    try:
+        version = datetime.fromisoformat(valor.strip())
+    except ValueError:
+        return None, {
+            "fecha_modificacion": "La fecha de modificación no es válida."
+        }
+    if version.tzinfo is None:
+        version = version.replace(tzinfo=timezone.utc)
+    return version, {}
 
 
 def validar_decisiones_autorizacion(datos):

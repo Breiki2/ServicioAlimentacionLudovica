@@ -41,13 +41,35 @@ def obtener_estado_por_nombre(nombre):
     )
 
 
-def listar_solicitudes_activas(pedido_id):
-    return db.session.scalars(
-        select(Solicitud).where(
-            Solicitud.pedido_id == pedido_id,
-            Solicitud.fecha_eliminacion.is_(None),
+def listar_solicitudes_activas(pedido_id, bloquear=False):
+    """Lista las solicitudes activas; con bloqueo, en orden estable.
+
+    El bloqueo serializa la autorización con las entregas, que bloquean las
+    mismas solicitudes antes de registrar un retiro.
+    """
+    consulta = select(Solicitud).where(
+        Solicitud.pedido_id == pedido_id,
+        Solicitud.fecha_eliminacion.is_(None),
+    ).order_by(Solicitud.id)
+    if bloquear:
+        consulta = consulta.with_for_update().execution_options(
+            populate_existing=True
         )
-    ).all()
+    return db.session.scalars(consulta).all()
+
+
+def ultimas_decisiones(pedido_id):
+    """Última decisión (autorizada o no) de cada solicitud del pedido."""
+    ultima = (
+        select(func.max(Autorizacion.id))
+        .join(Solicitud, Solicitud.id == Autorizacion.solicitud_id)
+        .where(Solicitud.pedido_id == pedido_id)
+        .group_by(Autorizacion.solicitud_id)
+    )
+    return dict(db.session.execute(
+        select(Autorizacion.solicitud_id, Autorizacion.autorizada)
+        .where(Autorizacion.id.in_(ultima))
+    ).all())
 
 
 def obtener_ultima_autorizacion(solicitud_id):

@@ -20,6 +20,7 @@ Thumbs.db
 .vscode/
 
 # Graphify
+graphify-out/
 graphify-out/cache/
 graphify-out/.graphify_*
 graphify-out/.needs_update
