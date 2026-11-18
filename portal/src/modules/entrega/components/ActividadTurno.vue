@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
 import { X } from '@lucide/vue'
 
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
-import { useAuthStore } from '@/stores/auth'
+import { useConfigStore } from '@/stores/config'
+import { fechaServicioISO } from '../kiosco'
 import { listarEntregas, resumenEntregas } from '../services/entregaService'
 
 interface Comida { id: number; nombre: string }
@@ -36,12 +36,11 @@ const cargando = ref(false)
 const error = ref(false)
 const grupos = ref<GrupoEntregas[]>([])
 const resumen = ref<Resumen | null>(null)
-const confirmarCierre = ref(false)
-const cerrandoSesion = ref(false)
-const auth = useAuthStore()
-const router = useRouter()
-const hoy = new Date().toLocaleDateString('sv')
-const fechaVisible = hoy.split('-').reverse().join('/')
+const configStore = useConfigStore()
+const fechaServicio = computed(() =>
+  fechaServicioISO(configStore.configuracion?.horarios_comida),
+)
+const fechaVisible = computed(() => fechaServicio.value.split('-').reverse().join('/'))
 
 function hora(fecha: string): string {
   return new Date(fecha).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
@@ -51,9 +50,10 @@ async function cargar(): Promise<void> {
   cargando.value = true
   error.value = false
   try {
+    const fecha = fechaServicio.value
     const [entregas, totales] = await Promise.all([
-      listarEntregas({ fecha: hoy }),
-      resumenEntregas({ fecha: hoy }),
+      listarEntregas({ fecha }),
+      resumenEntregas({ fecha }),
     ])
     grupos.value = entregas.data.responsables
     resumen.value = totales.data
@@ -61,21 +61,6 @@ async function cargar(): Promise<void> {
     error.value = true
   } finally {
     cargando.value = false
-  }
-}
-
-async function cerrarSesion(): Promise<void> {
-  if (cerrandoSesion.value) return
-  cerrandoSesion.value = true
-  try {
-    await auth.logout()
-  } catch {
-    // La sesion local se limpia aunque falle la revocacion remota.
-  } finally {
-    confirmarCierre.value = false
-    emit('cerrar')
-    router.push({ name: 'login' })
-    cerrandoSesion.value = false
   }
 }
 
@@ -136,30 +121,7 @@ watch(() => props.abierto, (abierto) => {
           </div>
         </section>
       </template>
-
-      <footer class="actividad__pie">
-        <button type="button" class="actividad__logout" @click="confirmarCierre = true">
-          Cerrar sesión
-        </button>
-      </footer>
     </aside>
-
-    <Transition name="confirmacion">
-      <div v-if="confirmarCierre" class="confirmacion__capa" role="presentation" @click.self="confirmarCierre = false">
-        <section class="confirmacion" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmar-cierre">
-          <h3 id="titulo-confirmar-cierre">¿Cerrar sesión?</h3>
-          <p>Se cerrará la sesión del turno actual.</p>
-          <div class="confirmacion__acciones">
-            <Button type="button" variant="outline" class="control-tactil" :disabled="cerrandoSesion" @click="confirmarCierre = false">
-              Cancelar
-            </Button>
-            <Button type="button" class="control-tactil" :disabled="cerrandoSesion" @click="cerrarSesion">
-              {{ cerrandoSesion ? 'Cerrando…' : 'Cerrar sesión' }}
-            </Button>
-          </div>
-        </section>
-      </div>
-    </Transition>
   </div>
   </Transition>
 </template>
