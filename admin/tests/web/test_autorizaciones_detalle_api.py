@@ -564,3 +564,39 @@ def test_correccion_concurrente_responde_409(
     assert "cambió" in respuesta.json["error"]
     db.session.expire_all()
     assert db.session.query(Autorizacion).count() == 3
+
+
+def test_autorizar_sin_ninguna_comida_marcada_responde_400(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """Sin ninguna autorizada sería un rechazo total sin motivo: no se permite."""
+    datos = crear_pedido()
+    pedido_id = datos["pedido"].id
+    version = _version(app, usuarios_api, bearer_headers, pedido_id)
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido_id,
+        _cuerpo(datos["solicitudes"], (False, False, False), version),
+    )
+    assert respuesta.status_code == 400
+    assert "solicitudes" in respuesta.json["errores"]
+    db.session.expire_all()
+    assert db.session.query(Autorizacion).count() == 0
+    assert db.session.get(Pedido, pedido_id).Estado.nombre == "Confirmado"
+
+
+def test_corregir_sin_ninguna_comida_marcada_responde_400(
+    app, usuarios_api, bearer_headers, crear_pedido,
+):
+    """La regla vale también al corregir: se conservan las decisiones previas."""
+    datos = crear_pedido(estado="Autorizado")
+    _autorizar(usuarios_api, datos["solicitudes"], (True, True, False))
+    pedido_id = datos["pedido"].id
+    version = _version(app, usuarios_api, bearer_headers, pedido_id)
+    respuesta = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido_id,
+        _cuerpo(datos["solicitudes"], (False, False, False), version),
+    )
+    assert respuesta.status_code == 400
+    assert "solicitudes" in respuesta.json["errores"]
+    db.session.expire_all()
+    assert db.session.query(Autorizacion).count() == 3

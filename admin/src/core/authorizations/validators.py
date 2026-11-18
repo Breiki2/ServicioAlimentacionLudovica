@@ -198,7 +198,11 @@ def validar_version_pedido(datos):
 
 
 def validar_decisiones_autorizacion(datos):
-    """Valida decisiones nominadas y devuelve IDs junto a su decisión."""
+    """Valida decisiones nominadas y devuelve IDs junto a su decisión.
+
+    Exige al menos una autorizada: para no autorizar nada se rechaza el
+    pedido con motivo.
+    """
     errores = {}
     if not isinstance(datos, dict):
         return [], {"general": "El cuerpo debe ser un objeto JSON."}
@@ -250,4 +254,9 @@ def validar_decisiones_autorizacion(datos):
 
     if errores:
         return [], errores
+    # Sin ninguna autorizada sería un rechazo total sin el motivo obligatorio.
+    if not any(decision["autorizada"] for decision in decisiones):
+        return [], {
+            "solicitudes": "Seleccioná al menos una comida para autorizar."
+        }
     return decisiones, {}
