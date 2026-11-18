@@ -1,17 +1,48 @@
 """Servicios para registrar retiros multi-comida de forma atomica."""
 
 import logging
-from datetime import date
+from datetime import datetime, timedelta
 
 from core.comidas_autorizadas.queries import bloquear_solicitudes_autorizadas
-from core.configuracion.services import obtener_elementos_por_pagina
+from core.configuracion.services import (
+    obtener_elementos_por_pagina,
+    serializar_configuracion,
+)
 from core.database import db
 from core.entregas import queries
 from core.entregas.validators import validar_entrega
-from core.models import Entrega
+from core.models import Entrega, TipoComida
 from core.personal.queries import find_personal_by_id
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _fecha_operativa_comida(tipo_comida_id, ahora=None):
+    """Calcula la fecha operativa de una comida contemplando turnos nocturnos.
+
+    Si el horario configurado cruza la medianoche (`inicio > fin`) y la hora
+    actual es anterior a `fin`, la comida corresponde al día calendario previo.
+
+    Args:
+        tipo_comida_id (int): Identificador del tipo de comida.
+        ahora (datetime | None): Fecha y hora de referencia local.
+
+    Returns:
+        date: Fecha de pedido sobre la cual buscar autorizaciones vigentes.
+    """
+    ahora = ahora or datetime.now()
+    comida = db.session.get(TipoComida, tipo_comida_id)
+    if comida is None:
+        return ahora.date()
+    clave = comida.nombre.strip().lower()
+    horarios = serializar_configuracion().get("horarios_comida", {})
+    rango = horarios.get(clave)
+    if not rango:
+        return ahora.date()
+    inicio, fin = rango["inicio"], rango["fin"]
+    if inicio > fin and ahora.strftime("%H:%M") < fin:
+        return (ahora - timedelta(days=1)).date()
+    return ahora.date()
 
 
 def _datos_persona(persona):
@@ -64,7 +95,12 @@ def registrar_entrega(datos, usuario):
     solicitudes = []
     errores_operacion = {}
     for comida_id in sorted(por_comida):
-        filas = bloquear_solicitudes_autorizadas(sorted(set(por_comida[comida_id])), comida_id, date.today(), entrada.get("pedido_id"))
+        filas = bloquear_solicitudes_autorizadas(
+            sorted(set(por_comida[comida_id])),
+            comida_id,
+            _fecha_operativa_comida(comida_id),
+            entrada.get("pedido_id"),
+        )
         por_persona = {}
         for solicitud in filas:
             por_persona.setdefault(solicitud.personal_id, []).append(solicitud)

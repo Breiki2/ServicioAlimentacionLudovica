@@ -73,3 +73,70 @@ def test_registra_varias_comidas_por_persona_y_tercero(
     assert len(respuesta.json["entrega"]["personas"]) == 2
     assert db.session.scalar(select(func.count(Entrega.id))) == 1
     assert all(solicitud.entrega_id is not None for solicitud in solicitudes)
+
+
+def test_entrega_cena_tras_medianoche_usa_fecha_anterior(
+    app, usuarios_api, bearer_headers, monkeypatch
+):
+    """La cena entre las 00:00 y el fin de turno entrega pedidos del día previo."""
+    from datetime import datetime as dt_real, timedelta
+    import core.entregas.services as entregas_services
+
+    datos = preparar_pedido(app, usuarios_api, cantidad_cupo=5)
+    cena = TipoComida(nombre="Cena")
+    estado = db.session.scalar(select(Estado).where(Estado.nombre == "Autorizado"))
+    if estado is None:
+        estado = Estado(nombre="Autorizado")
+        db.session.add(estado)
+    db.session.add(cena)
+    db.session.flush()
+    ayer = date.today() - timedelta(days=1)
+
+    pedido = Pedido(
+        fecha_pedido=ayer,
+        sector_id=datos["sector_id"],
+        usuario_id=usuarios_api["Jefe de Servicio"],
+        estado_id=estado.id,
+    )
+    db.session.add(pedido)
+    db.session.flush()
+    solicitud = Solicitud(
+        pedido_id=pedido.id,
+        personal_id=datos["personas"][0],
+        tipo_comida_id=cena.id,
+        tipo_menu_id=1,
+        estado=False,
+    )
+    db.session.add(solicitud)
+    db.session.flush()
+    db.session.add(
+        Autorizacion(
+            solicitud_id=solicitud.id,
+            autorizada=True,
+            user_id=usuarios_api[ROL_SERVICIO_ALIMENTACION],
+            fecha_autorizacion=dt_real.now() - timedelta(days=1),
+        )
+    )
+    db.session.commit()
+
+    ahora_fijo = dt_real.combine(date.today(), dt_real.strptime("00:15", "%H:%M").time())
+
+    class _FakeDatetime:
+        @classmethod
+        def now(cls):
+            return ahora_fijo
+
+    monkeypatch.setattr(entregas_services, "datetime", _FakeDatetime)
+
+    respuesta = app.test_client().post(
+        "/api/deliveries",
+        json={
+            "personas": [
+                {"personal_id": datos["personas"][0], "comidas": [cena.id]},
+            ],
+        },
+        headers=bearer_headers(usuarios_api[ROL_SECTOR_COMEDOR]),
+    )
+    assert respuesta.status_code == 201, respuesta.json
+    db.session.refresh(solicitud)
+    assert solicitud.entrega_id is not None
