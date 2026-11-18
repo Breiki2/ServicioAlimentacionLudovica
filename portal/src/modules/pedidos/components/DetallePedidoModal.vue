@@ -1,4 +1,9 @@
 <script setup lang="ts">
+function fechaVisible(fecha: string) {
+  const [anio, mes, dia] = fecha.slice(0, 10).split('-')
+  return dia && mes && anio ? `${dia}/${mes}/${anio}` : fecha
+}
+
 import { Button } from '@/components/ui/button'
 
 defineProps<{

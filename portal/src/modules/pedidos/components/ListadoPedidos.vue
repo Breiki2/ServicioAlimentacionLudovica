@@ -56,6 +56,11 @@ const pagina = ref(1)
 const totalPaginas = ref(1)
 const totalPedidos = ref(0)
 
+function fechaVisible(fecha: string) {
+  const [anio, mes, dia] = fecha.slice(0, 10).split('-')
+  return dia && mes && anio ? `${dia}/${mes}/${anio}` : fecha
+}
+
 const pedidosVisibles = computed(() => {
   const agrupados = new Map<string, PedidoItem & { fechas: string[]; total_solicitudes: number }>()
   for (const pedido of pedidos.value) {
@@ -68,7 +73,8 @@ const pedidosVisibles = computed(() => {
     }
     agrupados.set(clave, { ...pedido, fechas: [pedido.fecha_pedido] })
   }
-  return [...agrupados.values()]
+  const inicio = (pagina.value - 1) * (configStore.configuracion?.elementos_por_pagina ?? 10)
+  return [...agrupados.values()].slice(inicio, inicio + (configStore.configuracion?.elementos_por_pagina ?? 10))
 })
 
 // Modal detalle
@@ -97,7 +103,7 @@ async function cargar(nuevaPagina = pagina.value) {
   accionError.value = ''
   try {
     const params: Record<string, string | number | undefined> = {
-      page: nuevaPagina,
+      page: 1,
       fecha_desde: fechaDesde.value || undefined,
       fecha_hasta: fechaHasta.value || undefined,
       tipo_comida_id: filtroComida.value === 'todos' ? undefined : Number(filtroComida.value),
@@ -106,10 +112,12 @@ async function cargar(nuevaPagina = pagina.value) {
     }
     const respuesta = await listarPedidos(params)
     const datos = respuesta.data
-    pedidos.value = datos.pedidos
-    pagina.value = datos.paginacion.pagina
-    totalPaginas.value = datos.paginacion.total_paginas
-    totalPedidos.value = datos.paginacion.total
+    const restantes = await Promise.all(Array.from({ length: Math.max(0, datos.paginacion.total_paginas - 1) }, (_, i) => listarPedidos({ ...params, page: i + 2 })))
+    pedidos.value = [...datos.pedidos, ...restantes.flatMap((respuesta) => respuesta.data.pedidos)]
+    const grupos = new Set(pedidos.value.map((pedido) => pedido.programacion_id ? `programacion-${pedido.programacion_id}` : `pedido-${pedido.id}`)).size
+    totalPaginas.value = Math.max(1, Math.ceil(grupos / (configStore.configuracion?.elementos_por_pagina ?? 10)))
+    pagina.value = Math.min(nuevaPagina, totalPaginas.value)
+    totalPedidos.value = grupos
   } catch {
     errorCarga.value = 'No se pudieron cargar los pedidos. Revisá los filtros e intentá nuevamente.'
   } finally {
@@ -197,7 +205,7 @@ onMounted(async () => {
         <h2>Histórico de Pedidos</h2>
         <p class="ayuda">Consultá las solicitudes y el estado de entrega para tu sector.</p>
       </div>
-      <Button class="accion" type="button" @click="emit('nuevo')">Nuevo Pedido</Button>
+      <Button variant="create" size="touch" type="button" @click="emit('nuevo')">Nuevo Pedido</Button>
     </div>
 
     <!-- Filtros -->
@@ -205,11 +213,11 @@ onMounted(async () => {
       <div class="grid-filtros">
         <div class="campo">
           <Label for="filtro-desde">Desde</Label>
-          <Input id="filtro-desde" v-model="fechaDesde" type="date" class="control" />
+          <Input id="filtro-desde" v-model="fechaDesde" type="date" lang="es-AR" class="control" />
         </div>
         <div class="campo">
           <Label for="filtro-hasta">Hasta</Label>
-          <Input id="filtro-hasta" v-model="fechaHasta" type="date" class="control" />
+          <Input id="filtro-hasta" v-model="fechaHasta" type="date" lang="es-AR" class="control" />
         </div>
         <div class="campo">
           <Label for="filtro-estado">Estado</Label>
@@ -245,8 +253,8 @@ onMounted(async () => {
         </div>
       </div>
       <div class="botones-filtros">
-        <Button class="accion" type="button" :disabled="cargando" @click="aplicarFiltros">Filtrar</Button>
-        <Button variant="outline" type="button" :disabled="cargando" @click="limpiarFiltros">Limpiar</Button>
+        <Button variant="blue" size="touch" type="button" :disabled="cargando" @click="aplicarFiltros">Filtrar</Button>
+        <Button variant="outline" size="touch" type="button" :disabled="cargando" @click="limpiarFiltros">Limpiar</Button>
       </div>
     </section>
 
@@ -258,7 +266,7 @@ onMounted(async () => {
     <CargandoIndicador v-if="cargando" texto="Cargando pedidos…" />
     <div v-else-if="errorCarga" class="aviso error" role="alert">
       <span>{{ errorCarga }}</span>
-      <Button variant="outline" type="button" @click="cargar(pagina)">Reintentar</Button>
+      <Button variant="blue" size="touch" type="button" @click="cargar(pagina)">Reintentar</Button>
     </div>
     <EstadoVacio
       v-else-if="!pedidos.length"
@@ -270,7 +278,7 @@ onMounted(async () => {
         <div class="pedido-info">
           <div class="pedido-fecha">
             <span class="dia-label">Fecha de entrega</span>
-            <h3>{{ ped.fechas.length > 1 ? `${ped.fechas[0]} al ${ped.fechas[ped.fechas.length - 1]}` : ped.fecha_pedido }}</h3>
+            <h3>{{ ped.fechas.length > 1 ? `${fechaVisible(ped.fechas[0] ?? ped.fecha_pedido)} al ${fechaVisible(ped.fechas[ped.fechas.length - 1] ?? ped.fecha_pedido)}` : fechaVisible(ped.fecha_pedido) }}</h3>
             <span v-if="ped.programacion_id" class="badge-prog">Periódico</span>
           </div>
           <div class="pedido-estado">
@@ -278,16 +286,11 @@ onMounted(async () => {
           </div>
           <div class="pedido-totales">
             <span class="total-viandas">{{ ped.total_solicitudes }} viandas</span>
-            <div class="comidas-chips">
-              <span v-for="c in ped.comidas" :key="c.id" class="chip">
-                {{ c.nombre }}: {{ c.solicitudes }}
-              </span>
-            </div>
           </div>
         </div>
 
         <div class="pedido-acciones">
-          <Button variant="outline" size="sm" type="button" @click="verDetalle(ped.id)">
+          <Button variant="blue" size="touch" type="button" @click="verDetalle(ped.id)">
             Ver detalle
           </Button>
 
@@ -295,22 +298,22 @@ onMounted(async () => {
             <div v-if="confirmandoCancelacionId === ped.id" class="confirmar-box">
               <span>¿Cancelar este pedido?</span>
               <Button
-                variant="destructive"
-                size="sm"
+                variant="red"
+                size="touch"
                 type="button"
                 :disabled="cancelandoId === ped.id"
                 @click="cancelarPedido(ped.id)"
               >
                 {{ cancelandoId === ped.id ? 'Cancelando…' : 'Sí, cancelar' }}
               </Button>
-              <Button variant="outline" size="sm" type="button" @click="confirmandoCancelacionId = null">
+              <Button variant="blue" size="touch" type="button" @click="confirmandoCancelacionId = null">
                 No
               </Button>
             </div>
             <Button
               v-else
-              variant="outline"
-              size="sm"
+              variant="red"
+              size="touch"
               type="button"
               class="boton-cancelar"
               @click="confirmandoCancelacionId = ped.id"
@@ -322,11 +325,11 @@ onMounted(async () => {
       </article>
 
       <nav v-if="totalPaginas > 1" class="paginacion" aria-label="Páginas de pedidos">
-        <Button variant="outline" type="button" :disabled="pagina <= 1 || cargando" @click="cargar(pagina - 1)">
+        <Button variant="outline" size="touch" type="button" :disabled="pagina <= 1 || cargando" @click="cargar(pagina - 1)">
           Anterior
         </Button>
         <span>Página {{ pagina }} de {{ totalPaginas }}</span>
-        <Button variant="outline" type="button" :disabled="pagina >= totalPaginas || cargando" @click="cargar(pagina + 1)">
+        <Button variant="outline" size="touch" type="button" :disabled="pagina >= totalPaginas || cargando" @click="cargar(pagina + 1)">
           Siguiente
         </Button>
       </nav>
@@ -348,7 +351,6 @@ onMounted(async () => {
 .acciones-superiores { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .acciones-superiores h2 { font-size: var(--text-heading-md); margin: 0; }
 .ayuda { margin: 6px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
-.accion { min-height: 48px; background: var(--color-ludovica); color: var(--color-hueso); }
 .control { width: 100%; min-height: 44px; border-color: var(--color-piedra); }
 
 .filtros-panel {
@@ -365,11 +367,12 @@ onMounted(async () => {
   gap: 14px;
 }
 .campo { display: grid; align-content: start; gap: 6px; }
-.botones-filtros { display: flex; gap: 10px; justify-content: flex-end; }
+.botones-filtros { display: flex; gap: 10px; justify-content: center; }
 
 .pedidos-lista { display: grid; gap: 12px; }
 .pedido-tarjeta {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -380,11 +383,12 @@ onMounted(async () => {
   background: var(--color-brote);
 }
 .pedido-info {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(190px, 1.1fr) minmax(130px, .7fr) minmax(120px, .6fr);
   align-items: center;
-  flex-wrap: wrap;
-  gap: 24px;
+  gap: 20px;
 }
+.pedido-fecha, .pedido-estado, .pedido-totales { min-width: 0; }
 .pedido-fecha h3 { margin: 2px 0 0; font-size: 16px; color: var(--color-tinta); }
 .dia-label { font-size: var(--text-caption); color: var(--color-musgo-gris); text-transform: uppercase; font-weight: 700; }
 .badge-prog {
@@ -399,16 +403,8 @@ onMounted(async () => {
 }
 .pedido-totales { display: grid; gap: 4px; }
 .total-viandas { font-weight: 700; color: var(--color-tinta); font-size: var(--text-body-sm); }
-.comidas-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  background: var(--color-niebla-menta);
-  font-size: 11px;
-  color: var(--color-bosque);
-}
-.pedido-acciones { display: flex; align-items: center; gap: 10px; }
-.boton-cancelar { color: var(--color-error); border-color: var(--color-error); }
+.pedido-acciones { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; }
+.pedido-acciones > button, .pedido-acciones > .confirmar-box { width: 100%; }
 .confirmar-box {
   display: flex;
   align-items: center;
@@ -428,7 +424,10 @@ onMounted(async () => {
 
 @media (max-width: 767px) {
   .acciones-superiores { flex-direction: column; align-items: stretch; }
-  .pedido-tarjeta { flex-direction: column; align-items: stretch; }
-  .pedido-acciones { justify-content: flex-end; }
+  .pedido-tarjeta { grid-template-columns: minmax(0, 1fr); }
+  .pedido-info { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pedido-acciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pedido-acciones { justify-content: flex-start; flex-wrap: wrap; }
+  .confirmar-box { flex-wrap: wrap; }
 }
 </style>
