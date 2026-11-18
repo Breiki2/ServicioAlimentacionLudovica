@@ -73,6 +73,7 @@ const pedidosVisibles = computed(() => {
     }
     agrupados.set(clave, { ...pedido, fechas: [pedido.fecha_pedido] })
   }
+  for (const pedido of agrupados.values()) pedido.fechas.sort()
   const inicio = (pagina.value - 1) * (configStore.configuracion?.elementos_por_pagina ?? 10)
   return [...agrupados.values()].slice(inicio, inicio + (configStore.configuracion?.elementos_por_pagina ?? 10))
 })
