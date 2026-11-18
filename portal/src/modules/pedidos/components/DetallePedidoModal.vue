@@ -112,10 +112,6 @@ const emit = defineEmits<{
           </div>
         </div>
       </div>
-
-      <footer class="modal-footer">
-        <Button variant="outline" type="button" @click="emit('cerrar')">Cerrar</Button>
-      </footer>
     </div>
   </div>
 </template>
