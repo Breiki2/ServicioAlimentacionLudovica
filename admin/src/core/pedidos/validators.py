@@ -160,9 +160,19 @@ def validar_reemplazo_pedido(entrada):
     if not isinstance(entrada, dict):
         return [], {"general": "El cuerpo debe ser un objeto JSON."}
     personas, errores = _validar_personas(entrada.get("personas"))
-    for campo in set(entrada) - {"personas"}:
+    for campo in set(entrada) - {"personas", "fecha_modificacion"}:
         errores[campo] = "El campo no esta permitido."
     return personas, errores
+
+
+def validar_alcance_eliminacion(args):
+    """Valida el alcance opcional del borrado: la serie (defecto) o el día."""
+    alcance = args.get("alcance")
+    if alcance is None:
+        return "serie", {}
+    if alcance != "dia":
+        return None, {"alcance": "El alcance debe ser dia."}
+    return "dia", {}
 
 
 def validar_filtros_pedidos(args):
