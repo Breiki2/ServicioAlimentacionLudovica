@@ -75,6 +75,8 @@ const pedidosVisibles = computed(() => {
     }
     agrupados.set(clave, { ...pedido, fechas: [pedido.fecha_pedido] })
   }
+  // La API lista de la fecha más nueva a la más vieja; el rango se muestra ascendente.
+  for (const grupo of agrupados.values()) grupo.fechas.sort()
   const inicio = (pagina.value - 1) * (configStore.configuracion?.elementos_por_pagina ?? 10)
   return [...agrupados.values()].slice(inicio, inicio + (configStore.configuracion?.elementos_por_pagina ?? 10))
 })

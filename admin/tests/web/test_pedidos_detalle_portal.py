@@ -95,6 +95,27 @@ def test_detalle_informa_version_modificable_y_dias_de_la_serie(
     assert [dia["id"] for dia in dias] == datos["pedidos"]
 
 
+def test_totales_de_la_serie_suman_los_dias_reales_tras_editar_uno(
+    app, usuarios_api, bearer_headers
+):
+    """Editar un día no multiplica: la serie suma lo que tiene cada día."""
+    datos = _crear_serie(app, usuarios_api, bearer_headers, dias=2)
+    respuesta = _put(app, usuarios_api, bearer_headers, datos["pedidos"][1], {
+        "personas": [
+            {"person_id": persona_id, "comidas": ["desayuno"]}
+            for persona_id in datos["personas"]
+        ],
+    })
+    assert respuesta.status_code == 200, respuesta.json
+
+    for pedido_id in datos["pedidos"]:
+        detalle = _detalle(app, usuarios_api, bearer_headers, pedido_id).json
+        assert detalle["cantidades_pedidas"]["total"] == 3
+        assert detalle["cantidades_pedidas"]["por_comida"][0]["cantidad"] == 3
+    primero = _detalle(app, usuarios_api, bearer_headers, datos["pedidos"][0])
+    assert len(primero.json["personas"]) == 1
+
+
 def test_detalle_no_modificable_si_esta_autorizado_o_vencido(
     app, usuarios_api, bearer_headers
 ):

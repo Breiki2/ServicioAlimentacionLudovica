@@ -406,37 +406,8 @@ def obtener_detalle_pedido(request_id, usuario):
     if propio is None or pedido.sector_id != propio.id:
         return {"error": "El pedido no pertenece a tu sector."}, 403
 
-    solicitudes = {}
-    for _, _, _, _, solicitud, personal, menu, comida, autorizacion in filas:
-        if solicitud is None:
-            continue
-        detalle = solicitudes.setdefault(solicitud.id, {
-            "solicitud_id": solicitud.id,
-            "persona": {"id": personal.id, "dni": personal.dni, "nombre": personal.nombre, "apellido": personal.apellido},
-            "comida": {"id": comida.id, "nombre": comida.nombre},
-            "tipo_menu": {"id": menu.id, "nombre": menu.nombre},
-            "clasificacion": None if solicitud.estado is None else ("excepcion" if solicitud.estado else "regular"),
-            "autorizacion": None,
-        })
-        if autorizacion is not None and (
-            detalle["autorizacion"] is None or autorizacion.id > detalle["autorizacion"]["id"]
-        ):
-            detalle["autorizacion"] = {
-                "id": autorizacion.id,
-                "autorizada": autorizacion.autorizada,
-                "estado": "autorizada" if autorizacion.autorizada else "rechazada",
-                "fecha": autorizacion.fecha_autorizacion.isoformat() if autorizacion.fecha_autorizacion else None,
-            }
-    personas = list(solicitudes.values())
-    pedidas = len(personas)
-    autorizadas = sum(1 for item in personas if item["autorizacion"] and item["autorizacion"]["autorizada"])
-    por_comida = {}
-    por_menu = {}
-    for item in personas:
-        comida = item["comida"]
-        menu = item["tipo_menu"]
-        por_comida.setdefault(comida["id"], {**comida, "cantidad": 0})["cantidad"] += 1
-        por_menu.setdefault(menu["id"], {**menu, "cantidad": 0})["cantidad"] += 1
+    personas = _personas_desde_filas(filas)
+    pedidas, autorizadas, por_comida, por_menu = _totales(personas)
     programacion_datos = None
     if pedido.programacion_id:
         prog = db.session.get(ProgramacionPedido, pedido.programacion_id)
@@ -462,14 +433,18 @@ def obtener_detalle_pedido(request_id, usuario):
                 ],
                 "excluidos": excluidas,
             }
-            factor_dias = len(fechas_efectivas)
-            if factor_dias > 1:
-                pedidas *= factor_dias
-                autorizadas *= factor_dias
-                for item in por_comida.values():
-                    item["cantidad"] *= factor_dias
-                for item in por_menu.values():
-                    item["cantidad"] *= factor_dias
+            if len(pedidos_prog) > 1:
+                # Totales de la serie: suma real de cada día (pueden diferir
+                # tras editar un día), no el día actual multiplicado.
+                de_la_serie = []
+                for dia_id, _ in pedidos_prog:
+                    filas_dia = filas if dia_id == pedido.id else (
+                        queries.obtener_pedido_detalle(dia_id)
+                    )
+                    de_la_serie.extend(_personas_desde_filas(filas_dia))
+                pedidas, autorizadas, por_comida, por_menu = _totales(
+                    de_la_serie
+                )
 
     return {
         "id": pedido.id,
@@ -486,6 +461,48 @@ def obtener_detalle_pedido(request_id, usuario):
         "cantidades_autorizadas": {"total": autorizadas} if any(item["autorizacion"] for item in personas) else None,
         "personas": personas,
     }, 200
+
+
+def _personas_desde_filas(filas):
+    """Arma las solicitudes nominadas de un pedido con su última decisión."""
+    solicitudes = {}
+    for _, _, _, _, solicitud, personal, menu, comida, autorizacion in filas:
+        if solicitud is None:
+            continue
+        detalle = solicitudes.setdefault(solicitud.id, {
+            "solicitud_id": solicitud.id,
+            "persona": {"id": personal.id, "dni": personal.dni, "nombre": personal.nombre, "apellido": personal.apellido},
+            "comida": {"id": comida.id, "nombre": comida.nombre},
+            "tipo_menu": {"id": menu.id, "nombre": menu.nombre},
+            "clasificacion": None if solicitud.estado is None else ("excepcion" if solicitud.estado else "regular"),
+            "autorizacion": None,
+        })
+        if autorizacion is not None and (
+            detalle["autorizacion"] is None or autorizacion.id > detalle["autorizacion"]["id"]
+        ):
+            detalle["autorizacion"] = {
+                "id": autorizacion.id,
+                "autorizada": autorizacion.autorizada,
+                "estado": "autorizada" if autorizacion.autorizada else "rechazada",
+                "fecha": autorizacion.fecha_autorizacion.isoformat() if autorizacion.fecha_autorizacion else None,
+            }
+    return list(solicitudes.values())
+
+
+def _totales(personas):
+    """Calcula pedidas, autorizadas y desgloses por comida y menú."""
+    autorizadas = sum(
+        1 for item in personas
+        if item["autorizacion"] and item["autorizacion"]["autorizada"]
+    )
+    por_comida = {}
+    por_menu = {}
+    for item in personas:
+        comida = item["comida"]
+        menu = item["tipo_menu"]
+        por_comida.setdefault(comida["id"], {**comida, "cantidad": 0})["cantidad"] += 1
+        por_menu.setdefault(menu["id"], {**menu, "cantidad": 0})["cantidad"] += 1
+    return len(personas), autorizadas, por_comida, por_menu
 
 
 def generar_fechas(periodicidad: str, fecha_inicio: date, fecha_fin: date):
