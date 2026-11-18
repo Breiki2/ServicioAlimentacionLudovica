@@ -8,9 +8,23 @@ from web.decorators import admin_required
 bp = Blueprint("configuracion", __name__, url_prefix="/settings")
 
 
+ORDEN_COMIDAS = ("desayuno", "almuerzo", "merienda", "cena")
+
+
 def _form_data() -> dict:
-    """Extrae del request los campos del formulario de configuracion."""
+    """Extrae del request los campos del formulario de configuracion.
+
+    Deriva la hora de fin de cada turno a partir del inicio de la comida
+    siguiente en el ciclo de 24 horas cuando no se envía explícitamente.
+    """
     vigente = services.obtener_configuracion()
+    inicios = {
+        comida: request.form.get(
+            f"hora_inicio_{comida}",
+            getattr(vigente, f"hora_inicio_{comida}").strftime("%H:%M"),
+        )
+        for comida in ORDEN_COMIDAS
+    }
     return {
         "elementos_por_pagina": request.form.get("elementos_por_pagina", ""),
         "modo_mantenimiento": request.form.get("modo_mantenimiento"),
@@ -18,10 +32,13 @@ def _form_data() -> dict:
         "hora_corte_pedidos": request.form.get("hora_corte_pedidos", vigente.hora_corte_pedidos.strftime("%H:%M")),
         "horarios_comida": {
             comida: (
-                request.form.get(f"hora_inicio_{comida}", getattr(vigente, f"hora_inicio_{comida}").strftime("%H:%M")),
-                request.form.get(f"hora_fin_{comida}", getattr(vigente, f"hora_fin_{comida}").strftime("%H:%M")),
+                inicios[comida],
+                request.form.get(
+                    f"hora_fin_{comida}",
+                    inicios[ORDEN_COMIDAS[(indice + 1) % len(ORDEN_COMIDAS)]],
+                ),
             )
-            for comida in ("desayuno", "almuerzo", "merienda", "cena")
+            for indice, comida in enumerate(ORDEN_COMIDAS)
         },
     }
 
