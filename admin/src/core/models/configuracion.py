@@ -8,10 +8,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 
 DEFAULT_HORARIOS_COMIDA = {
-    "desayuno": (time(7, 0), time(9, 0)),
-    "almuerzo": (time(12, 0), time(14, 0)),
-    "merienda": (time(16, 0), time(18, 0)),
-    "cena": (time(20, 0), time(22, 0)),
+    "desayuno": (time(6, 0), time(11, 0)),
+    "almuerzo": (time(11, 0), time(15, 0)),
+    "merienda": (time(15, 0), time(19, 0)),
+    "cena": (time(19, 0), time(6, 0)),
 }
 DEFAULT_HORA_CORTE = time(18, 0)
 
