@@ -62,6 +62,10 @@ def _condiciones_comidas_autorizadas(filtros):
         condiciones.append(Pedido.id == -1)
     if filtros.get("personal_id") is not None:
         condiciones.append(Solicitud.personal_id == filtros["personal_id"])
+    if filtros.get("solo_pendientes") is True:
+        condiciones.append(Solicitud.entrega_id.is_(None))
+    elif filtros.get("solo_pendientes") is False:
+        condiciones.append(Solicitud.entrega_id.is_not(None))
     if filtros.get("dni"):
         condiciones.append(
             cast(Personal.dni, String).ilike(f"%{filtros['dni']}%")

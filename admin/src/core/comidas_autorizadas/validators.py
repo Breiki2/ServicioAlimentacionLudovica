@@ -5,8 +5,15 @@ from datetime import date
 from core.authorizations.validators import validar_filtros_autorizacion
 
 FILTROS_LISTADO = (
-    "fecha", "dni", "nombre", "sector_id", "tipo_comida_id", "page",
+    "fecha", "dni", "nombre", "sector_id", "tipo_comida_id", "solo_pendientes",
+    "page",
 )
+VALORES_SOLO_PENDIENTES = {
+    "true": True,
+    "1": True,
+    "false": False,
+    "0": False,
+}
 
 
 def validar_filtros_comidas_autorizadas(args):
@@ -40,6 +47,18 @@ def validar_filtros_comidas_autorizadas(args):
     }
     filtros["dni"] = args.get("dni", "").strip()
     filtros["nombre"] = args.get("nombre", "").strip()
+    solo_pendientes = args.get("solo_pendientes")
+    if solo_pendientes is None:
+        filtros["solo_pendientes"] = None
+    else:
+        clave = str(solo_pendientes).strip().lower()
+        if clave not in VALORES_SOLO_PENDIENTES:
+            errores["solo_pendientes"] = (
+                "El filtro solo_pendientes debe ser true o false."
+            )
+            filtros["solo_pendientes"] = None
+        else:
+            filtros["solo_pendientes"] = VALORES_SOLO_PENDIENTES[clave]
     if filtros["dni"] and (
         not filtros["dni"].isascii()
         or not filtros["dni"].isdigit()
