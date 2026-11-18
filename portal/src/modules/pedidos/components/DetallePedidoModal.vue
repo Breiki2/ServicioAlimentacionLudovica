@@ -146,11 +146,11 @@ const confirmarEliminacion = ref(false)
         </div>
       </div>
 
-      <footer class="modal-footer">
-        <p v-if="pedido && !cargando && !pedido.modificable" class="aviso-lectura" role="note">
+      <footer v-if="pedido && !cargando" class="modal-footer">
+        <p v-if="!pedido.modificable" class="aviso-lectura" role="note">
           Solo se pueden modificar o eliminar pedidos confirmados antes del horario de corte.
         </p>
-        <template v-if="pedido && !cargando && pedido.modificable">
+        <template v-else>
           <Button variant="red" size="touch" type="button" :disabled="procesando" @click="confirmarEliminacion = true">
             {{ pedido.programacion_id ? 'Eliminar este día' : 'Eliminar pedido' }}
           </Button>
@@ -158,7 +158,6 @@ const confirmarEliminacion = ref(false)
             {{ pedido.programacion_id ? 'Editar este día' : 'Editar pedido' }}
           </Button>
         </template>
-        <Button variant="outline" type="button" @click="emit('cerrar')">Cerrar</Button>
       </footer>
 
       <AlertDialog v-model:open="confirmarEliminacion">

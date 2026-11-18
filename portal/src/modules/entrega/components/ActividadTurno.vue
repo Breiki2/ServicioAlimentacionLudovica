@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { X } from '@lucide/vue'
+import { LogOutIcon, X } from '@lucide/vue'
 
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
@@ -31,7 +31,7 @@ interface Resumen {
 }
 
 const props = defineProps<{ abierto: boolean }>()
-const emit = defineEmits<{ cerrar: [] }>()
+const emit = defineEmits<{ cerrar: []; 'cerrar-sesion': [] }>()
 const cargando = ref(false)
 const error = ref(false)
 const grupos = ref<GrupoEntregas[]>([])
@@ -78,6 +78,10 @@ watch(() => props.abierto, (abierto) => {
           <p class="actividad__eyebrow">Actividad del turno</p>
           <h2 id="titulo-actividad">{{ fechaVisible }}</h2>
         </div>
+        <button type="button" class="actividad__logout actividad__logout--cabecera" aria-label="Cerrar sesión" @click="emit('cerrar-sesion')">
+          <LogOutIcon class="actividad__logout-icono" aria-hidden="true" />
+          <span>Cerrar sesión</span>
+        </button>
         <button type="button" class="actividad__cerrar" aria-label="Cerrar actividad del turno" @click="emit('cerrar')">
           <X aria-hidden="true" />
         </button>
@@ -130,6 +134,7 @@ watch(() => props.abierto, (abierto) => {
 .actividad__capa { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: flex-end; background: rgb(0 0 0 / 45%); }
 .actividad { width: min(100%, 520px); height: 100%; overflow-y: auto; display: grid; align-content: start; gap: 24px; padding: 24px; background: var(--color-hueso); color: var(--color-tinta); box-shadow: -8px 0 32px rgb(0 0 0 / 20%); }
 .actividad__cabecera { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.actividad__cabecera > div { min-width: 0; flex: 1; }
 .actividad__eyebrow, .actividad h2, .actividad h3, .actividad h4 { margin: 0; }
 .actividad__eyebrow { color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
 .actividad h2, .actividad h3, .actividad h4 { color: var(--color-bosque); }
@@ -148,6 +153,8 @@ watch(() => props.abierto, (abierto) => {
 .actividad__error p { margin: 0; color: var(--color-error); }
 .actividad__pie { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--color-plata); }
 .actividad__logout { width: 100%; min-height: 48px; border: 1px solid var(--color-error); border-radius: 8px; background: transparent; color: var(--color-error); font-weight: 700; cursor: pointer; }
+.actividad__logout--cabecera { width: auto; min-width: 48px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; }
+.actividad__logout-icono { width: 18px; height: 18px; flex: 0 0 auto; }
 .actividad__logout:hover, .actividad__logout:focus-visible { background: color-mix(in srgb, var(--color-error) 10%, transparent); }
 .confirmacion__capa { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 48%); }
 .confirmacion { width: min(100%, 380px); display: grid; gap: 12px; padding: 24px; border: 1px solid var(--color-plata); border-radius: 12px; background: var(--color-hueso); color: var(--color-tinta); box-shadow: 0 16px 48px rgb(0 0 0 / 24%); }
