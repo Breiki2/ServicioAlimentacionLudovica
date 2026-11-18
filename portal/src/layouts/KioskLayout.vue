@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
-import { LogOutIcon } from '@lucide/vue'
 
 import {
   AlertDialog,
@@ -50,20 +49,11 @@ async function cerrarSesion(): Promise<void> {
       >
         Actividad
       </button>
-      <button
-        type="button"
-        class="kiosco__logout border-[var(--color-error)]/70 bg-[var(--color-brote)] text-[var(--color-error)] hover:bg-[color-mix(in_srgb,var(--color-error)_12%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--color-error)_12%,transparent)] dark:bg-[#233f3b]"
-        aria-label="Cerrar sesión"
-        @click="confirmarCierre = true"
-      >
-        <LogOutIcon class="size-4 shrink-0" aria-hidden="true" />
-        <span>Cerrar sesión</span>
-      </button>
     </div>
     <main class="kiosco__contenido">
       <RouterView />
     </main>
-    <ActividadTurno :abierto="actividadAbierta" @cerrar="actividadAbierta = false" />
+    <ActividadTurno :abierto="actividadAbierta" @cerrar="actividadAbierta = false" @cerrar-sesion="confirmarCierre = true" />
 
     <AlertDialog
       :open="confirmarCierre"
