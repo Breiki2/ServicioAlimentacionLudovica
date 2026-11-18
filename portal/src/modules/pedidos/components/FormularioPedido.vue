@@ -82,14 +82,9 @@ function fechaVisible(fecha: string) {
   return dia && mes && anio ? `${dia}/${mes}/${anio}` : fecha
 }
 
-function fechaEditable(fecha: string) {
-  const [anio, mes, dia] = fecha.split('-')
-  return dia && mes && anio ? `${dia}/${mes}/${anio}` : ''
-}
-
-function fechaISO(fecha: string) {
-  const match = fecha.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
+function abrirCalendario(evento: MouseEvent) {
+  const campo = evento.currentTarget as HTMLInputElement
+  campo.showPicker?.()
 }
 
 function actualizarFechaFinMensual() {
@@ -376,21 +371,21 @@ watch(periodicidad, () => {
       <div class="fechas-campos">
         <div v-if="periodicidad === 'diaria'" class="campo">
           <Label for="fecha-unica">Fecha de entrega</Label>
-          <Input id="fecha-unica" :model-value="fechaEditable(fechaUnica)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaUnica = fechaISO(String($event))" />
+          <Input id="fecha-unica" v-model="fechaUnica" type="date" lang="es-AR" :min="fechaMinima" class="control" @click="abrirCalendario" />
         </div>
         <template v-else>
           <div v-if="periodicidad !== 'mensual'" class="campo">
             <Label for="fecha-inicio">Fecha de inicio</Label>
-            <Input id="fecha-inicio" :model-value="fechaEditable(fechaInicio)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaInicio = fechaISO(String($event)); onFechaInicioChange()" />
+            <Input id="fecha-inicio" v-model="fechaInicio" type="date" lang="es-AR" :min="fechaMinimaRango" class="control" @click="abrirCalendario" @input="onFechaInicioChange" />
           </div>
           <div v-if="periodicidad !== 'mensual'" class="campo">
             <Label for="fecha-fin">Fecha de fin</Label>
-            <Input id="fecha-fin" :model-value="fechaEditable(fechaFin)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaFin = fechaISO(String($event)); onFechaInicioChange()" />
+            <Input id="fecha-fin" v-model="fechaFin" type="date" lang="es-AR" :min="fechaInicio || fechaMinima" class="control" @click="abrirCalendario" @input="onFechaInicioChange" />
           </div>
           <template v-else>
             <div class="campo">
               <Label for="fecha-inicio-mensual">Fecha de inicio</Label>
-              <Input id="fecha-inicio-mensual" :model-value="fechaEditable(fechaInicio)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaInicio = fechaISO(String($event)); actualizarFechaFinMensual()" />
+              <Input id="fecha-inicio-mensual" v-model="fechaInicio" type="date" lang="es-AR" :min="fechaMinimaRango" class="control" @click="abrirCalendario" @input="actualizarFechaFinMensual" />
             </div>
             <div class="campo">
               <Label for="cantidad-meses">Cantidad de meses</Label>
@@ -398,7 +393,7 @@ watch(periodicidad, () => {
             </div>
             <div class="campo">
               <Label for="fecha-fin-mensual">Fecha de fin calculada</Label>
-              <Input id="fecha-fin-mensual" :model-value="fechaVisible(fechaFin)" type="text" class="control" readonly aria-readonly="true" />
+              <Input id="fecha-fin-mensual" :model-value="fechaFin" type="date" lang="es-AR" class="control" readonly aria-readonly="true" />
             </div>
           </template>
         </template>
@@ -408,7 +403,7 @@ watch(periodicidad, () => {
       <div v-if="periodicidad !== 'diaria'" class="exclusiones-bloque">
         <Label for="dia-excluir">Excluir días puntuales (francos, feriados)</Label>
         <div class="exclusiones-input">
-        <Input id="dia-excluir" :model-value="fechaEditable(diaExcluir)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="diaExcluir = fechaISO(String($event))" />
+        <Input id="dia-excluir" v-model="diaExcluir" type="date" lang="es-AR" class="control" @click="abrirCalendario" />
           <Button variant="outline" type="button" @click="agregarExcluido">Excluir fecha</Button>
         </div>
         <div v-if="excluidos.length" class="excluidos-chips">
