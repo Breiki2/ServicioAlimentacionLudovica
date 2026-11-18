@@ -4,18 +4,35 @@ function fechaVisible(fecha: string) {
   return dia && mes && anio ? `${dia}/${mes}/${anio}` : fecha
 }
 
+import { ref } from 'vue'
 import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 defineProps<{
   abierto: boolean
   cargando: boolean
   error: string
   pedido: any | null
+  procesando?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'cerrar'): void
+  (e: 'cambiar-dia', id: number): void
+  (e: 'editar'): void
+  (e: 'eliminar', id: number): void
 }>()
+
+const confirmarEliminacion = ref(false)
 </script>
 
 <template>
@@ -39,6 +56,22 @@ const emit = defineEmits<{
           <div><strong>Estado:</strong> <span class="estado-badge">{{ pedido.estado.nombre }}</span></div>
           <div v-if="pedido.sector"><strong>Sector:</strong> {{ pedido.sector.nombre }}</div>
         </div>
+
+        <nav v-if="pedido.programacion?.dias?.length > 1" class="dias-serie" aria-label="Días de la serie">
+          <strong>Día que estás viendo:</strong>
+          <Button
+            v-for="dia in pedido.programacion.dias"
+            :key="dia.id"
+            :variant="dia.id === pedido.id ? 'blue' : 'outline'"
+            size="touch"
+            type="button"
+            :aria-current="dia.id === pedido.id ? 'date' : undefined"
+            :disabled="procesando"
+            @click="dia.id !== pedido.id && emit('cambiar-dia', dia.id)"
+          >
+            {{ fechaVisible(dia.fecha) }}
+          </Button>
+        </nav>
 
         <div v-if="pedido.programacion?.periodicidad !== 'diaria' && pedido.programacion?.excluidos?.length" class="excluidos-detalle">
           <strong>Días excluidos:</strong>
@@ -114,8 +147,36 @@ const emit = defineEmits<{
       </div>
 
       <footer class="modal-footer">
+        <p v-if="pedido && !cargando && !pedido.modificable" class="aviso-lectura" role="note">
+          Solo se pueden modificar o eliminar pedidos confirmados antes del horario de corte.
+        </p>
+        <template v-if="pedido && !cargando && pedido.modificable">
+          <Button variant="red" size="touch" type="button" :disabled="procesando" @click="confirmarEliminacion = true">
+            {{ pedido.programacion_id ? 'Eliminar este día' : 'Eliminar pedido' }}
+          </Button>
+          <Button variant="blue" size="touch" type="button" :disabled="procesando" @click="emit('editar')">
+            {{ pedido.programacion_id ? 'Editar este día' : 'Editar pedido' }}
+          </Button>
+        </template>
         <Button variant="outline" type="button" @click="emit('cerrar')">Cerrar</Button>
       </footer>
+
+      <AlertDialog v-model:open="confirmarEliminacion">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar el pedido del {{ pedido ? fechaVisible(pedido.fecha_pedido) : '' }}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se retiran todas sus solicitudes.
+              <template v-if="pedido?.programacion_id"> Los demás días de la serie se conservan.</template>
+              Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel class="min-h-12">Volver</AlertDialogCancel>
+            <AlertDialogAction class="min-h-12" :disabled="procesando" @click="emit('eliminar', pedido.id)">Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   </div>
 </template>
@@ -307,5 +368,12 @@ const emit = defineEmits<{
   .resumen-cantidades {
     grid-template-columns: 1fr;
   }
+}
+/* HU-18/19: acciones por día del pedido. */
+.modal-footer { flex-wrap: wrap; align-items: center; gap: 12px; }
+.aviso-lectura { margin: 0 auto 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.dias-serie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 767px) {
+  .modal-footer > button { flex: 1 1 100%; }
 }
 </style>

@@ -8,6 +8,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import EstadoPedido from '@/modules/autorizacion/components/EstadoPedido.vue'
 import DetallePedidoModal from './DetallePedidoModal.vue'
+import EditarPedidoModal from './EditarPedidoModal.vue'
+import type { ApiError } from '@/api/http'
 import { eliminarPedido, listarPedidos, listarTiposComida, listarTiposMenu, obtenerPedido } from '../services/pedidosService'
 import { useConfigStore } from '@/stores/config'
 import { useToast } from '@/composables/useToast'
@@ -192,6 +194,49 @@ async function cancelarPedido(id: number) {
   }
 }
 
+// HU-18/19: edición y baja de un día desde el detalle.
+const editando = ref(false)
+const procesandoDetalle = ref(false)
+
+function abrirEdicion() {
+  editando.value = true
+}
+
+async function onEdicionGuardada(detalle: any) {
+  editando.value = false
+  pedidoDetalle.value = detalle
+  toast.exito('Pedido actualizado. Revisá la condición de cada persona.')
+  await cargar(pagina.value)
+}
+
+async function onEdicionConflicto(mensaje: string) {
+  editando.value = false
+  toast.error(mensaje)
+  if (pedidoDetalle.value) await verDetalle(pedidoDetalle.value.id)
+  void cargar(pagina.value)
+}
+
+async function eliminarDia(id: number) {
+  procesandoDetalle.value = true
+  try {
+    await eliminarPedido(id, { alcance: 'dia' })
+    toast.exito('Pedido eliminado correctamente.')
+    modalAbierto.value = false
+    await cargar(pagina.value)
+  } catch (e) {
+    const api = e as ApiError
+    if (api.status === 409) {
+      toast.error(api.mensaje)
+      await verDetalle(id)
+    } else if (api.status === 404) {
+      modalAbierto.value = false
+    }
+    if (api.status === 404 || api.status === 409) void cargar(pagina.value)
+  } finally {
+    procesandoDetalle.value = false
+  }
+}
+
 onMounted(async () => {
   await cargarCatalogos()
   await cargar(1)
@@ -337,11 +382,22 @@ onMounted(async () => {
 
     <!-- Modal Detalle -->
     <DetallePedidoModal
-      :abierto="modalAbierto"
+      :abierto="modalAbierto && !editando"
       :cargando="cargandoDetalle"
       :error="errorDetalle"
       :pedido="pedidoDetalle"
+      :procesando="procesandoDetalle"
       @cerrar="modalAbierto = false"
+      @cambiar-dia="verDetalle"
+      @editar="abrirEdicion"
+      @eliminar="eliminarDia"
+    />
+    <EditarPedidoModal
+      v-if="modalAbierto && editando && pedidoDetalle"
+      :pedido="pedidoDetalle"
+      @cerrar="editando = false"
+      @guardado="onEdicionGuardada"
+      @conflicto="onEdicionConflicto"
     />
   </div>
 </template>

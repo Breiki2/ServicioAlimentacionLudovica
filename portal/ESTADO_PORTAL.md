@@ -2,6 +2,14 @@
 
 Resumen acumulado del portal Vue y su integración con la API. Las secciones históricas de abajo conservan el contexto de las tareas anteriores; el estado vigente se agrega por HU.
 
+## Avance HU-18 y HU-19 — modificar y eliminar un pedido confirmado (18/11/2026)
+
+- El detalle (`DetallePedidoModal.vue`) muestra los días de una serie periódica y permite abrir cada uno. Se edita y elimina **un día por vez**.
+- Los botones "Editar" y "Eliminar" aparecen solo si la API informa `modificable` (confirmado, antes del corte y sin historial); si no, se muestra un aviso de solo lectura.
+- `EditarPedidoModal.vue` (nuevo) permite marcar comidas por persona y agregar personal fijo o residentes. Al guardar muestra el detalle con la condición Regular/Excepción recalculada. Ante un 409 por cambio concurrente avisa y recarga; un conflicto de personas (residente pedido en otro sector) se muestra sin perder la edición.
+- Eliminar un día pide confirmación (`alert-dialog`) y usa `DELETE /api/requests/{id}?alcance=dia`. El botón "Cancelar pedido" del listado sigue retirando toda la serie.
+- Contrato en `admin/docs/api-pedidos-detalle.md`. Verificación: 10 pruebas backend nuevas y `npm run build` aprobados. No se probó en navegador ni contra PostgreSQL.
+
 ## Avance HU-14 y HU-17 — consulta y periodicidad de pedidos (Jefe de Servicio)
 
 - **HU-17 (Consulta de pedidos e históricos):**
