@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { CircleCheckIcon, CircleXIcon, ClockIcon, LockIcon, PackageCheckIcon } from '@lucide/vue'
 import type { ApiError } from '@/api/http'
@@ -171,6 +171,18 @@ function alternarGrupo(filtro: (solicitud: SolicitudDetalle) => boolean) {
   marcar(filtro, !grupo.every((s) => decisiones.value[s.solicitud_id]))
 }
 
+watch(() => resumenDecisiones.value.aAutorizar, (cantidad) => { if (cantidad > 0) errorEnvio.value = '' })
+
+/** Sin ninguna comida marcada no se confirma: el rechazo total exige motivo. */
+function solicitarAutorizacion() {
+  errorEnvio.value = resumenDecisiones.value.aAutorizar > 0
+    ? ''
+    : corrigiendo.value
+      ? 'Seleccioná al menos una comida.'
+      : 'Seleccioná al menos una comida. Si no corresponde autorizar nada, usá Rechazar pedido.'
+  if (!errorEnvio.value) dialogoAbierto.value = true
+}
+
 async function enviar() {
   if (!pedido.value || enviando.value) return
   enviando.value = true
@@ -197,7 +209,8 @@ async function enviar() {
       corrigiendo.value = false
       await cargar()
     } else if (api.status === 400) {
-      errorEnvio.value = api.mensaje
+      const errores = api.errores as Record<string, unknown> | null
+      errorEnvio.value = typeof errores?.solicitudes === 'string' ? errores.solicitudes : api.mensaje
     }
   } finally {
     enviando.value = false
@@ -357,9 +370,9 @@ onMounted(cargar)
             </table>
           </div>
         </div>
-        <p v-if="errorEnvio" class="aviso aviso--error" role="alert">{{ errorEnvio }}</p>
+        <p v-if="errorEnvio" id="error-envio" class="aviso aviso--error" role="alert">{{ errorEnvio }}</p>
         <div class="acciones">
-          <Button class="control-tactil confirmar" type="button" :disabled="enviando" @click="dialogoAbierto = true">
+          <Button class="control-tactil confirmar" type="button" :disabled="enviando" :aria-describedby="errorEnvio ? 'error-envio' : undefined" @click="solicitarAutorizacion">
             {{ enviando ? 'Registrando…' : corrigiendo ? 'Confirmar corrección' : 'Confirmar autorización' }}
           </Button>
           <Button v-if="corrigiendo" variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="cancelarCorreccion">Cancelar corrección</Button>

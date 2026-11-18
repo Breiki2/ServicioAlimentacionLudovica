@@ -5,9 +5,11 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from core.authorizations.services import _iso, _misma_version
+from core.authorizations.validators import validar_version_pedido
 from core.configuracion.services import obtener_configuracion, obtener_elementos_por_pagina
 from core.constants import TIPO_PERSONAL_RESIDENTE
 from core.database import db
@@ -67,6 +69,15 @@ def _validar_fechas_disponibles(fechas):
         if ahora > limite:
             errores.append({"fecha": fecha.isoformat(), "motivo": "corte_vencido"})
     return errores
+
+
+def _es_modificable(pedido):
+    """Indica si el pedido puede editarse o eliminarse (CRI-24 E2)."""
+    return (
+        pedido.Estado.nombre.strip().casefold() == "confirmado"
+        and not _validar_fechas_disponibles([pedido.fecha_pedido])
+        and not queries.pedido_tiene_historial(pedido.id)
+    )
 
 
 def _obtener_sector(usuario_id):
@@ -395,6 +406,65 @@ def obtener_detalle_pedido(request_id, usuario):
     if propio is None or pedido.sector_id != propio.id:
         return {"error": "El pedido no pertenece a tu sector."}, 403
 
+    personas = _personas_desde_filas(filas)
+    pedidas, autorizadas, por_comida, por_menu = _totales(personas)
+    programacion_datos = None
+    if pedido.programacion_id:
+        prog = db.session.get(ProgramacionPedido, pedido.programacion_id)
+        if prog:
+            pedidos_prog = db.session.execute(
+                select(Pedido.id, Pedido.fecha_pedido)
+                .where(Pedido.programacion_id == prog.id, Pedido.fecha_eliminacion.is_(None))
+                .order_by(Pedido.fecha_pedido)
+            ).all()
+            fechas_efectivas = [fecha.isoformat() for _, fecha in pedidos_prog]
+            todas_fechas = [f.isoformat() for f in generar_fechas(prog.periodicidad, prog.fecha_inicio, prog.fecha_fin)]
+            excluidas = [f for f in todas_fechas if f not in fechas_efectivas]
+            programacion_datos = {
+                "id": prog.id,
+                "periodicidad": prog.periodicidad,
+                "fecha_inicio": prog.fecha_inicio.isoformat(),
+                "fecha_fin": prog.fecha_fin.isoformat(),
+                "total_dias": len(fechas_efectivas),
+                "fechas": fechas_efectivas,
+                "dias": [
+                    {"id": dia_id, "fecha": fecha.isoformat()}
+                    for dia_id, fecha in pedidos_prog
+                ],
+                "excluidos": excluidas,
+            }
+            if len(pedidos_prog) > 1:
+                # Totales de la serie: suma real de cada día (pueden diferir
+                # tras editar un día), no el día actual multiplicado.
+                de_la_serie = []
+                for dia_id, _ in pedidos_prog:
+                    filas_dia = filas if dia_id == pedido.id else (
+                        queries.obtener_pedido_detalle(dia_id)
+                    )
+                    de_la_serie.extend(_personas_desde_filas(filas_dia))
+                pedidas, autorizadas, por_comida, por_menu = _totales(
+                    de_la_serie
+                )
+
+    return {
+        "id": pedido.id,
+        "fecha_pedido": pedido.fecha_pedido.isoformat(),
+        "programacion_id": pedido.programacion_id,
+        "programacion": programacion_datos,
+        "sector": {"id": sector.id, "nombre": sector.nombre},
+        "usuario_id": pedido.usuario_id,
+        "estado": {"id": estado.id, "nombre": estado.nombre.strip().lower()},
+        "motivo_rechazo": pedido.motivo_rechazo,
+        "fecha_modificacion": _iso(pedido.fecha_modificacion),
+        "modificable": _es_modificable(pedido),
+        "cantidades_pedidas": {"total": pedidas, "por_comida": list(por_comida.values()), "por_tipo_menu": list(por_menu.values())},
+        "cantidades_autorizadas": {"total": autorizadas} if any(item["autorizacion"] for item in personas) else None,
+        "personas": personas,
+    }, 200
+
+
+def _personas_desde_filas(filas):
+    """Arma las solicitudes nominadas de un pedido con su última decisión."""
     solicitudes = {}
     for _, _, _, _, solicitud, personal, menu, comida, autorizacion in filas:
         if solicitud is None:
@@ -416,9 +486,15 @@ def obtener_detalle_pedido(request_id, usuario):
                 "estado": "autorizada" if autorizacion.autorizada else "rechazada",
                 "fecha": autorizacion.fecha_autorizacion.isoformat() if autorizacion.fecha_autorizacion else None,
             }
-    personas = list(solicitudes.values())
-    pedidas = len(personas)
-    autorizadas = sum(1 for item in personas if item["autorizacion"] and item["autorizacion"]["autorizada"])
+    return list(solicitudes.values())
+
+
+def _totales(personas):
+    """Calcula pedidas, autorizadas y desgloses por comida y menú."""
+    autorizadas = sum(
+        1 for item in personas
+        if item["autorizacion"] and item["autorizacion"]["autorizada"]
+    )
     por_comida = {}
     por_menu = {}
     for item in personas:
@@ -426,26 +502,15 @@ def obtener_detalle_pedido(request_id, usuario):
         menu = item["tipo_menu"]
         por_comida.setdefault(comida["id"], {**comida, "cantidad": 0})["cantidad"] += 1
         por_menu.setdefault(menu["id"], {**menu, "cantidad": 0})["cantidad"] += 1
-    return {
-        "id": pedido.id,
-        "fecha_pedido": pedido.fecha_pedido.isoformat(),
-        "programacion_id": pedido.programacion_id,
-        "sector": {"id": sector.id, "nombre": sector.nombre},
-        "usuario_id": pedido.usuario_id,
-        "estado": {"id": estado.id, "nombre": estado.nombre.strip().lower()},
-        "motivo_rechazo": pedido.motivo_rechazo,
-        "cantidades_pedidas": {"total": pedidas, "por_comida": list(por_comida.values()), "por_tipo_menu": list(por_menu.values())},
-        "cantidades_autorizadas": {"total": autorizadas} if any(item["autorizacion"] for item in personas) else None,
-        "personas": personas,
-    }, 200
+    return len(personas), autorizadas, por_comida, por_menu
 
 
 def generar_fechas(periodicidad: str, fecha_inicio: date, fecha_fin: date):
     """Expande un rango inclusivo según periodicidad."""
     if periodicidad == "diaria":
         paso = timedelta(days=1)
-    elif periodicidad == "semanal":
-        paso = timedelta(days=7)
+    elif periodicidad in {"semanal", "mensual"}:
+        paso = timedelta(days=1)
     elif periodicidad == "mensual":
         fechas = []
         indice = 0
@@ -524,6 +589,21 @@ def modificar_pedido(request_id, datos_entrada, usuario):
         if queries.pedido_tiene_historial(pedido.id):
             _rechazar("No se puede modificar un pedido con historial.", 409)
         personas, errores = validar_reemplazo_pedido(datos_entrada)
+        if (
+            isinstance(datos_entrada, dict)
+            and "fecha_modificacion" in datos_entrada
+        ):
+            version, error_version = validar_version_pedido(datos_entrada)
+            errores.update(error_version)
+            if version is not None and not _misma_version(
+                pedido.fecha_modificacion, version
+            ):
+                _rechazar(
+                    "El pedido cambió mientras lo editabas. "
+                    "Revisá los datos actualizados.",
+                    409,
+                    {"fecha_modificacion": _iso(pedido.fecha_modificacion)},
+                )
         if errores:
             return _respuesta_error("Datos invalidos.", 400, errores)
         comidas_solicitadas = _personas_por_comida(personas)
@@ -559,8 +639,12 @@ def modificar_pedido(request_id, datos_entrada, usuario):
         return {"error": "Ocurrio un error interno al modificar el pedido."}, 500
 
 
-def delete_pedido(request_id, usuario):
-    """Elimina logicamente un pedido confirmado sin historial."""
+def delete_pedido(request_id, usuario, alcance="serie"):
+    """Elimina logicamente un pedido o toda su programacion sin historial.
+
+    Con ``alcance="dia"`` retira solo ese pedido aunque pertenezca a una
+    programación; por defecto retira la programación completa.
+    """
     try:
         sector = _obtener_sector(usuario.id)
         pedido = queries.obtener_pedido_por_id(request_id, bloquear=True)
@@ -568,17 +652,32 @@ def delete_pedido(request_id, usuario):
             return {"error": "El pedido no existe."}, 404
         if pedido.sector_id != sector.id:
             return {"error": "El pedido no pertenece a tu sector."}, 403
-        if pedido.Estado.nombre.strip().casefold() != "confirmado":
+        pedidos = [pedido]
+        if pedido.programacion_id and alcance == "serie":
+            pedidos = db.session.scalars(
+                select(Pedido)
+                .where(
+                    Pedido.programacion_id == pedido.programacion_id,
+                    Pedido.sector_id == sector.id,
+                    Pedido.fecha_eliminacion.is_(None),
+                )
+                .with_for_update()
+            ).all()
+        if any(item.Estado.nombre.strip().casefold() != "confirmado" for item in pedidos):
             return {"error": "Solo se pueden eliminar pedidos confirmados."}, 409
-        if _validar_fechas_disponibles([pedido.fecha_pedido]):
+        if _validar_fechas_disponibles([item.fecha_pedido for item in pedidos]):
             return {"error": "El pedido ya superó el horario de corte."}, 409
-        if queries.pedido_tiene_historial(pedido.id):
+        if any(queries.pedido_tiene_historial(item.id) for item in pedidos):
             return {"error": "No se puede eliminar un pedido con historial."}, 409
-        for solicitud in queries.obtener_solicitudes_por_pedido(pedido.id):
-            solicitud.delete()
-        pedido.delete()
+        for item in pedidos:
+            for solicitud in queries.obtener_solicitudes_por_pedido(item.id):
+                solicitud.delete()
+            item.delete()
         db.session.commit()
         return {"message": "Pedido eliminado correctamente."}, 200
+    except _ErrorPedido as error:
+        db.session.rollback()
+        return _respuesta_error(error.mensaje, error.estado, error.errores)
     except Exception:
         db.session.rollback()
         _LOGGER.exception("Error al eliminar el pedido %s", request_id)

@@ -59,7 +59,7 @@ const router = useRouter()
 const ROLES = ['Jefes de Servicio', 'Servicio de Alimentación', 'Sector Comedor']
 
 async function redirigirSegunRol(rol: Rol) {
-  const destino = route.query.redirect
+  const destino = auth.consumirRutaDestino() ?? route.query.redirect
   const ruta =
     typeof destino === 'string' && destino.startsWith('/') && !destino.startsWith('//')
       ? destino

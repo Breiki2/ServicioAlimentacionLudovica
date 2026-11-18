@@ -1,6 +1,40 @@
-# Estado del portal (Etapa 2) — 16/11/2026
+# Estado del portal (Etapa 2) — 17/11/2026
 
 Resumen acumulado del portal Vue y su integración con la API. Las secciones históricas de abajo conservan el contexto de las tareas anteriores; el estado vigente se agrega por HU.
+
+## Avance HU-18 y HU-19 — modificar y eliminar un pedido confirmado (18/11/2026)
+
+- El detalle (`DetallePedidoModal.vue`) muestra los días de una serie periódica y permite abrir cada uno. Se edita y elimina **un día por vez**.
+- Los botones "Editar" y "Eliminar" aparecen solo si la API informa `modificable` (confirmado, antes del corte y sin historial); si no, se muestra un aviso de solo lectura.
+- `EditarPedidoModal.vue` (nuevo) permite marcar comidas por persona y agregar personal fijo o residentes. Al guardar muestra el detalle con la condición Regular/Excepción recalculada. Ante un 409 por cambio concurrente avisa y recarga; un conflicto de personas (residente pedido en otro sector) se muestra sin perder la edición.
+- Eliminar un día pide confirmación (`alert-dialog`) y usa `DELETE /api/requests/{id}?alcance=dia`. El botón "Cancelar pedido" del listado sigue retirando toda la serie.
+- Contrato en `admin/docs/api-pedidos-detalle.md`. Verificación: 10 pruebas backend nuevas y `npm run build` aprobados. No se probó en navegador ni contra PostgreSQL.
+
+## Avance HU-14 y HU-17 — consulta y periodicidad de pedidos (Jefe de Servicio)
+
+- **HU-17 (Consulta de pedidos e históricos):**
+  - Implementado `ListadoPedidos.vue` con filtros combinables por rango de fechas (desde/hasta), tipo de comida, tipo de menú y estado (`confirmado`, `autorizado`, `rechazado`).
+  - Muestra tarjetas de pedidos con fecha, estado (`EstadoPedido`), badge si es periódico, totales y desglose por comida.
+  - Implementado `DetallePedidoModal.vue` accesible con desglose nominativo de personas y viandas, motivo de rechazo visible si fue rechazado, y visualización clara de cantidades autorizadas como solo lectura.
+  - Permite cancelar pedidos en estado `confirmado` antes del horario de corte, con confirmación previa e interacción bloqueada durante el envío.
+- **HU-14 (Periodicidad y fechas en carga de pedidos):**
+  - Implementado `FormularioPedido.vue` con soporte para periodicidad diaria, semanal y mensual.
+  - Permite exclusión de días específicos (francos/feriados) dentro del período.
+  - Consulta y muestra el horario de corte (`stores/config.ts`) y valida que no se carguen pedidos pasados ni con corte vencido.
+  - Muestra los cupos del sector vs. solicitudes en tiempo real indicando visualmente las viandas que van a Excepción.
+  - Manejo del error 409 por fechas con pedidos existentes informando las fechas en conflicto.
+- **Estructura y refactor:**
+  - `PedidosView.vue` unificado con sistema de pestañas accesibles (`Histórico de Pedidos`, `Nuevo Pedido`, `Personal del Sector`).
+  - Gestión de fichas de personal modularizada en `PersonalSector.vue` conservando la funcionalidad previa sin regresiones.
+- **Verificación:** `npm run build` (`vue-tsc --build` y Vite) verificado y aprobado sin errores.
+
+## Avance HU-30, HU-31 y HU-32 — Kiosco de entregas (17/11/2026)
+
+- **Horarios continuos 24h en backend:** `DEFAULT_HORARIOS_COMIDA` (`06:00–11:00`, `11:00–15:00`, `15:00–19:00`, `19:00–06:00`), `seed.py` y `validar_configuracion` ahora exigen continuidad cíclica de las cuatro comidas sin huecos ni solapamientos.
+- **Turno y selector de momento de comida (`HU-32`):** `KioscoView.vue` calcula el turno en curso desde `GET /api/configuration` (`horarios_comida`, soportando rangos nocturnos) y ofrece cuatro pestañas (`Desayuno`, `Almuerzo`, `Merienda`, `Cena`) con la comida actual seleccionada por defecto (`En curso`). Las otras tres pestañas permiten consultar las solicitudes de esa comida del día en modo solo lectura (sin selección ni registro de entregas).
+- **Consulta paginada por comida y filtros (`HU-30`, `HU-31`):** Cada pestaña, búsqueda o cambio de página realiza una única consulta paginada contra `GET /api/authorized-meals` filtrando por `tipo_comida_id` (y `solo_pendientes=true` por defecto en la pestaña operable, con opción `Incluir entregadas`, o al filtrar por sector). Permite buscar por DNI con `TecladoNumericoDni.vue` (`0–9`, `Borrar`, `Limpiar`, `Buscar`, controles `>= 56 × 56 px`, validación de 7–8 dígitos sin cero inicial que bloquea consultas inválidas), por nombre/apellido y por sector, con paginación (`Anterior`, `Página X de Y`, `Siguiente`) y selección múltiple en la página actual.
+- **Tarjetas y retiro (`HU-32` + `POST /api/deliveries`):** Cada tarjeta muestra solo datos de identificación (`Apellido, Nombre`, `DNI`, `Sector`) y el estado de la comida de la pestaña (`Pendiente` o `Entregada`) mediante color, ícono y texto. Solo se pueden seleccionar y entregar solicitudes pendientes de la pestaña operable (`En curso`). El diálogo de retiro permite responsable incluido o tercero (en retiros grupales), muestra resumen previo, registra contra `POST /api/deliveries`, detalla conflictos `409` por persona/comida recargando datos y vuelve a la búsqueda tras confirmar.
+- **Verificación:** `node src/modules/entrega/kiosco.test.mjs` aprobado; `npm run build` (`vue-tsc --build` + Vite) aprobado; backend `pytest` en `tests/web/test_comidas_autorizadas_api.py`, `tests/web/test_entregas_contrato_etapa2.py`, `tests/web/test_api_seguridad.py` y `tests/core/test_seed_esquema_actual.py`. Pendiente verificación visual en navegador con API real/PostgreSQL.
 
 ## Avance HU-36 — actividad del turno
 
@@ -12,6 +46,13 @@ Resumen acumulado del portal Vue y su integración con la API. Las secciones his
 - Verificación: `npm run build` pasó con `vue-tsc` y Vite.
 
 ## Endpoints de la API
+
+## Correcciones HU-14/HU-17
+
+- El formulario de pedidos conserva el límite mínimo de la fecha de fin según la fecha de inicio y corrige el valor inválido al editar el rango.
+- Se ajustaron textos de cupos, menú, horario de corte y pestañas para el tema oscuro.
+- El detalle muestra periodicidad, período, días incluidos y fechas excluidas; los totales de una programación agrupan todas sus fechas.
+- La compilación del portal pasó con `npm.cmd run build`.
 
 ### Conectados (se llaman hoy desde la app)
 - `GET /api/configuration`: se llama al iniciar la app (`stores/config.ts`) y ahora es público.

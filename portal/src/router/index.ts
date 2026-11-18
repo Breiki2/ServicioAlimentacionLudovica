@@ -97,13 +97,19 @@ const router = createRouter({
           component: () => import('@/modules/entrega/views/KioscoView.vue'),
           meta: { roles: [ROL_SECTOR_COMEDOR], titulo: 'Entrega de comidas' },
         },
+        {
+          path: 'retiro',
+          name: 'kiosco-retiro',
+          component: () => import('@/modules/entrega/views/KioscoRetiroView.vue'),
+          meta: { roles: [ROL_SECTOR_COMEDOR], titulo: 'Confirmar retiro' },
+        },
       ],
     },
     {
       path: '/:ruta(.*)*',
       name: 'no-encontrado',
       component: () => import('@/views/NoEncontradoView.vue'),
-      meta: { publica: true, titulo: 'Página no encontrada' },
+      meta: { titulo: 'Página no encontrada' },
     },
   ],
 })
@@ -124,8 +130,13 @@ router.beforeEach(async (to) => {
 
   if (to.meta.publica) return true
 
+  const irALogin = () => {
+    if (to.name !== 'no-encontrado') auth.rutaDestino = to.fullPath
+    return { name: 'login' }
+  }
+
   if (!auth.autenticado) {
-    return { name: 'login', query: { redirect: to.fullPath } }
+    return irALogin()
   }
 
   const usuario = await auth.cargarUsuario().catch(() => null)
@@ -134,7 +145,7 @@ router.beforeEach(async (to) => {
     if (config.mensajeMantenimiento) {
       return { name: 'mantenimiento', query: { redirect: to.fullPath } }
     }
-    if (!auth.autenticado) return { name: 'login', query: { redirect: to.fullPath } }
+    if (!auth.autenticado) return irALogin()
     return false // error de red/500: el cliente HTTP ya mostró el aviso
   }
 

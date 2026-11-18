@@ -8,7 +8,8 @@ export const listarPedidos = (params?: Parametros) => http.get('/requests', { pa
 export const obtenerPedido = (id: number) => http.get(`/requests/${id}`)
 export const crearPedido = (cuerpo: unknown) => http.post('/requests', cuerpo)
 export const modificarPedido = (id: number, cuerpo: unknown) => http.put(`/requests/${id}`, cuerpo)
-export const eliminarPedido = (id: number) => http.delete(`/requests/${id}`)
+// Sin parámetros borra toda la programación; con { alcance: 'dia' }, solo ese pedido.
+export const eliminarPedido = (id: number, params?: Parametros) => http.delete(`/requests/${id}`, { params })
 
 export const listarPersonalDelSector = (sectorId: number) =>
   http.get(`/sectors/${sectorId}/personnel`)
@@ -20,5 +21,6 @@ export const eliminarPersonal = (id: number) => http.delete(`/personnel/${id}`)
 
 export const listarCupos = (params?: Parametros) => http.get('/quotas', { params })
 export const listarTiposMenu = () => http.get('/menu-types')
+export const listarTiposComida = () => http.get('/meal-types')
 export const listarTiposPersonal = () => http.get('/personnel-types')
 export const resumenPedidos = (params?: Parametros) => http.get('/summaries/requests', { params })

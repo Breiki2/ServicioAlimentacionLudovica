@@ -189,10 +189,11 @@ Esta regla no autoriza cambios ajenos a la tarea ni reinicios de base de datos s
 
 ## Regla de trabajo: consulta del grafo de conocimiento (graphify)
 
-El repositorio cuenta con un grafo de conocimiento estructurado en `graphify-out/` (`graph.json`, `graph.html`, `GRAPH_REPORT.md`).
+El repositorio mantiene localmente un grafo de conocimiento en `graphify-out/` (`graph.json`, `graph.html`, `GRAPH_REPORT.md`). Los artefactos generados están ignorados y no deben stagearse ni commitearse.
 
 1. **Consulta antes de explorar:** Ante cualquier duda o tarea sobre arquitectura, flujos entre módulos, dependencias o trazabilidad de modelos, el agente **debe consultar primero el grafo** mediante `graphify query "<pregunta>"` (o `graphify path "<A>" "<B>"`, `graphify explain "<nodo>"`, o inspeccionando `graphify-out/graph.json` y `graphify-out/GRAPH_REPORT.md`), antes de hacer búsquedas masivas (`grep`/`find`) o lecturas archivo por archivo a ciegas.
-2. **Actualización incremental:** Al finalizar modificaciones no triviales en el código o modelos, el agente debe ejecutar `graphify update .` (o valerse del hook `post-commit` instalado) para mantener el grafo sincronizado sin costo de tokens.
+2. **Actualización incremental:** Al finalizar modificaciones no triviales en el código o modelos, el agente puede ejecutar `graphify update .` (o dejar que el hook `post-commit` lo reconstruya) para mantener el grafo local sincronizado sin costo de tokens.
+3. **Solo local:** Nunca agregar ni incluir archivos de `graphify-out/` en un commit. El hook únicamente actualiza estos artefactos; no crea commits.
 
 ## Regla de trabajo: frontend con shadcn-vue y Tailwind CSS
 
@@ -218,6 +219,14 @@ El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vu
 - Se agregaron pruebas focalizadas en `admin/tests/web/test_pedidos_contrato_etapa2.py`, `admin/tests/web/test_entregas_contrato_etapa2.py` y `admin/tests/web/pedidos_fixture.py`. La suite actual pasa: **218 pruebas aprobadas** y 22 avisos preexistentes de `Result.tuples()` en consultas de sectores.
 
 ## Informe del estado actual y pendientes — revisión 16/11/2026
+
+### HU-30, HU-31 y HU-32 — Kiosco de entregas y horarios continuos 24h — 17/11/2026
+
+Se implementó la vista principal del kiosco (`portal/src/modules/entrega/views/KioscoView.vue`), el teclado numérico táctil (`portal/src/modules/entrega/components/TecladoNumericoDni.vue`), la lógica de turnos/validaciones/agrupación (`portal/src/modules/entrega/kiosco.ts`) y los métodos de sectores/comidas en `portal/src/modules/entrega/services/entregaService.ts`. En el backend se actualizaron `DEFAULT_HORARIOS_COMIDA` (`06:00–11:00`, `11:00–15:00`, `15:00–19:00`, `19:00–06:00`), `admin/src/core/seed.py` y `validar_configuracion` (`admin/src/core/configuracion/validators.py`) para exigir cobertura continua de 24 horas sin huecos ni solapamientos entre comidas.
+
+El kiosco calcula el turno actual con los horarios de `GET /api/configuration`, permite avanzar manualmente un solo turno por encima del calculado sin opción de retroceder, lista inicialmente al personal con comidas pendientes del turno activo, habilita búsqueda por DNI (con teclado propio `>= 56 × 56 px`, `inputmode="none"` y validación de 7–8 dígitos sin cero inicial que evita consultar si es inválido), por nombre/apellido y por sector (filtrando personas con pendientes y selección múltiple), muestra solo identificación (`Apellido, Nombre`, `DNI`, `Sector`) y las cuatro comidas del día con menú y estado (`Pendiente`, `Entregada`, `No autorizada`) mediante texto, ícono y color, impide seleccionar comidas no autorizadas o de otros turnos, e incluye confirmación de retiro con responsable incluido o tercero contra `POST /api/deliveries` y manejo de `409` por persona/comida.
+
+Verificación ejecutada: `node src/modules/entrega/kiosco.test.mjs` aprobado; `npm run build` (`vue-tsc --build` + Vite) aprobado; suite backend `.venv/bin/pytest -q -p no:cacheprovider` en SQLite con **349 pruebas aprobadas** y 22 avisos preexistentes de `Result.tuples()`. Contrastado en alcance parcial de Etapa 2 con `CRI-01`, `CRI-02`, `CRI-03`, `CRI-04`, `CRI-05`, `CRI-15`, `CRI-16`, `CRI-17`, `CRI-33`, `CRI-34`, `CRI-35`, `CRI-36`, `CRI-37` y `CRI-43` (sin certificación integral del módulo ni de `CRI-38` healthcheck/inactividad). No se ejecutaron pruebas de navegador contra API real/PostgreSQL ni se reevaluó `my_database`.
 
 ### HU Reportes — exportación CSV y reintento — 17/11/2026
 

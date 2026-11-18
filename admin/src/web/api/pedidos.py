@@ -10,7 +10,10 @@ from core.pedidos.services import (
     obtener_pedidos,
     delete_pedido,
 )
-from core.pedidos.validators import validar_filtros_pedidos
+from core.pedidos.validators import (
+    validar_alcance_eliminacion,
+    validar_filtros_pedidos,
+)
 from web.api_decorators import roles_required
 
 
@@ -59,6 +62,9 @@ def update_pedido(request_id):
 @pedidos_bp.delete("/<int:request_id>")
 @roles_required(ROL_JEFE_SERVICIO)
 def soft_delete_pedido(request_id):
-    """Elimina un pedido del sector del Jefe autenticado."""
-    resultado,status = delete_pedido(request_id, g.current_user)
+    """Elimina un pedido (o su serie) del sector del Jefe autenticado."""
+    alcance, errores = validar_alcance_eliminacion(request.args)
+    if errores:
+        return jsonify({"error": "Datos invalidos.", "errores": errores}), 400
+    resultado, status = delete_pedido(request_id, g.current_user, alcance)
     return jsonify(resultado), status

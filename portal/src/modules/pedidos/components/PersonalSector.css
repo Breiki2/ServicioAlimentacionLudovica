@@ -1,0 +1,62 @@
+.gestion-personal .gestion-personal { display: grid; gap: 20px; }
+.gestion-personal .personal-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.gestion-personal .personal-header > button { align-self: center; transform: translateY(-12px); }
+.gestion-personal .listado-titulo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(150px, .9fr); align-items: end; gap: 20px; }
+.gestion-personal .personal-header h2 { font-size: var(--text-heading-md); margin: 0; }
+.gestion-personal .ayuda { margin: 6px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.gestion-personal .ceja { margin: 0 0 6px; color: var(--color-musgo-gris); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.gestion-personal .panel { display: grid; gap: 20px; padding: 24px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-hueso); }
+.gestion-personal .listado h3, .gestion-personal .formulario-panel h3 { font-size: var(--text-heading-sm); margin: 0; }
+.gestion-personal .control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
+.gestion-personal .formulario { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.gestion-personal .campo { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.gestion-personal .busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.gestion-personal .boton-limpiar { padding-inline: 10px; }
+.gestion-personal .error-campo, .gestion-personal .error-general { margin: 0; color: var(--color-error); font-size: var(--text-body-sm); }
+.gestion-personal .error-general { grid-column: 1 / -1; }
+.gestion-personal .acciones-formulario { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
+.gestion-personal .personas { display: grid; gap: 10px; }
+.gestion-personal .persona { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 20px; padding: 16px 18px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote); }
+.gestion-personal .identidad { display: flex; align-items: center; justify-self: start; gap: 14px; min-width: 0; }
+.gestion-personal .iniciales { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: var(--color-rocio); color: var(--color-bosque); font-weight: 700; text-transform: uppercase; }
+.gestion-personal .identidad h4 { margin: 0; color: var(--color-tinta); font-size: 16px; letter-spacing: 0; }
+.gestion-personal .identidad p { margin: 4px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.gestion-personal .tipo-personal { display: inline-flex; margin-top: 6px; padding: 3px 10px; border-radius: var(--radius-pills); font-size: var(--text-caption); font-weight: 700; }
+.gestion-personal .tipo-personal--fijo { background: var(--color-niebla-menta); color: var(--color-bosque); }
+.gestion-personal .tipo-personal--residente { background: var(--color-rocio); color: var(--color-bosque); }
+.gestion-personal .solo-consulta { display: inline-block; justify-self: end; color: var(--color-musgo-gris); font-size: var(--text-body-sm); text-align: right; }
+.gestion-personal .menu-persona { display: grid; justify-items: center; gap: 5px; text-align: center; }
+.gestion-personal .etiqueta { color: var(--color-musgo-gris); font-size: var(--text-caption); }
+.gestion-personal .menu { padding: 5px 12px; border-radius: var(--radius-pills); background: color-mix(in srgb, var(--color-salvia) 50%, transparent); color: #0a2e2c; font-size: var(--text-body-sm); }
+.gestion-personal .acciones-persona { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.gestion-personal .acciones-registro { min-width: 0; justify-self: stretch; }
+.gestion-personal .acciones-persona button, .gestion-personal .confirmacion button, .gestion-personal .paginacion button { min-height: 44px; }
+.gestion-personal .confirmacion { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-cards); background: var(--color-brote); text-align: right; }
+.gestion-personal .confirmacion p { margin: 0; }
+.gestion-personal .confirmacion-acciones { display: flex; flex-wrap: nowrap; gap: 4px; }
+.gestion-personal .boton-confirmar-retiro, .gestion-personal .boton-cancelar-retiro { padding-inline: 8px; font-size: var(--text-caption); }
+.gestion-personal .actualizando { margin: 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.gestion-personal .paginacion { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding-top: 12px; }
+.gestion-personal .aviso { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.gestion-personal .error { color: var(--color-error); }
+.gestion-personal .mensaje-exito { margin: 0; color: var(--color-success); }
+.gestion-personal .error-operacion { margin: 0; color: var(--color-error); }
+.gestion-personal .filtro-tipo { width: 100%; max-width: 180px; justify-self: end; }
+.gestion-personal .listado-titulo > div:first-child { min-width: 0; }
+@media (max-width: 767px) {
+.gestion-personal .personal-header { align-items: stretch; flex-direction: column; }
+.gestion-personal .personal-header > button { width: 100%; }
+.gestion-personal .listado-titulo { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.gestion-personal .filtro-tipo { max-width: none; }
+.gestion-personal .panel { padding: 18px; }
+.gestion-personal .formulario { grid-template-columns: 1fr; }
+.gestion-personal .acciones-formulario { display: grid; grid-template-columns: 1fr 1fr; }
+.gestion-personal .acciones-formulario button { min-height: 48px; }
+.gestion-personal .persona { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.gestion-personal .confirmacion { grid-template-columns: minmax(0, 1fr) auto; }
+.gestion-personal .confirmacion p { font-size: var(--text-caption); }
+.gestion-personal .boton-confirmar-retiro, .gestion-personal .boton-cancelar-retiro { padding-inline: 6px; font-size: 11px; }
+.gestion-personal .menu-persona { grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+.gestion-personal .acciones-persona > button { flex: 1; min-height: 48px; }
+}
+

@@ -13,3 +13,5 @@ export const listarEntregas = (params?: Parametros) => http.get('/deliveries', {
 export const obtenerEntrega = (id: number) => http.get(`/deliveries/${id}`)
 export const resumenEntregas = (params?: Parametros) =>
   http.get('/deliveries/summary', { params })
+export const listarSectores = (params?: Parametros) => http.get('/sectors', { params })
+export const listarTiposComida = () => http.get('/meal-types')

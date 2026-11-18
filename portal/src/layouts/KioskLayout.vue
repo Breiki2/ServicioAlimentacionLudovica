@@ -1,20 +1,49 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RouterView } from 'vue-router'
+import { RouterView, useRouter } from 'vue-router'
 
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import ActividadTurno from '@/modules/entrega/components/ActividadTurno.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
 
 const actividadAbierta = ref(false)
+const confirmarCierre = ref(false)
+const cerrandoSesion = ref(false)
+
+async function cerrarSesion(): Promise<void> {
+  if (cerrandoSesion.value) return
+  cerrandoSesion.value = true
+  try {
+    await auth.logout()
+  } catch {
+    // La sesión local se limpia aunque falle la revocación remota.
+  } finally {
+    confirmarCierre.value = false
+    await router.push({ name: 'login' })
+    cerrandoSesion.value = false
+  }
+}
 </script>
 
 <template>
-  <div class="kiosco">
+  <div class="kiosco bg-[var(--color-hueso)] text-[var(--color-tinta)] dark:bg-[#091312]">
     <div class="kiosco__controles">
       <ThemeToggle />
       <button
         type="button"
-        class="kiosco__actividad"
+        class="kiosco__actividad border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] focus-visible:border-[var(--color-ludovica)] focus-visible:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
         aria-label="Ver actividad del turno"
         @click="actividadAbierta = true"
       >
@@ -24,7 +53,47 @@ const actividadAbierta = ref(false)
     <main class="kiosco__contenido">
       <RouterView />
     </main>
-    <ActividadTurno :abierto="actividadAbierta" @cerrar="actividadAbierta = false" />
+    <ActividadTurno :abierto="actividadAbierta" @cerrar="actividadAbierta = false" @cerrar-sesion="confirmarCierre = true" />
+
+    <AlertDialog
+      :open="confirmarCierre"
+      @update:open="(abierto) => { if (!abierto && !cerrandoSesion) confirmarCierre = false }"
+    >
+      <AlertDialogContent
+        class="border border-[var(--color-plata)] bg-[var(--color-hueso)] p-6 text-[var(--color-tinta)] dark:border-[#2e4a47]"
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle class="text-[length:var(--text-heading-sm)] font-bold text-[var(--color-bosque)]">
+            ¿Cerrar sesión?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="text-[var(--color-musgo-gris)]">
+            Se cerrará la sesión del turno actual.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter class="mx-0 mb-0 border-0 bg-transparent p-0 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="touch"
+            class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:hover:bg-[#2d504b]"
+            :disabled="cerrandoSesion"
+            @click="confirmarCierre = false"
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="touch"
+            class="min-w-12 touch-manipulation font-bold"
+            :disabled="cerrandoSesion"
+            @click="cerrarSesion"
+          >
+            {{ cerrandoSesion ? 'Cerrando…' : 'Cerrar sesión' }}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 </template>
 
@@ -33,38 +102,46 @@ const actividadAbierta = ref(false)
   position: relative;
   min-height: 100vh;
   min-height: 100dvh;
-  background-color: var(--color-pino);
-  color: #fafcfb;
 }
 
 .kiosco__contenido {
   min-height: inherit;
   display: flex;
   flex-direction: column;
-  padding: 24px 16px;
+  padding: 12px 20px;
 }
 
 .kiosco__controles {
   position: absolute;
   top: 12px;
-  right: 12px;
+  right: 20px;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.kiosco__actividad {
-  min-height: var(--kiosk-target);
-  padding: 0 14px;
-  border: 1px solid rgb(255 255 255 / 25%);
-  border-radius: var(--radius-pills);
-  background: transparent;
-  color: var(--color-salvia);
-  cursor: pointer;
+@media (max-width: 767px) {
+  .kiosco__contenido {
+    padding: 12px;
+  }
+
+  .kiosco__controles {
+    right: 12px;
+  }
 }
 
-.kiosco__actividad:hover,
-.kiosco__actividad:focus-visible {
-  background: rgb(255 255 255 / 12%);
+.kiosco__actividad,
+.kiosco__logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--kiosk-target);
+  padding: 0 14px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: var(--radius-pills);
+  font-weight: 600;
+  cursor: pointer;
 }
 </style>

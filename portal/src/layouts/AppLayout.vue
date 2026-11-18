@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, RouterView, useRouter } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import {
   ROL_JEFE_SERVICIO,
@@ -13,10 +13,13 @@ import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
 // Ocultar opciones es solo visual: los permisos los controlan los guards y la API.
 const OPCIONES: { to: string; texto: string; roles: Rol[] }[] = [
-  { to: '/pedidos', texto: 'Pedidos', roles: [ROL_JEFE_SERVICIO] },
+  { to: '/pedidos?seccion=historico', texto: 'Histórico', roles: [ROL_JEFE_SERVICIO] },
+  { to: '/pedidos?seccion=nuevo', texto: 'Nuevo pedido', roles: [ROL_JEFE_SERVICIO] },
+  { to: '/pedidos?seccion=personal', texto: 'Personal', roles: [ROL_JEFE_SERVICIO] },
   { to: '/autorizacion', texto: 'Autorización', roles: [ROL_SERVICIO_ALIMENTACION] },
   { to: '/reportes', texto: 'Reportes', roles: [ROL_SERVICIO_ALIMENTACION] },
 ]
@@ -52,7 +55,7 @@ async function cerrarSesion(): Promise<void> {
             :key="opcion.to"
             :to="opcion.to"
             class="menu__enlace"
-            active-class="menu__enlace--activo"
+            :class="{ 'menu__enlace--activo': opcion.to.startsWith('/pedidos?') ? route.path === '/pedidos' && (route.query.seccion || 'historico') === opcion.to.split('=')[1] : route.path.startsWith(opcion.to) }"
           >
             {{ opcion.texto }}
           </RouterLink>
@@ -90,7 +93,7 @@ async function cerrarSesion(): Promise<void> {
 }
 
 .barra {
-  background-color: var(--color-pino);
+  background-color: var(--color-navbar);
   color: #fafcfb;
 }
 
@@ -156,9 +159,16 @@ async function cerrarSesion(): Promise<void> {
 
 .cuenta__datos {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   text-align: right;
   line-height: 1.3;
+}
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .menu { order: 3; flex: 1 0 100%; }
+  .cuenta { min-width: 0; }
 }
 
 .cuenta__nombre {
@@ -177,6 +187,10 @@ async function cerrarSesion(): Promise<void> {
   color: inherit;
 }
 
+.boton--fantasma:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 .contenido {
   flex: 1;
   padding-block: 32px;
@@ -189,13 +203,16 @@ async function cerrarSesion(): Promise<void> {
     inset: auto 0 0;
     z-index: 40;
     justify-content: space-around;
-    background-color: var(--color-pino);
+    background-color: var(--color-navbar);
     border-top: 1px solid rgb(255 255 255 / 12%);
   }
 
   .menu__enlace {
     flex: 1;
     justify-content: center;
+    padding-inline: 4px;
+    font-size: var(--text-caption);
+    text-align: center;
     border-bottom: 0;
     border-top: 2px solid transparent;
   }
@@ -207,11 +224,14 @@ async function cerrarSesion(): Promise<void> {
   /* Nombre, rol y sector siguen visibles (requisito), en una segunda fila. */
   .cuenta {
     width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 
   .cuenta__datos {
     min-width: 0;
+    flex: 1 1 100%;
     text-align: left;
   }
 

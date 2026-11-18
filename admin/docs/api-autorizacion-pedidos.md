@@ -26,6 +26,7 @@
 - **Salida 200:** el detalle actualizado del pedido, con su versión nueva.
 - **Errores:**
   - 400 si falta `fecha_modificacion` o es inválida, si las decisiones están mal formadas, si falta la decisión de alguna solicitud o si se incluyen solicitudes ajenas al pedido.
+  - 400 con `errores.solicitudes` si ninguna decisión es `autorizada: true`, tanto al autorizar como al corregir: dejar todo sin autorizar equivaldría a un rechazo total sin el motivo obligatorio. Para no autorizar nada se usa `POST /api/authorizations/{id}/reject`; un pedido ya autorizado debe conservar al menos una comida autorizada.
   - 401 sin token; 403 para otros roles; 404 si el pedido no existe.
   - 409 si el pedido fue rechazado, es de un día anterior o (al corregir) ya tiene comidas entregadas. El estado del pedido se evalúa antes que el cuerpo. El 409 de la Etapa 1 por pedido ya autorizado deja de aplicarse.
   - 409 si `fecha_modificacion` no coincide con la actual (otro usuario o el Jefe modificó el pedido después de abrirlo). La respuesta incluye la `fecha_modificacion` vigente y no se registra ninguna decisión.

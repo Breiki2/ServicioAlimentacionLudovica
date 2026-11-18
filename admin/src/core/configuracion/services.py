@@ -53,10 +53,8 @@ def obtener_elementos_por_pagina() -> int:
     Returns:
         int: Cantidad de elementos por pagina configurada.
     """
-    configuracion = queries.get_configuracion()
-    if configuracion is None:
-        return PAGE_SIZE_DEFAULT
-    return configuracion.elementos_por_pagina
+    por_pagina = queries.get_elementos_por_pagina()
+    return PAGE_SIZE_DEFAULT if por_pagina is None else por_pagina
 
 
 def serializar_configuracion(configuracion: Configuracion | None = None) -> dict:
@@ -135,7 +133,7 @@ def estado_mantenimiento() -> tuple[bool, str]:
         tuple[bool, str]: (modo activo, mensaje configurado). Si la
         configuración todavía no existe, el modo se considera inactivo.
     """
-    configuracion = queries.get_configuracion()
+    configuracion = queries.get_estado_mantenimiento()
     if configuracion is None:
         return MAINTENANCE_MODE_DEFAULT, MAINTENANCE_MESSAGE_DEFAULT
-    return configuracion.modo_mantenimiento, configuracion.mensaje_mantenimiento
+    return configuracion

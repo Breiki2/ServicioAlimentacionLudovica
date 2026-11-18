@@ -28,7 +28,7 @@ const actual = computed(() =>
 <style scoped>
 .estado { display: inline-flex; align-items: center; gap: 6px; margin: 2px 8px 2px 0; padding: 4px 10px; border-radius: var(--radius-pills); font-size: var(--text-body-sm); font-weight: 600; }
 .estado svg { width: 16px; height: 16px; }
-.estado--pendiente { background: var(--color-ambar); color: var(--color-pino); }
+.estado--pendiente { background: var(--color-ambar); color: #a65300; }
 .estado--autorizado { background: var(--color-menta-palida); color: var(--color-success); }
 .estado--rechazado { border: 1px solid var(--color-error); color: var(--color-error); }
 .estado--lectura { border: 1px solid var(--color-piedra); color: var(--color-musgo-gris); }
