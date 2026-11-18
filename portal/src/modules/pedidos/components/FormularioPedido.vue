@@ -53,6 +53,19 @@ const excluidos = ref<string[]>([])
 
 // Selección de comensales y viandas: Map<person_id, Set<comida_nombre_lower>>
 const seleccion = ref<Record<number, Record<string, boolean>>>({})
+const busquedaPersonal = ref('')
+const mostrarResidentes = ref(false)
+const personasDelTipo = computed(() => personas.value.filter((p) => (p.tipo_personal.nombre.trim().toLocaleLowerCase() === 'residente') === mostrarResidentes.value))
+const comidaAsignadaATodos = (nombre: string) => personasDelTipo.value.length > 0 && personasDelTipo.value.every((p) => seleccion.value[p.id]?.[nombre.toLowerCase()])
+
+const personasFiltradas = computed(() => {
+  const termino = busquedaPersonal.value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
+  if (!termino) return personasDelTipo.value
+  return personasDelTipo.value.filter((persona) =>
+    `${persona.nombre} ${persona.apellido} ${persona.apellido} ${persona.nombre} ${persona.dni}`
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().includes(termino),
+  )
+})
 
 const horaCorte = computed(() => configStore.configuracion?.hora_corte_pedidos ?? '18:00:00')
 
@@ -63,6 +76,21 @@ const fechaMinima = computed(() => {
 })
 
 const fechaMinimaRango = computed(() => new Date().toISOString().slice(0, 10))
+
+function fechaVisible(fecha: string) {
+  const [anio, mes, dia] = fecha.split('-')
+  return dia && mes && anio ? `${dia}/${mes}/${anio}` : fecha
+}
+
+function fechaEditable(fecha: string) {
+  const [anio, mes, dia] = fecha.split('-')
+  return dia && mes && anio ? `${dia}/${mes}/${anio}` : ''
+}
+
+function fechaISO(fecha: string) {
+  const match = fecha.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
+}
 
 function actualizarFechaFinMensual() {
   if (periodicidad.value !== 'mensual' || !fechaInicio.value) return
@@ -82,11 +110,12 @@ async function cargarDatos() {
   errorGeneral.value = ''
   try {
     const [persResp, comidasResp, cuposResp] = await Promise.all([
-      buscarPersonal({ estado: 'activo', per_page: 100 }),
+      buscarPersonal({ estado: 'activo', page: 1 }),
       listarTiposComida(),
       listarCupos(),
     ])
-    personas.value = persResp.data.personnel ?? []
+    const restantes = await Promise.all(Array.from({ length: Math.max(0, persResp.data.paginacion.total_paginas - 1) }, (_, i) => buscarPersonal({ estado: 'activo', page: i + 2 })))
+    personas.value = [...(persResp.data.personnel ?? []), ...restantes.flatMap((respuesta) => respuesta.data.personnel ?? [])]
     comidas.value = comidasResp.data ?? []
 
     // Inicializar mapa de cupos
@@ -130,15 +159,16 @@ async function cargarDatos() {
 // Acciones masivas
 function seleccionarComidaParaTodos(nombreComida: string, valor: boolean) {
   const c = nombreComida.toLowerCase()
-  for (const p of personas.value) {
+  for (const p of personasDelTipo.value) {
     const mapa = seleccion.value[p.id] ?? {}
     mapa[c] = valor
     seleccion.value[p.id] = mapa
   }
 }
 
-function seleccionarTodasParaPersona(personaId: number, valor: boolean) {
+function seleccionarTodasParaPersona(personaId: number) {
   if (!seleccion.value[personaId]) seleccion.value[personaId] = {}
+  const valor = !comidas.value.every((com) => seleccion.value[personaId]?.[com.nombre.toLowerCase()])
   for (const com of comidas.value) {
     seleccion.value[personaId][com.nombre.toLowerCase()] = valor
   }
@@ -324,9 +354,9 @@ watch(periodicidad, () => {
       </div>
     </div>
 
-    <!-- Selección de Periodicidad y Fechas -->
+    <div class="configuracion-pedido">
     <section class="panel seccion-fechas" aria-labelledby="fechas-titulo">
-      <h3 id="fechas-titulo">1. Periodicidad y Fechas</h3>
+      <h3 id="fechas-titulo">Periodicidad y fechas</h3>
 
       <div class="periodicidad-radios">
         <label class="radio-label">
@@ -346,21 +376,21 @@ watch(periodicidad, () => {
       <div class="fechas-campos">
         <div v-if="periodicidad === 'diaria'" class="campo">
           <Label for="fecha-unica">Fecha de entrega</Label>
-          <Input id="fecha-unica" v-model="fechaUnica" type="date" :min="fechaMinima" class="control" />
+          <Input id="fecha-unica" :model-value="fechaEditable(fechaUnica)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaUnica = fechaISO(String($event))" />
         </div>
         <template v-else>
           <div v-if="periodicidad !== 'mensual'" class="campo">
             <Label for="fecha-inicio">Fecha de inicio</Label>
-            <Input id="fecha-inicio" v-model="fechaInicio" type="date" :min="fechaMinimaRango" class="control" @input="onFechaInicioChange" />
+            <Input id="fecha-inicio" :model-value="fechaEditable(fechaInicio)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaInicio = fechaISO(String($event)); onFechaInicioChange()" />
           </div>
           <div v-if="periodicidad !== 'mensual'" class="campo">
             <Label for="fecha-fin">Fecha de fin</Label>
-            <Input id="fecha-fin" v-model="fechaFin" type="date" :min="fechaInicio || fechaMinima" class="control" @input="onFechaInicioChange" />
+            <Input id="fecha-fin" :model-value="fechaEditable(fechaFin)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaFin = fechaISO(String($event)); onFechaInicioChange()" />
           </div>
           <template v-else>
             <div class="campo">
               <Label for="fecha-inicio-mensual">Fecha de inicio</Label>
-              <Input id="fecha-inicio-mensual" v-model="fechaInicio" type="date" :min="fechaMinimaRango" class="control" @input="actualizarFechaFinMensual" />
+              <Input id="fecha-inicio-mensual" :model-value="fechaEditable(fechaInicio)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="fechaInicio = fechaISO(String($event)); actualizarFechaFinMensual()" />
             </div>
             <div class="campo">
               <Label for="cantidad-meses">Cantidad de meses</Label>
@@ -368,7 +398,7 @@ watch(periodicidad, () => {
             </div>
             <div class="campo">
               <Label for="fecha-fin-mensual">Fecha de fin calculada</Label>
-              <Input id="fecha-fin-mensual" :model-value="fechaFin" type="date" class="control" readonly aria-readonly="true" />
+              <Input id="fecha-fin-mensual" :model-value="fechaVisible(fechaFin)" type="text" class="control" readonly aria-readonly="true" />
             </div>
           </template>
         </template>
@@ -378,12 +408,12 @@ watch(periodicidad, () => {
       <div v-if="periodicidad !== 'diaria'" class="exclusiones-bloque">
         <Label for="dia-excluir">Excluir días puntuales (francos, feriados)</Label>
         <div class="exclusiones-input">
-          <Input id="dia-excluir" v-model="diaExcluir" type="date" class="control" />
+        <Input id="dia-excluir" :model-value="fechaEditable(diaExcluir)" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" class="control" @update:model-value="diaExcluir = fechaISO(String($event))" />
           <Button variant="outline" type="button" @click="agregarExcluido">Excluir fecha</Button>
         </div>
         <div v-if="excluidos.length" class="excluidos-chips">
           <span v-for="f in excluidos" :key="f" class="chip-excluido">
-            {{ f }}
+            {{ fechaVisible(f) }}
             <button type="button" aria-label="Quitar" @click="quitarExcluido(f)">&times;</button>
           </span>
         </div>
@@ -392,7 +422,7 @@ watch(periodicidad, () => {
 
     <!-- Resumen de Cupos y Totales -->
     <section class="panel seccion-cupos" aria-labelledby="cupos-titulo">
-      <h3 id="cupos-titulo">2. Cupos del Sector y Totales Solicitados</h3>
+      <h3 id="cupos-titulo">Cupos del sector y totales solicitados</h3>
       <div class="cupos-grid">
         <div v-for="com in comidas" :key="com.id" class="cupo-tarjeta">
           <div class="cupo-nombre">{{ com.nombre }}</div>
@@ -417,24 +447,40 @@ watch(periodicidad, () => {
         <span v-for="(cantidad, menu) in totalesPorMenu" :key="menu">{{ menu }}: {{ cantidad }}</span>
       </div>
     </section>
+    </div>
 
     <!-- Selección de Comensales y Comidas -->
+    <div class="asignacion-encabezado">
+      <h3 id="personas-titulo" class="titulo-personas">Asignación de viandas</h3>
+      <div class="acciones-finales">
+        <Button variant="red" size="touch" type="button" :disabled="guardando" @click="emit('cancelar')">Cancelar</Button>
+        <Button variant="create" size="touch" type="button" :disabled="guardando || cargando" @click="enviarPedido">
+          {{ guardando ? 'Registrando…' : 'Crear pedido' }}
+        </Button>
+      </div>
+    </div>
     <section class="panel seccion-personas" aria-labelledby="personas-titulo">
       <div class="personas-header">
-        <h3 id="personas-titulo">3. Asignación de Viandas</h3>
-        <div class="acciones-masivas-global">
-          <span class="ayuda">Asignar comida a todos:</span>
-          <div class="botones-masivos">
-            <Button
-              v-for="com in comidas"
-              :key="com.id"
-              variant="outline"
-              size="sm"
-              type="button"
-              @click="seleccionarComidaParaTodos(com.nombre, true)"
-            >
-              + {{ com.nombre }}
-            </Button>
+        <div class="personas-herramientas">
+          <div class="campo busqueda-pedido" role="search">
+            <Label for="buscar-personal-pedido">Buscar personal</Label>
+            <div class="busqueda-controles"><Input id="buscar-personal-pedido" v-model="busquedaPersonal" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" /><Button variant="blue" size="touch" class="boton-limpiar" type="button" :disabled="!busquedaPersonal" @click="busquedaPersonal = ''">Limpiar</Button></div>
+          </div>
+          <Button variant="blue" size="touch" type="button" :aria-pressed="mostrarResidentes" @click="mostrarResidentes = !mostrarResidentes">{{ mostrarResidentes ? 'Ver personal fijo' : 'Ver residentes' }}</Button>
+          <div class="acciones-masivas-global">
+            <span class="ayuda">Asignar comida a todos:</span>
+            <div class="botones-masivos">
+              <Button
+                v-for="com in comidas"
+                :key="com.id"
+                :class="`comida-${com.nombre.toLowerCase()}`"
+                size="touch"
+                type="button"
+                @click="seleccionarComidaParaTodos(com.nombre, !comidaAsignadaATodos(com.nombre))"
+              >
+                {{ comidaAsignadaATodos(com.nombre) ? '−' : '+' }} {{ com.nombre }}
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -444,6 +490,11 @@ watch(periodicidad, () => {
         v-else-if="!personas.length"
         titulo="No hay personal activo"
         descripcion="No se encontraron personas asignadas a tu sector."
+      />
+      <EstadoVacio
+        v-else-if="!personasFiltradas.length"
+        titulo="Sin coincidencias"
+        descripcion="No hay personas que coincidan con el nombre, apellido o DNI ingresado."
       />
       <div v-else class="tabla-personas-wrapper">
         <table class="tabla-asignacion">
@@ -458,7 +509,7 @@ watch(periodicidad, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in personas" :key="p.id" :class="{ 'fila-excepcion': comidas.some((com) => personaEsExcepcion(p, com)) }">
+            <tr v-for="p in personasFiltradas" :key="p.id" :class="{ 'fila-excepcion': comidas.some((com) => personaEsExcepcion(p, com)) }">
               <td>
                 <div class="persona-col">
                   <strong>{{ p.apellido }}, {{ p.nombre }}</strong>
@@ -479,7 +530,7 @@ watch(periodicidad, () => {
                 <span v-if="personaEsExcepcion(p, com)" class="marca-excepcion">Excepción prevista</span>
               </td>
               <td>
-                <Button variant="ghost" size="sm" type="button" @click="seleccionarTodasParaPersona(p.id, true)">
+                <Button variant="blue" size="sm" type="button" @click="seleccionarTodasParaPersona(p.id)">
                   Todas
                 </Button>
               </td>
@@ -503,14 +554,6 @@ watch(periodicidad, () => {
 
 
     <!-- Botonera de Envío -->
-    <div class="acciones-finales">
-      <Button variant="outline" type="button" :disabled="guardando" @click="emit('cancelar')">
-        Cancelar
-      </Button>
-      <Button class="accion" type="button" :disabled="guardando || cargando" @click="enviarPedido">
-        {{ guardando ? 'Registrando pedido…' : 'Confirmar Pedido' }}
-      </Button>
-    </div>
   </div>
 </template>
 
@@ -540,8 +583,13 @@ watch(periodicidad, () => {
 }
 .panel h3 { font-size: var(--text-heading-sm); margin: 0; color: var(--color-tinta); }
 
-.periodicidad-radios { display: flex; gap: 24px; }
-.radio-label { display: flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
+.configuracion-pedido { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.seccion-fechas, .seccion-cupos { align-content: start; min-width: 0; }
+.periodicidad-radios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.radio-label { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px; border: 1px solid var(--color-plata); border-radius: var(--radius-inputs); background: var(--color-brote); color: var(--color-tinta); font-weight: 500; cursor: pointer; }
+.radio-label:has(input:checked) { border-color: var(--color-ludovica); background: color-mix(in srgb, var(--color-ludovica) 15%, var(--color-hueso)); }
+.radio-label:has(input:focus-visible) { outline: 2px solid var(--color-menta); outline-offset: 2px; }
+.radio-label input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .fechas-campos { display: flex; flex-wrap: wrap; gap: 16px; }
 .campo { display: grid; gap: 6px; flex: 1; min-width: 200px; }
 .control { min-height: 44px; border-color: var(--color-piedra); }
@@ -554,8 +602,8 @@ watch(periodicidad, () => {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  background: #fee2e2;
-  color: #991b1b;
+  background: color-mix(in srgb, var(--color-error) 14%, var(--color-hueso));
+  color: var(--color-error);
   border-radius: var(--radius-pills);
   font-size: 12px;
   font-weight: 600;
@@ -568,7 +616,7 @@ watch(periodicidad, () => {
   font-weight: bold;
 }
 
-.cupos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.cupos-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .cupo-tarjeta {
   padding: 12px;
   background: var(--color-brote);
@@ -579,11 +627,12 @@ watch(periodicidad, () => {
 }
 .cupo-nombre { font-weight: 700; color: var(--color-tinta); font-size: 14px; text-transform: capitalize; }
 .cupo-valores { display: flex; justify-content: space-between; font-size: 12px; color: var(--color-tinta); }
+.cupo-valores { flex-wrap: wrap; gap: 4px 8px; }
 .aviso-excepcion {
   font-size: 11px;
   font-weight: 700;
-  color: #b45309;
-  background: #fef3c7;
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 16%, var(--color-hueso));
   padding: 2px 6px;
   border-radius: var(--radius-pills);
   text-align: center;
@@ -601,8 +650,17 @@ watch(periodicidad, () => {
 .aclaracion-api { margin: 0; color: var(--color-musgo-gris); font-size: var(--text-caption); font-style: italic; }
 
 .personas-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
-.acciones-masivas-global { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.botones-masivos { display: flex; gap: 6px; }
+.personas-herramientas { display: flex; align-items: end; justify-content: flex-start; flex: 1; gap: 16px; flex-wrap: wrap; }
+.titulo-personas { margin: 0 0 -8px; font-size: var(--text-body); }
+.asignacion-encabezado { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+.titulo-personas { justify-self: start; }
+.asignacion-encabezado .acciones-finales { grid-column: 2; grid-row: 1; }
+.busqueda-pedido { flex: 1 1 280px; max-width: 460px; }
+.busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.boton-limpiar { padding-inline: 10px; }
+.acciones-masivas-global { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.acciones-masivas-global .ayuda { margin: 0; text-align: center; }
+.botones-masivos { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 
 .tabla-personas-wrapper { border: 1px solid var(--color-plata); border-radius: var(--radius-cards); overflow-x: auto; }
 .tabla-asignacion { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-body-sm); }
@@ -610,15 +668,15 @@ watch(periodicidad, () => {
 .tabla-asignacion th { background: var(--color-brote); font-weight: 600; }
 .th-comida, .td-check { text-align: center; }
 .checkbox-comida { width: 18px; height: 18px; cursor: pointer; accent-color: var(--color-ludovica); }
-.fila-excepcion { background: color-mix(in srgb, var(--color-ambar) 10%, transparent); }
+.fila-excepcion { background: color-mix(in srgb, var(--color-warning) 10%, var(--color-hueso)); }
 .marca-excepcion { display: block; margin-top: 3px; color: var(--color-warning); font-size: 10px; font-weight: 700; }
 .persona-col { display: grid; }
 .persona-sub { font-size: 11px; color: var(--color-musgo-gris); }
-.menu-tag { padding: 2px 8px; border-radius: var(--radius-pills); background: var(--color-niebla-menta); color: var(--color-tinta); font-size: 11px; font-weight: 600; }
+.menu-tag { padding: 5px 12px; border-radius: var(--radius-pills); background: color-mix(in srgb, var(--color-salvia) 50%, transparent); color: #0a2e2c; font-size: var(--text-body-sm); font-weight: 600; }
 
 .alerta-conflicto {
   padding: 16px;
-  background: #fdf2f2;
+  background: color-mix(in srgb, var(--color-error) 10%, var(--color-hueso));
   border-left: 4px solid var(--color-error);
   border-radius: 4px;
 }
@@ -626,12 +684,19 @@ watch(periodicidad, () => {
 .ayuda-conflicto { margin: 6px 0 0; font-size: 12px; color: var(--color-musgo-gris); }
 .error-operacion { color: var(--color-error); margin: 0; font-weight: 500; }
 
-.acciones-finales { display: flex; justify-content: flex-end; gap: 12px; }
-.accion { min-height: 48px; background: var(--color-ludovica); color: var(--color-hueso); }
+.acciones-finales { display: flex; justify-content: center; gap: 12px; }
 
 @media (max-width: 767px) {
+  .asignacion-encabezado { grid-template-columns: 1fr; justify-items: center; }
+  .asignacion-encabezado .acciones-finales { grid-column: 1; grid-row: 2; flex-wrap: wrap; }
+  .titulo-personas { justify-self: start; }
+}
+
+@media (max-width: 767px) {
+  .configuracion-pedido { grid-template-columns: minmax(0, 1fr); }
   .encabezado { flex-direction: column; align-items: stretch; }
   .corte-info { text-align: left; }
-  .personas-header { flex-direction: column; align-items: stretch; }
+  .personas-header, .personas-herramientas { flex-direction: column; align-items: stretch; }
+  .busqueda-pedido { max-width: none; }
 }
 </style>

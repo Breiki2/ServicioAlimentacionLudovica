@@ -8,9 +8,11 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
+        default: 'bg-[var(--color-pizarra)]/40 hover:bg-[var(--color-pizarra)]/60 text-gray-100 dark:bg-[var(--color-pizarra)]/60 dark:hover:bg-[var(--color-pizarra)]/80 ',
         blue: 'bg-[var(--color-navbar)]/80 hover:bg-[var(--color-navbar)] text-gray-100 dark:bg-[var(--color-pizarra)] dark:hover:bg-[var(--color-pizarra)]/40 ',
         red: 'bg-[#b42318]/80 text-gray-100 hover:bg-[#b42318] dark:bg-[#b42318] dark:hover:bg-[#b42318]/70',
+        verde: 'bg-[var(--color-success)] text-gray-100 hover:bg-[var(--color-success)]/80 dark:bg-[var(--color-success)]/40 dark:hover:bg-[var(--color-success)]/70',
+        create: 'border-2 border-[var(--color-navbar)] bg-[var(--color-navbar)]/5 font-extrabold text-[var(--color-pino)] hover:bg-[var(--color-success)]/20 dark:border-[var(--color-menta)] dark:bg-[var(--color-navbar)] dark:text-[var(--color-menta)] dark:hover:bg-[var(--color-niebla-menta)]',
         outline: 'border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost: 'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
