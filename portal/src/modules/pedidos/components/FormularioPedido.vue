@@ -41,6 +41,9 @@ const cargando = ref(true)
 const guardando = ref(false)
 const errorGeneral = ref('')
 const fechasEnConflicto = ref<string[]>([])
+const paso = ref<'edicion' | 'revision' | 'resultado'>('edicion')
+const payloadPendiente = ref<any | null>(null)
+const resultadoCreacion = ref<any | null>(null)
 
 // Formulario de periodicidad
 const periodicidad = ref<'diaria' | 'semanal' | 'mensual'>('diaria')
@@ -308,16 +311,28 @@ async function enviarPedido() {
     }
   }
 
+  payloadPendiente.value = payload
+  guardando.value = false
+  paso.value = 'revision'
+}
+
+async function confirmarPedido() {
+  if (!payloadPendiente.value || guardando.value) return
+  guardando.value = true
   try {
-    await crearPedido(payload)
+    const respuesta = await crearPedido(payloadPendiente.value)
+    resultadoCreacion.value = respuesta.data
+    paso.value = 'resultado'
     toast.exito('Pedido registrado correctamente.')
-    emit('creado')
   } catch (error: any) {
     const data = error.response?.data
     if (error.response?.status === 409 && data?.errores?.fechas) {
       fechasEnConflicto.value = data.errores.fechas
       errorGeneral.value = 'Ya existen pedidos registrados para las fechas indicadas.'
       toast.error('Conflicto: ya existen pedidos registrados para algunas de las fechas seleccionadas.')
+    } else if (error.response?.status === 409 && data?.errores?.conflictos) {
+      errorGeneral.value = 'Hay personas con la misma comida asignada desde otro sector.'
+      toast.error('No se puede confirmar: hay residentes asignados desde otro sector.')
     } else {
       const msg = data?.error || 'La API no confirmó el registro. Revisá el Histórico de Pedidos antes de volver a enviarlo.'
       errorGeneral.value = msg
@@ -328,6 +343,15 @@ async function enviarPedido() {
   }
 }
 
+function volverAEditar() {
+  guardando.value = false
+  paso.value = 'edicion'
+}
+
+function irAlHistorico() {
+  emit('creado')
+}
+
 onMounted(cargarDatos)
 watch(periodicidad, () => {
   if (periodicidad.value === 'mensual') actualizarFechaFinMensual()
@@ -336,6 +360,7 @@ watch(periodicidad, () => {
 
 <template>
   <div class="formulario-pedido">
+    <div v-if="paso === 'edicion'">
     <div class="encabezado">
       <div>
         <h2>Carga de Nuevo Pedido</h2>
@@ -548,12 +573,21 @@ watch(periodicidad, () => {
     </div>
 
 
-    <!-- Botonera de Envío -->
+    </div>
+    <section v-else-if="paso === 'revision'" class="panel revision-pedido">
+      <h2>Revisá tu pedido antes de confirmarlo</h2>
+      <p class="ayuda">Se registrará un pedido por cada fecha incluida. Las fechas excluidas no se cargarán.</p>
+      <dl class="revision-meta"><div><dt>Periodicidad</dt><dd>{{ payloadPendiente?.periodicidad }}</dd></div><div><dt>Período</dt><dd>{{ fechaVisible(payloadPendiente?.fecha ?? payloadPendiente?.fecha_inicio) }}<template v-if="payloadPendiente?.fecha_fin"> al {{ fechaVisible(payloadPendiente.fecha_fin) }}</template></dd></div><div v-if="excluidos.length"><dt>Fechas excluidas</dt><dd>{{ excluidos.map(fechaVisible).join(', ') }}</dd></div></dl>
+      <div v-if="fechasEnConflicto.length || errorGeneral" class="alerta-conflicto"><strong>{{ errorGeneral || 'Hay fechas que ya tienen pedidos.' }}</strong><ul v-if="fechasEnConflicto.length"><li v-for="fecha in fechasEnConflicto" :key="fecha">{{ fechaVisible(fecha) }}</li></ul><p>Volvé a editar la programación para quitar o revisar los conflictos.</p><Button variant="outline" size="touch" type="button" @click="emit('creado')">Abrir histórico</Button></div>
+      <div class="revision-resumen"><div v-for="persona in personas.filter((p) => payloadPendiente?.personas?.some((item: any) => item.person_id === p.id))" :key="persona.id" class="revision-persona"><strong>{{ persona.apellido }}, {{ persona.nombre }}</strong><span>{{ payloadPendiente.personas.find((item: any) => item.person_id === persona.id)?.comidas.join(', ') }}</span></div></div>
+      <div class="acciones-finales"><Button variant="red" size="touch" type="button" @click="volverAEditar">Volver a editar</Button><Button variant="create" size="touch" type="button" :disabled="guardando" @click="confirmarPedido">{{ guardando ? 'Confirmando…' : 'Confirmar pedido' }}</Button></div>
+    </section>
+    <section v-else class="panel resultado-pedido"><h2>Pedido registrado correctamente</h2><p class="ayuda">Condición asignada por comida</p><div v-for="pedido in resultadoCreacion?.pedidos ?? []" :key="pedido.id" class="resultado-fecha"><strong>{{ fechaVisible(pedido.fecha) }}</strong><span v-for="solicitud in pedido.solicitudes ?? []" :key="solicitud.id" class="chip-condicion" :class="solicitud.clasificacion">{{ solicitud.tipo_comida?.nombre }}: {{ solicitud.clasificacion }}</span></div><div class="acciones-finales"><Button variant="create" size="touch" type="button" @click="irAlHistorico">Ir al histórico</Button></div></section>
   </div>
 </template>
 
 <style scoped>
-.formulario-pedido { display: grid; gap: 20px; }
+.formulario-pedido { position: relative; display: grid; gap: 28px; }
 .encabezado { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .encabezado h2 { font-size: var(--text-heading-md); margin: 0; }
 .ayuda { margin: 6px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
@@ -578,7 +612,7 @@ watch(periodicidad, () => {
 }
 .panel h3 { font-size: var(--text-heading-sm); margin: 0; color: var(--color-tinta); }
 
-.configuracion-pedido { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.configuracion-pedido { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: stretch; margin-top: 15px; }
 .seccion-fechas, .seccion-cupos { align-content: start; min-width: 0; }
 .periodicidad-radios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .radio-label { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px; border: 1px solid var(--color-plata); border-radius: var(--radius-inputs); background: var(--color-brote); color: var(--color-tinta); font-weight: 500; cursor: pointer; }
@@ -649,8 +683,10 @@ watch(periodicidad, () => {
 .titulo-personas { margin: 0 0 -8px; font-size: var(--text-body); }
 .asignacion-encabezado { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
 .titulo-personas { justify-self: start; }
-.asignacion-encabezado .acciones-finales { grid-column: 2; grid-row: 1; }
+.asignacion-encabezado { margin-top: 17px; }
+.asignacion-encabezado .acciones-finales { position: absolute; top: 0; right: 200px; grid-column: 2; grid-row: 1; }
 .busqueda-pedido { flex: 1 1 280px; max-width: 460px; }
+.seccion-personas { margin-top: 25px; }
 .busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .boton-limpiar { padding-inline: 10px; }
 .acciones-masivas-global { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -680,10 +716,25 @@ watch(periodicidad, () => {
 .error-operacion { color: var(--color-error); margin: 0; font-weight: 500; }
 
 .acciones-finales { display: flex; justify-content: center; gap: 12px; }
+.asignacion-encabezado .acciones-finales button:first-child { background: #7f1d2d; color: #fff7fa; border-color: #3c0617; }
+.asignacion-encabezado .acciones-finales button:last-child { background: #207272; color: #ffffff; border-color: #647777; }
+.revision-pedido, .resultado-pedido { max-width: 900px; margin: 0 auto; }
+.revision-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; }
+.revision-meta div, .revision-persona, .resultado-fecha { padding: 12px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote); }
+.revision-meta dt { color: var(--color-musgo-gris); font-size: var(--text-caption); }
+.revision-meta dd { margin: 4px 0 0; color: var(--color-tinta); font-weight: 700; }
+.revision-resumen { display: grid; gap: 8px; max-height: 320px; overflow: auto; }
+.revision-persona { display: flex; justify-content: space-between; gap: 16px; color: var(--color-tinta); }
+.revision-persona span { color: var(--color-musgo-gris); }
+.resultado-pedido { display: grid; gap: 14px; }
+.resultado-fecha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--color-tinta); }
+.chip-condicion { padding: 4px 8px; border-radius: var(--radius-pills); font-size: var(--text-caption); font-weight: 700; }
+.chip-condicion.regular { background: var(--color-rocio); color: var(--color-success); }
+.chip-condicion.excepcion { background: color-mix(in srgb, var(--color-warning) 18%, var(--color-hueso)); color: var(--color-warning); }
 
 @media (max-width: 767px) {
   .asignacion-encabezado { grid-template-columns: 1fr; justify-items: center; }
-  .asignacion-encabezado .acciones-finales { grid-column: 1; grid-row: 2; flex-wrap: wrap; }
+  .asignacion-encabezado .acciones-finales { position: static; grid-column: 1; grid-row: 2; flex-wrap: wrap; }
   .titulo-personas { justify-self: start; }
 }
 
@@ -693,5 +744,7 @@ watch(periodicidad, () => {
   .corte-info { text-align: left; }
   .personas-header, .personas-herramientas { flex-direction: column; align-items: stretch; }
   .busqueda-pedido { max-width: none; }
+  .revision-meta { grid-template-columns: 1fr; }
+  .revision-persona { flex-direction: column; gap: 4px; }
 }
 </style>
