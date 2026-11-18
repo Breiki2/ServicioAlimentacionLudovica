@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, RouterView, useRouter } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import {
   ROL_JEFE_SERVICIO,
@@ -13,10 +13,13 @@ import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 
 // Ocultar opciones es solo visual: los permisos los controlan los guards y la API.
 const OPCIONES: { to: string; texto: string; roles: Rol[] }[] = [
-  { to: '/pedidos', texto: 'Pedidos', roles: [ROL_JEFE_SERVICIO] },
+  { to: '/pedidos?seccion=historico', texto: 'Histórico', roles: [ROL_JEFE_SERVICIO] },
+  { to: '/pedidos?seccion=nuevo', texto: 'Nuevo pedido', roles: [ROL_JEFE_SERVICIO] },
+  { to: '/pedidos?seccion=personal', texto: 'Personal', roles: [ROL_JEFE_SERVICIO] },
   { to: '/autorizacion', texto: 'Autorización', roles: [ROL_SERVICIO_ALIMENTACION] },
   { to: '/reportes', texto: 'Reportes', roles: [ROL_SERVICIO_ALIMENTACION] },
 ]
@@ -52,7 +55,7 @@ async function cerrarSesion(): Promise<void> {
             :key="opcion.to"
             :to="opcion.to"
             class="menu__enlace"
-            active-class="menu__enlace--activo"
+            :class="{ 'menu__enlace--activo': opcion.to.startsWith('/pedidos?') ? route.path === '/pedidos' && (route.query.seccion || 'historico') === opcion.to.split('=')[1] : route.path.startsWith(opcion.to) }"
           >
             {{ opcion.texto }}
           </RouterLink>
@@ -207,6 +210,9 @@ async function cerrarSesion(): Promise<void> {
   .menu__enlace {
     flex: 1;
     justify-content: center;
+    padding-inline: 4px;
+    font-size: var(--text-caption);
+    text-align: center;
     border-bottom: 0;
     border-top: 2px solid transparent;
   }

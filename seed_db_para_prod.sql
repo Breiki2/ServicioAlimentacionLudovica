@@ -376,71 +376,544 @@ SELECT pg_catalog.setval('public.tipos_personal_id_seq', COALESCE((SELECT MAX(id
 SELECT pg_catalog.setval('public.users_id_seq', COALESCE((SELECT MAX(id) FROM public.users), 1), (SELECT COUNT(*) > 0 FROM public.users));
 
 -- =============================================================================
--- 3. Carga idempotente de catálogos, personal y circuito de comidas (seed-db)
 -- =============================================================================
+-- 3. Carga idempotente de catálogos, personal y circuito de comidas (seed-db)
+--    Equivalente SQL de admin/src/core/seed.py (fechas relativas a CURRENT_DATE)
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION pg_temp._seed_generar_fechas(
+    p_periodicidad text,
+    p_inicio date,
+    p_fin date
+) RETURNS date[]
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_fechas date[] := ARRAY[]::date[];
+    v_actual date := p_inicio;
+    v_meses integer := 0;
+    v_dia_obj integer := EXTRACT(DAY FROM p_inicio)::integer;
+    v_base date;
+    v_ultimo_dia integer;
+BEGIN
+    IF p_fin < p_inicio THEN
+        RETURN v_fechas;
+    END IF;
+    IF p_periodicidad = 'diaria' THEN
+        WHILE v_actual <= p_fin LOOP
+            v_fechas := array_append(v_fechas, v_actual);
+            v_actual := v_actual + 1;
+        END LOOP;
+    ELSIF p_periodicidad = 'semanal' THEN
+        WHILE v_actual <= p_fin LOOP
+            v_fechas := array_append(v_fechas, v_actual);
+            v_actual := v_actual + 7;
+        END LOOP;
+    ELSE
+        -- mensual: conserva el día objetivo o el último día del mes
+        WHILE v_actual <= p_fin LOOP
+            v_fechas := array_append(v_fechas, v_actual);
+            v_meses := v_meses + 1;
+            v_base := (date_trunc('month', p_inicio)::date + (v_meses || ' month')::interval)::date;
+            v_ultimo_dia := EXTRACT(DAY FROM (date_trunc('month', v_base) + interval '1 month - 1 day'))::integer;
+            v_actual := v_base + (LEAST(v_dia_obj, v_ultimo_dia) - 1);
+        END LOOP;
+    END IF;
+    RETURN v_fechas;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION pg_temp._seed_instante_en_ventana(
+    p_inicio timestamp without time zone,
+    p_fin timestamp without time zone,
+    p_pos integer,
+    p_total integer
+) RETURNS timestamp without time zone
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_seg integer;
+    v_desp integer;
+BEGIN
+    IF p_fin <= p_inicio OR p_total <= 0 THEN
+        RETURN p_fin;
+    END IF;
+    v_seg := FLOOR(EXTRACT(EPOCH FROM (p_fin - p_inicio)))::integer;
+    v_desp := (v_seg * (p_pos + 1)) / (p_total + 1);
+    RETURN p_inicio + (v_desp || ' seconds')::interval;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION pg_temp._seed_ventana_dia_pasado(
+    p_dia date,
+    p_comida text,
+    p_horarios jsonb
+) RETURNS TABLE(v_ini timestamp without time zone, v_fin timestamp without time zone)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_turno text := lower(p_comida);
+    v_h_ini time := (p_horarios->v_turno->>'inicio')::time;
+    v_h_fin time := (p_horarios->v_turno->>'fin')::time;
+BEGIN
+    v_ini := p_dia + v_h_ini;
+    IF v_h_fin > v_h_ini THEN
+        v_fin := (p_dia + v_h_fin) - interval '1 minute';
+    ELSE
+        v_fin := p_dia + time '23:30:00';
+    END IF;
+    IF v_fin < v_ini THEN
+        v_fin := v_ini;
+    END IF;
+    RETURN NEXT;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION pg_temp._seed_registrar_entrega(
+    p_sol_ids integer[],
+    p_instante timestamp without time zone,
+    p_resp_personal_id integer,
+    p_tercero_dni text,
+    p_tercero_nombre text,
+    p_tercero_apellido text,
+    p_operador_email text
+) RETURNS integer
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_comedor_id integer;
+    v_comedor_activo boolean;
+    v_comedor_elim timestamp with time zone;
+    v_dni_resp text;
+    v_nom_resp text;
+    v_ape_resp text;
+    v_pers_resp_id integer;
+    v_pers_estado boolean;
+    v_pers_elim timestamp with time zone;
+    v_entrega_id integer;
+    v_sid integer;
+BEGIN
+    IF p_sol_ids IS NULL OR COALESCE(array_length(p_sol_ids, 1), 0) = 0 THEN
+        RETURN 0;
+    END IF;
+    SELECT id, activo, fecha_eliminacion
+    INTO v_comedor_id, v_comedor_activo, v_comedor_elim
+    FROM public.users WHERE lower(email) = lower(p_operador_email) LIMIT 1;
+    IF v_comedor_id IS NULL OR NOT v_comedor_activo OR v_comedor_elim IS NOT NULL THEN
+        RETURN 0;
+    END IF;
+
+    IF p_resp_personal_id IS NOT NULL THEN
+        SELECT dni::text, nombre, apellido, estado, fecha_eliminacion
+        INTO v_dni_resp, v_nom_resp, v_ape_resp, v_pers_estado, v_pers_elim
+        FROM public.personal WHERE id = p_resp_personal_id;
+        IF NOT FOUND OR NOT v_pers_estado OR v_pers_elim IS NOT NULL THEN
+            RETURN 0;
+        END IF;
+        v_pers_resp_id := p_resp_personal_id;
+    ELSIF p_tercero_dni IS NOT NULL THEN
+        v_dni_resp := p_tercero_dni;
+        v_nom_resp := p_tercero_nombre;
+        v_ape_resp := p_tercero_apellido;
+        v_pers_resp_id := NULL;
+    ELSE
+        RETURN 0;
+    END IF;
+
+    INSERT INTO public.entregas (
+        fecha, personal_id, responsable_dni, responsable_nombre, responsable_apellido, usuario_id
+    ) VALUES (
+        p_instante, v_pers_resp_id, v_dni_resp, v_nom_resp, v_ape_resp, v_comedor_id
+    ) RETURNING id INTO v_entrega_id;
+
+    FOREACH v_sid IN ARRAY p_sol_ids LOOP
+        UPDATE public.solicitudes SET entrega_id = v_entrega_id WHERE id = v_sid;
+    END LOOP;
+    RETURN 1;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION pg_temp._seed_registrar_pedidos(
+    p_sector_nombre text,
+    p_dias date[],
+    p_comidas_json jsonb,
+    p_estado_pedido text DEFAULT 'Autorizado',
+    p_periodicidad text DEFAULT 'diaria',
+    p_motivo_rechazo text DEFAULT NULL,
+    p_autorizar_mode text DEFAULT 'all',
+    p_instante_aut timestamp without time zone DEFAULT NULL,
+    p_autorizador_email text DEFAULT 'alimentacion@hospital.gob.ar',
+    p_hoy date DEFAULT CURRENT_DATE,
+    p_ahora timestamp without time zone DEFAULT localtimestamp
+) RETURNS integer
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_created integer := 0;
+    v_sector_id integer;
+    v_sector_activo boolean;
+    v_sector_elim timestamp with time zone;
+    v_es_residentes boolean;
+    v_jefe_email text;
+    v_jefe_id integer;
+    v_jefe_activo boolean;
+    v_jefe_elim timestamp with time zone;
+    v_jefe_rol text;
+    v_jefe_sector_ok boolean;
+    v_autorizador_id integer;
+    v_alim_activo boolean;
+    v_alim_elim timestamp with time zone;
+    v_alim_rol text;
+    v_estado_id integer;
+    v_prog_id integer := NULL;
+    v_dia date;
+    v_pedido_id integer;
+    v_comida_nombre text;
+    v_comida_id integer;
+    v_cupo_cant integer;
+    v_items jsonb;
+    v_item jsonb;
+    v_idx integer;
+    v_total integer;
+    v_pers_id integer;
+    v_pers_dni integer;
+    v_pers_tipo text;
+    v_menu_id integer;
+    v_condicion boolean;
+    v_sol_id integer;
+    v_aut boolean;
+    v_inst_aut timestamp without time zone;
+    v_residente_tipo_id integer;
+BEGIN
+    IF p_dias IS NULL OR COALESCE(array_length(p_dias, 1), 0) = 0 THEN
+        RETURN 0;
+    END IF;
+    SELECT id, activo, fecha_eliminacion
+    INTO v_sector_id, v_sector_activo, v_sector_elim
+    FROM public.sectores WHERE lower(nombre) = lower(p_sector_nombre) LIMIT 1;
+    IF v_sector_id IS NULL OR NOT v_sector_activo OR v_sector_elim IS NOT NULL THEN
+        RETURN 0;
+    END IF;
+    v_es_residentes := (p_sector_nombre = 'Residentes');
+
+    v_jefe_email := CASE p_sector_nombre
+        WHEN 'Quirófano' THEN 'jefe.quirofano@hospital.gob.ar'
+        WHEN 'Médicos Internos' THEN 'jefe.internos@hospital.gob.ar'
+        WHEN 'Pediatría' THEN 'jefe.pediatria@hospital.gob.ar'
+        WHEN 'Neurocirugía' THEN 'jefe.neurocirugia@hospital.gob.ar'
+        WHEN 'Laboratorio de Guardia' THEN 'jefe.laboratorio@hospital.gob.ar'
+        WHEN 'Intendencia' THEN 'jefe.intendencia@hospital.gob.ar'
+        WHEN 'Alimentación' THEN 'jefe.alimentacion@hospital.gob.ar'
+        WHEN 'Hemoterapia' THEN 'jefe.hemoterapia@hospital.gob.ar'
+        WHEN 'Rayos' THEN 'jefe.rayos@hospital.gob.ar'
+        WHEN 'Esterilización' THEN 'jefe.esterilizacion@hospital.gob.ar'
+        WHEN 'Mantenimiento' THEN 'jefe.mantenimiento@hospital.gob.ar'
+        ELSE 'alimentacion@hospital.gob.ar'
+    END;
+
+    SELECT u.id, u.activo, u.fecha_eliminacion, r.nombre
+    INTO v_jefe_id, v_jefe_activo, v_jefe_elim, v_jefe_rol
+    FROM public.users u JOIN public.roles r ON r.id = u.rol_id
+    WHERE lower(u.email) = lower(v_jefe_email) LIMIT 1;
+
+    IF v_jefe_id IS NULL OR NOT v_jefe_activo OR v_jefe_elim IS NOT NULL THEN
+        RETURN 0;
+    END IF;
+    IF NOT v_es_residentes THEN
+        SELECT EXISTS (
+            SELECT 1 FROM public.jefes_sector js
+            WHERE js.usuario_id = v_jefe_id AND js.sector_id = v_sector_id
+        ) INTO v_jefe_sector_ok;
+        IF v_jefe_rol <> 'Jefe de Servicio' OR NOT v_jefe_sector_ok THEN
+            RETURN 0;
+        END IF;
+    END IF;
+
+    SELECT u.id, u.activo, u.fecha_eliminacion, r.nombre
+    INTO v_autorizador_id, v_alim_activo, v_alim_elim, v_alim_rol
+    FROM public.users u JOIN public.roles r ON r.id = u.rol_id
+    WHERE lower(u.email) = lower(p_autorizador_email) LIMIT 1;
+
+    IF p_estado_pedido IN ('Autorizado', 'Rechazado') AND (
+        v_autorizador_id IS NULL OR NOT v_alim_activo OR v_alim_elim IS NOT NULL OR v_alim_rol <> 'Servicio de Alimentación'
+    ) THEN
+        RETURN 0;
+    END IF;
+
+    SELECT id INTO v_estado_id FROM public.estados WHERE nombre = p_estado_pedido LIMIT 1;
+    SELECT id INTO v_residente_tipo_id FROM public.tipos_personal WHERE nombre = 'Residente' LIMIT 1;
+
+    IF p_periodicidad <> 'diaria' AND EXISTS (
+        SELECT 1 FROM unnest(p_dias) d
+        WHERE NOT EXISTS (SELECT 1 FROM _seed_pedidos_previos pp WHERE pp.sector_id = v_sector_id AND pp.fecha_pedido = d)
+    ) THEN
+        INSERT INTO public.programaciones_pedidos (
+            periodicidad, fecha_inicio, fecha_fin, sector_id, usuario_id
+        ) VALUES (
+            p_periodicidad, p_dias[1], p_dias[array_length(p_dias, 1)], v_sector_id, v_jefe_id
+        ) RETURNING id INTO v_prog_id;
+        v_created := v_created + 1;
+    END IF;
+
+    FOREACH v_dia IN ARRAY p_dias LOOP
+        IF EXISTS (SELECT 1 FROM _seed_pedidos_previos pp WHERE pp.sector_id = v_sector_id AND pp.fecha_pedido = v_dia) THEN
+            CONTINUE;
+        END IF;
+
+        IF p_instante_aut IS NOT NULL THEN
+            v_inst_aut := p_instante_aut;
+        ELSIF v_dia >= p_hoy THEN
+            v_inst_aut := p_ahora;
+        ELSE
+            v_inst_aut := v_dia + time '06:00:00';
+        END IF;
+
+        INSERT INTO public.pedidos (
+            fecha_pedido, fecha_creacion, fecha_modificacion, fecha_eliminacion,
+            sector_id, usuario_id, estado_id, programacion_id, motivo_rechazo
+        ) VALUES (
+            v_dia,
+            (LEAST(p_ahora, v_dia + time '05:30:00'))::timestamptz,
+            (LEAST(p_ahora, v_dia + time '05:30:00'))::timestamptz,
+            NULL,
+            v_sector_id,
+            v_jefe_id,
+            v_estado_id,
+            v_prog_id,
+            CASE WHEN p_estado_pedido = 'Rechazado' THEN p_motivo_rechazo ELSE NULL END
+        ) RETURNING id INTO v_pedido_id;
+        v_created := v_created + 1;
+
+        INSERT INTO _seed_pedidos_previos (sector_id, fecha_pedido) VALUES (v_sector_id, v_dia);
+
+        FOR v_comida_nombre IN SELECT key FROM jsonb_each(p_comidas_json) LOOP
+            SELECT id INTO v_comida_id FROM public.tipos_comida WHERE nombre = v_comida_nombre LIMIT 1;
+            SELECT cantidad INTO v_cupo_cant FROM public.cupos
+            WHERE sector_id = v_sector_id AND tipo_comida_id = v_comida_id LIMIT 1;
+
+            v_items := p_comidas_json->v_comida_nombre;
+            v_total := jsonb_array_length(v_items);
+            v_idx := 0;
+
+            FOR v_item IN SELECT value FROM jsonb_array_elements(v_items) LOOP
+                v_pers_dni := (v_item->>'dni')::integer;
+                SELECT p.id, tp.nombre, p.tipo_menu_id
+                INTO v_pers_id, v_pers_tipo, v_menu_id
+                FROM public.personal p
+                JOIN public.tipos_personal tp ON tp.id = p.tipo_personal_id
+                WHERE p.dni = v_pers_dni AND p.estado IS TRUE AND p.fecha_eliminacion IS NULL
+                LIMIT 1;
+
+                IF v_pers_id IS NULL THEN
+                    CONTINUE;
+                END IF;
+                IF v_pers_tipo = 'Residente' AND EXISTS (
+                    SELECT 1 FROM _seed_residentes_previos rp
+                    WHERE rp.personal_id = v_pers_id AND rp.fecha = v_dia AND rp.comida = v_comida_nombre
+                ) THEN
+                    CONTINUE;
+                END IF;
+
+                IF v_es_residentes THEN
+                    v_condicion := NULL;
+                ELSE
+                    v_condicion := (v_idx >= COALESCE(v_cupo_cant, 0));
+                END IF;
+
+                SELECT id INTO v_sol_id FROM public.solicitudes
+                WHERE pedido_id = v_pedido_id AND personal_id = v_pers_id AND tipo_comida_id = v_comida_id
+                LIMIT 1;
+
+                IF v_sol_id IS NULL THEN
+                    INSERT INTO public.solicitudes (
+                        estado, fecha_eliminacion, pedido_id, personal_id, tipo_comida_id, tipo_menu_id
+                    ) VALUES (
+                        v_condicion, NULL, v_pedido_id, v_pers_id, v_comida_id,
+                        COALESCE((v_item->>'menu_id')::integer, v_menu_id)
+                    ) RETURNING id INTO v_sol_id;
+                    v_created := v_created + 1;
+                END IF;
+
+                IF v_pers_tipo = 'Residente' THEN
+                    INSERT INTO _seed_residentes_previos (personal_id, fecha, comida)
+                    VALUES (v_pers_id, v_dia, v_comida_nombre)
+                    ON CONFLICT DO NOTHING;
+                END IF;
+
+                v_aut := false;
+                IF p_estado_pedido = 'Autorizado' THEN
+                    IF p_autorizar_mode = 'all' THEN
+                        v_aut := true;
+                    ELSIF p_autorizar_mode = 'quirofano_hoy' THEN
+                        IF v_pers_dni IN (30000001, 30000002, 9123456) THEN
+                            v_aut := true;
+                        ELSIF (v_comida_nombre = 'Merienda' AND v_pers_dni = 30000004)
+                           OR (v_comida_nombre = 'Almuerzo' AND v_pers_dni IN (30000110, 30000111))
+                           OR (v_comida_nombre = 'Desayuno' AND v_pers_dni = 30000112)
+                           OR (v_comida_nombre = 'Cena' AND v_pers_dni = 30000113) THEN
+                            v_aut := false;
+                        ELSE
+                            v_aut := (v_idx < v_total - 2);
+                        END IF;
+                    ELSIF p_autorizar_mode = 'sector_hoy' THEN
+                        v_aut := (v_total <= 9 OR v_idx < v_total - 1);
+                    ELSIF p_autorizar_mode = 'hist_last1' THEN
+                        v_aut := (v_idx < GREATEST(1, v_total - 1));
+                    END IF;
+
+                    INSERT INTO public.autorizaciones (solicitud_id, autorizada, fecha_autorizacion, user_id)
+                    VALUES (v_sol_id, v_aut, v_inst_aut, v_autorizador_id);
+                    v_created := v_created + 1;
+                ELSIF p_estado_pedido = 'Rechazado' THEN
+                    v_aut := false;
+                    INSERT INTO public.autorizaciones (solicitud_id, autorizada, fecha_autorizacion, user_id)
+                    VALUES (v_sol_id, false, v_inst_aut, v_autorizador_id);
+                    v_created := v_created + 1;
+                END IF;
+
+                INSERT INTO _seed_solicitudes_creadas (
+                    sector_nombre, dia, comida_nombre, solicitud_id, personal_id, dni, autorizada
+                ) VALUES (
+                    p_sector_nombre, v_dia, v_comida_nombre, v_sol_id, v_pers_id, v_pers_dni, v_aut
+                );
+
+                v_idx := v_idx + 1;
+            END LOOP;
+        END LOOP;
+    END LOOP;
+
+    RETURN v_created;
+END;
+$$;
 
 DO $$
 DECLARE
     v_ahora timestamp without time zone := localtimestamp;
     v_ahora_tz timestamp with time zone := clock_timestamp();
     v_hoy date := CURRENT_DATE;
+    v_pedido_id integer;
+    v_hora time := localtimestamp::time;
     v_created integer := 0;
 
     r RECORD;
-    c RECORD;
     v_rol_id integer;
     v_user_id integer;
-    v_user_rol_nombre text;
+    v_user_rol text;
     v_user_elim timestamp with time zone;
     v_sector_id integer;
     v_sector_activo boolean;
     v_sector_elim timestamp with time zone;
     v_tipo_pers_id integer;
     v_tipo_menu_id integer;
-
-    v_jefe_email text;
-    v_jefe_id integer;
-    v_jefe_activo boolean;
-    v_jefe_elim timestamp with time zone;
-    v_jefe_rol text;
-    v_jefe_sector_id integer;
-
-    v_alim_id integer;
-    v_alim_activo boolean;
-    v_alim_elim timestamp with time zone;
-    v_alim_rol text;
-
-    v_comedor_id integer;
-    v_comedor_activo boolean;
-    v_comedor_elim timestamp with time zone;
-    v_comedor_rol text;
-
     v_comida_id integer;
-    v_cupo_cant integer;
-    v_prog_id integer;
-    v_dia date;
-    v_invalido boolean;
     v_estado_nombre text;
-    v_estado_id integer;
-    v_pedido_id integer;
-    v_instante timestamp without time zone;
-    v_instante_tz timestamp with time zone;
+    v_menu_nombres text[] := ARRAY['General', 'Vegetariano', 'Celíaco'];
+    v_nombres_extra text[] := ARRAY[
+        'Lucía', 'Santiago', 'Martina', 'Joaquín', 'Agustina',
+        'Benjamín', 'Florencia', 'Facundo', 'Micaela', 'Ignacio',
+        'Catalina', 'Lautaro', 'Rocío', 'Franco', 'Pilar',
+        'Bautista', 'Malena', 'Federico', 'Abril', 'Emiliano'
+    ];
+    v_apellidos_extra text[] := ARRAY[
+        'Gómez', 'Fernández', 'Rodríguez', 'López', 'Martínez',
+        'Sánchez', 'Pereyra', 'Romero', 'Domínguez', 'Ferreyra',
+        'Suárez', 'Navarro', 'Giménez', 'Molina', 'Álvarez', 'Vázquez'
+    ];
+    v_nombres_q text[] := ARRAY['Valentina', 'Mateo', 'Camila', 'Nicolás', 'Julieta', 'Tomás'];
+    v_apellidos_q text[] := ARRAY['Acosta', 'Benítez', 'Castro', 'Díaz', 'Escobar'];
+    v_sectores_op text[] := ARRAY[
+        'Médicos Internos', 'Pediatría', 'Neurocirugía', 'Laboratorio de Guardia',
+        'Intendencia', 'Alimentación', 'Hemoterapia', 'Rayos', 'Esterilización', 'Mantenimiento'
+    ];
 
-    v_idx integer;
-    v_dni integer;
-    v_p_id integer;
-    v_p_menu_id integer;
-    v_sol_id integer;
-    v_sol_ids integer[];
-    v_aut_id integer;
-    v_entrega_id integer;
-    v_resp RECORD;
-    v_ret_pos integer;
-    v_sol_idx integer;
+    v_horarios jsonb;
+    v_turno_actual text := NULL;
+    v_orden_turnos text[] := ARRAY['desayuno', 'almuerzo', 'merienda', 'cena'];
+    v_t text;
+    v_t_ini time;
+    v_t_fin time;
+    v_en_madrugada boolean;
+    v_idx_actual integer;
+    v_idx_t integer;
+    v_ventanas jsonb := '{}'::jsonb;
+    v_w_ini timestamp without time zone;
+    v_w_fin timestamp without time zone;
+    v_inst_aut_hoy timestamp without time zone;
+    v_comida_actual text;
+
+    v_dni_seq integer := 30000300;
+    v_s_idx integer;
+    v_p_idx integer;
+    v_global_idx integer;
+    v_sec text;
+
+    v_q_equipo jsonb;
+    v_dnis_json jsonb;
+    v_staff_dnis integer[];
+    v_res_dnis integer[];
+    v_aut_ids integer[];
+    v_cand_ids integer[];
+    v_corte integer;
+    v_mitad integer;
+    v_lotes_total integer;
+    v_lote_idx integer;
+    v_tercero_dnis text[] := ARRAY['31555444', '29888777', '32444888', '28777333'];
+    v_tercero_noms text[] := ARRAY['Luciana', 'Martín', 'Carolina', 'Hernán'];
+    v_tercero_apes text[] := ARRAY['Roldán', 'Sosa', 'Medina', 'Quiroga'];
+    v_resp_id integer;
+    v_resp_estado boolean;
+    v_inst timestamp without time zone;
+    v_dia_hist date;
+    v_mes_ant date;
+    v_primer_mes date;
+    v_dias_arr date[];
+    v_menu_gen_id integer;
+    v_hist_rec RECORD;
+    v_frac_num integer;
+    v_frac_den integer;
+    v_t_idx integer;
+    v_c_idx integer;
 BEGIN
-    -- Snapshot de pedidos previos (incluidas bajas lógicas), igual que seed_database()
     CREATE TEMP TABLE _seed_pedidos_previos ON COMMIT DROP AS
     SELECT sector_id, fecha_pedido FROM public.pedidos;
+
+    CREATE TEMP TABLE _seed_residentes_previos (
+        personal_id integer NOT NULL,
+        fecha date NOT NULL,
+        comida text NOT NULL,
+        PRIMARY KEY (personal_id, fecha, comida)
+    ) ON COMMIT DROP;
+
+    INSERT INTO _seed_residentes_previos (personal_id, fecha, comida)
+    SELECT DISTINCT s.personal_id, pe.fecha_pedido, tc.nombre
+    FROM public.solicitudes s
+    JOIN public.pedidos pe ON pe.id = s.pedido_id
+    JOIN public.tipos_comida tc ON tc.id = s.tipo_comida_id
+    JOIN public.personal p ON p.id = s.personal_id
+    JOIN public.tipos_personal tp ON tp.id = p.tipo_personal_id
+    WHERE tp.nombre = 'Residente'
+      AND pe.fecha_eliminacion IS NULL
+      AND s.fecha_eliminacion IS NULL
+    ON CONFLICT DO NOTHING;
+
+    CREATE TEMP TABLE _seed_solicitudes_creadas (
+        id serial PRIMARY KEY,
+        sector_nombre text NOT NULL,
+        dia date NOT NULL,
+        comida_nombre text NOT NULL,
+        solicitud_id integer NOT NULL,
+        personal_id integer NOT NULL,
+        dni integer NOT NULL,
+        autorizada boolean NOT NULL
+    ) ON COMMIT DROP;
+
+    CREATE TEMP TABLE _seed_lotes_hoy (
+        id serial PRIMARY KEY,
+        comida_nombre text NOT NULL,
+        sol_ids integer[] NOT NULL,
+        es_tercero boolean NOT NULL,
+        t_idx integer NOT NULL
+    ) ON COMMIT DROP;
 
     -- Roles
     FOREACH v_estado_nombre IN ARRAY ARRAY[
@@ -467,39 +940,31 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- Tipos de comida
+    -- Tipos de comida, menú, personal, estados, operaciones
     FOREACH v_estado_nombre IN ARRAY ARRAY['Desayuno', 'Almuerzo', 'Merienda', 'Cena'] LOOP
         IF NOT EXISTS (SELECT 1 FROM public.tipos_comida WHERE nombre = v_estado_nombre) THEN
             INSERT INTO public.tipos_comida (nombre) VALUES (v_estado_nombre);
             v_created := v_created + 1;
         END IF;
     END LOOP;
-
-    -- Tipos de menú
     FOREACH v_estado_nombre IN ARRAY ARRAY['General', 'Vegetariano', 'Celíaco'] LOOP
         IF NOT EXISTS (SELECT 1 FROM public.tipos_menu WHERE nombre = v_estado_nombre) THEN
             INSERT INTO public.tipos_menu (nombre, activo) VALUES (v_estado_nombre, true);
             v_created := v_created + 1;
         END IF;
     END LOOP;
-
-    -- Tipos de personal
     FOREACH v_estado_nombre IN ARRAY ARRAY['Personal Fijo', 'Residente'] LOOP
         IF NOT EXISTS (SELECT 1 FROM public.tipos_personal WHERE nombre = v_estado_nombre) THEN
             INSERT INTO public.tipos_personal (nombre) VALUES (v_estado_nombre);
             v_created := v_created + 1;
         END IF;
     END LOOP;
-
-    -- Estados
     FOREACH v_estado_nombre IN ARRAY ARRAY['Confirmado', 'Autorizado', 'Rechazado'] LOOP
         IF NOT EXISTS (SELECT 1 FROM public.estados WHERE nombre = v_estado_nombre) THEN
             INSERT INTO public.estados (nombre) VALUES (v_estado_nombre);
             v_created := v_created + 1;
         END IF;
     END LOOP;
-
-    -- Tipos de operación
     FOREACH v_estado_nombre IN ARRAY ARRAY['Creación', 'Edición', 'Eliminación', 'Autorización', 'Entrega'] LOOP
         IF NOT EXISTS (SELECT 1 FROM public.tipos_operacion WHERE nombre = v_estado_nombre) THEN
             INSERT INTO public.tipos_operacion (nombre) VALUES (v_estado_nombre);
@@ -507,499 +972,7 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- Sectores
-    FOR r IN SELECT * FROM (VALUES
-        ('Quirófano', 'Área quirúrgica central.', true),
-        ('Médicos Internos', 'Internación clínica.', true),
-        ('Pediatría', 'Atención pediátrica general.', true),
-        ('Neurocirugía', 'Neurocirugía infantil.', true),
-        ('Laboratorio de Guardia', 'Análisis de emergencias.', true),
-        ('Intendencia', 'Maestranza e intendencia.', true),
-        ('Alimentación', 'Alimentación y dietética.', true),
-        ('Hemoterapia', 'Medicina transfusional.', true),
-        ('Rayos', 'Diagnóstico por imágenes.', true),
-        ('Esterilización', 'Preparación de materiales.', true),
-        ('Mantenimiento', 'Mantenimiento hospitalario.', true),
-        ('Sector en Refacción', 'Inactivo, sin asociaciones iniciales.', false)
-    ) AS t(nombre, descripcion, activo)
-    LOOP
-        IF NOT EXISTS (SELECT 1 FROM public.sectores WHERE lower(nombre) = lower(r.nombre)) THEN
-            INSERT INTO public.sectores (nombre, descripcion, activo, fecha_creacion, fecha_modificacion, fecha_eliminacion)
-            VALUES (r.nombre, r.descripcion, r.activo, v_ahora_tz, v_ahora_tz, NULL);
-            v_created := v_created + 1;
-        END IF;
-    END LOOP;
-
-    -- Cupos (25 por cada sector activo y no eliminado x cada tipo de comida)
-    FOR r IN
-        SELECT s.id AS sector_id, tc.id AS tipo_comida_id
-        FROM public.sectores s
-        CROSS JOIN public.tipos_comida tc
-        WHERE s.activo IS TRUE AND s.fecha_eliminacion IS NULL
-    LOOP
-        IF NOT EXISTS (
-            SELECT 1 FROM public.cupos
-            WHERE sector_id = r.sector_id AND tipo_comida_id = r.tipo_comida_id
-        ) THEN
-            INSERT INTO public.cupos (cantidad, sector_id, tipo_comida_id)
-            VALUES (25, r.sector_id, r.tipo_comida_id);
-            v_created := v_created + 1;
-        END IF;
-    END LOOP;
-
-    -- Usuarios y asociaciones jefes_sector
-    FOR r IN SELECT * FROM (VALUES
-        ('demo@example.com', 40000000, 'Administrador', 'General', 'Administrador', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
-        ('admin@hospital.gob.ar', 40000001, 'Martín', 'Gómez', 'Administrador', NULL, '$2b$12$lcx4nMa8L8FxdrHBSH2tsehg8d6mbYjI12LZIJWc1.lrYBYV.0YEm', true),
-        ('jefe.quirofano@hospital.gob.ar', 40000002, 'Laura', 'Ferrer', 'Jefe de Servicio', 'Quirófano', '$2b$12$t5kML03KYTr3JsKzS4nZfu6YgX2M92IsDVYuJbi27FEwRBXBKjLWK', true),
-        ('jefe.internos@hospital.gob.ar', 40000003, 'Carlos', 'Bilardo', 'Jefe de Servicio', 'Médicos Internos', '$2b$12$zovoFAEtJroEs/TClsMGauS0vRIKRmp4bogMkAdIO4VKam8.S1SIS', true),
-        ('jefe.pediatria@hospital.gob.ar', 40000004, 'Lucía', 'Méndez', 'Jefe de Servicio', 'Pediatría', '$2b$12$rlSEAIY6bJ5UHrfDRlHYzuVoKq7SUJWdqpm.Y6w6x/Ni.9rlOHLES', true),
-        ('jefe.bloqueado@hospital.gob.ar', 40000005, 'Esteban', 'Paredes', 'Jefe de Servicio', 'Quirófano', '$2b$12$MYSgOYKdy2Fu7ZvA0JtJ2eq1Fr46JHkfEfWoydnpnL1hRCdo96HK2', false),
-        ('jefe.quirofano.turno@hospital.gob.ar', 40000006, 'Ana', 'Torres', 'Jefe de Servicio', 'Quirófano', '$2b$12$CkQrEiZfc4wyuq5I5nEC2.OhQv4xBT199unqkloxcs4FjuXSqgbXS', true),
-        ('jefe.laboratorio@hospital.gob.ar', 40000007, 'Diego', 'Suárez', 'Jefe de Servicio', 'Laboratorio de Guardia', '$2b$12$G6Zs59nttdbd6I0JBzjIWO/zRJwHAXchS.Y2zmAYLktPEM8meTn3K', true),
-        ('alimentacion@hospital.gob.ar', 40000010, 'Patricia', 'Dietista', 'Servicio de Alimentación', NULL, '$2b$12$I6FSWTSf9LrAU8ZejpxISO.YtFnkK3Bc0nNct/hZkrmYKh6LtOCsW', true),
-        ('alimentacion.turno@hospital.gob.ar', 40000011, 'Paula', 'Vega', 'Servicio de Alimentación', NULL, '$2b$12$zMEFd.Ro8ZUsEID4z9rsuu8U8pitM6fo.V4tHRoD/egHpTpCvlThC', true),
-        ('comedor@hospital.gob.ar', 40000020, 'Roberto', 'Operador', 'Sector Comedor', NULL, '$2b$12$gBkBb7yzAMtELYK1LQUwxuRXuU2OVRPVXBe9Za629XQlGHwq2wTtO', true),
-        ('comedor.turno@hospital.gob.ar', 40000021, 'Gabriela', 'Ramos', 'Sector Comedor', NULL, '$2b$12$O5OYe0RbPUgFfiHci6CFPuUd.GnkdoP5Q.tgmD2UcIJfFTH.Lnagm', true)
-    ) AS t(email, dni, nombre, apellido, rol_nombre, sector_nombre, password_hash, activo)
-    LOOP
-        SELECT u.id INTO v_user_id
-        FROM public.users u
-        WHERE lower(u.email) = lower(r.email)
-        LIMIT 1;
-
-        IF v_user_id IS NULL THEN
-            SELECT id INTO v_rol_id FROM public.roles WHERE nombre = r.rol_nombre LIMIT 1;
-            INSERT INTO public.users (dni, email, password_hash, activo, nombre, apellido, rol_id, fecha_creacion, fecha_modificacion, fecha_eliminacion)
-            VALUES (r.dni, r.email, r.password_hash, r.activo, r.nombre, r.apellido, v_rol_id, v_ahora_tz, v_ahora_tz, NULL)
-            RETURNING id INTO v_user_id;
-            v_created := v_created + 1;
-        END IF;
-
-        IF r.sector_nombre IS NOT NULL THEN
-            SELECT s.id, s.activo, s.fecha_eliminacion
-            INTO v_sector_id, v_sector_activo, v_sector_elim
-            FROM public.sectores s
-            WHERE lower(s.nombre) = lower(r.sector_nombre)
-            LIMIT 1;
-
-            SELECT ro.nombre, u.fecha_eliminacion
-            INTO v_user_rol_nombre, v_user_elim
-            FROM public.users u
-            JOIN public.roles ro ON ro.id = u.rol_id
-            WHERE u.id = v_user_id;
-
-            IF v_sector_id IS NOT NULL
-               AND NOT EXISTS (SELECT 1 FROM public.jefes_sector WHERE usuario_id = v_user_id)
-               AND v_user_rol_nombre = 'Jefe de Servicio'
-               AND v_user_elim IS NULL
-               AND v_sector_activo IS TRUE
-               AND v_sector_elim IS NULL
-            THEN
-                INSERT INTO public.jefes_sector (usuario_id, sector_id)
-                VALUES (v_user_id, v_sector_id);
-                v_created := v_created + 1;
-            END IF;
-        END IF;
-    END LOOP;
-
-    -- Personal (conserva registros existentes por DNI, incluidas bajas)
-    FOR r IN SELECT * FROM (VALUES
-        (30000001, 'Mariana', 'López', 'Personal Fijo', 'General', 'Quirófano', true, false),
-        (30000002, 'Andrés', 'Ríos', 'Residente', 'Vegetariano', NULL, true, false),
-        (30000003, 'Facundo', 'Quiroga', 'Personal Fijo', 'Celíaco', 'Médicos Internos', true, false),
-        (30000004, 'Sofía', 'Albarracín', 'Residente', 'General', NULL, true, false),
-        (30000005, 'Joaquín', 'Morales', 'Personal Fijo', 'General', 'Pediatría', true, false),
-        (30000006, 'Clara', 'Vidal', 'Residente', 'Vegetariano', NULL, true, false),
-        (30000100, 'Valentina', 'Acosta', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000101, 'Mateo', 'Acosta', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000102, 'Camila', 'Acosta', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000103, 'Nicolás', 'Acosta', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000104, 'Julieta', 'Acosta', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000105, 'Tomás', 'Acosta', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000106, 'Valentina', 'Benítez', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000107, 'Mateo', 'Benítez', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000108, 'Camila', 'Benítez', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000109, 'Nicolás', 'Benítez', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000110, 'Julieta', 'Benítez', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000111, 'Tomás', 'Benítez', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000112, 'Valentina', 'Castro', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000113, 'Mateo', 'Castro', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000114, 'Camila', 'Castro', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000115, 'Nicolás', 'Castro', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000116, 'Julieta', 'Castro', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000117, 'Tomás', 'Castro', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000118, 'Valentina', 'Díaz', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000119, 'Mateo', 'Díaz', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000120, 'Camila', 'Díaz', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000121, 'Nicolás', 'Díaz', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000122, 'Julieta', 'Díaz', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000123, 'Tomás', 'Díaz', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000124, 'Valentina', 'Escobar', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000125, 'Mateo', 'Escobar', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000126, 'Camila', 'Escobar', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000127, 'Nicolás', 'Escobar', 'Personal Fijo', 'General', 'Quirófano', true, true),
-        (30000128, 'Julieta', 'Escobar', 'Personal Fijo', 'Vegetariano', 'Quirófano', true, true),
-        (30000129, 'Tomás', 'Escobar', 'Personal Fijo', 'Celíaco', 'Quirófano', true, true),
-        (30000202, 'Elena', 'Benítez 1', 'Personal Fijo', 'Vegetariano', 'Médicos Internos', true, true),
-        (30000203, 'Pablo', 'Benítez 1', 'Personal Fijo', 'Celíaco', 'Médicos Internos', true, true),
-        (30000204, 'Elena', 'Castro 2', 'Personal Fijo', 'Celíaco', 'Pediatría', true, true),
-        (30000205, 'Pablo', 'Castro 2', 'Personal Fijo', 'General', 'Pediatría', true, true),
-        (30000206, 'Elena', 'Díaz 3', 'Personal Fijo', 'General', 'Neurocirugía', true, true),
-        (30000207, 'Pablo', 'Díaz 3', 'Personal Fijo', 'Vegetariano', 'Neurocirugía', true, true),
-        (30000208, 'Elena', 'Escobar 4', 'Personal Fijo', 'Vegetariano', 'Laboratorio de Guardia', true, true),
-        (30000209, 'Pablo', 'Escobar 4', 'Personal Fijo', 'Celíaco', 'Laboratorio de Guardia', true, true),
-        (30000210, 'Elena', 'Acosta 5', 'Personal Fijo', 'Celíaco', 'Intendencia', true, true),
-        (30000211, 'Pablo', 'Acosta 5', 'Personal Fijo', 'General', 'Intendencia', true, true),
-        (30000212, 'Elena', 'Benítez 6', 'Personal Fijo', 'General', 'Alimentación', true, true),
-        (30000213, 'Pablo', 'Benítez 6', 'Personal Fijo', 'Vegetariano', 'Alimentación', true, true),
-        (30000214, 'Elena', 'Castro 7', 'Personal Fijo', 'Vegetariano', 'Hemoterapia', true, true),
-        (30000215, 'Pablo', 'Castro 7', 'Personal Fijo', 'Celíaco', 'Hemoterapia', true, true),
-        (30000216, 'Elena', 'Díaz 8', 'Personal Fijo', 'Celíaco', 'Rayos', true, true),
-        (30000217, 'Pablo', 'Díaz 8', 'Personal Fijo', 'General', 'Rayos', true, true),
-        (30000218, 'Elena', 'Escobar 9', 'Personal Fijo', 'General', 'Esterilización', true, true),
-        (30000219, 'Pablo', 'Escobar 9', 'Personal Fijo', 'Vegetariano', 'Esterilización', true, true),
-        (30000220, 'Elena', 'Acosta 10', 'Personal Fijo', 'Vegetariano', 'Mantenimiento', true, true),
-        (30000221, 'Pablo', 'Acosta 10', 'Personal Fijo', 'Celíaco', 'Mantenimiento', true, true),
-        (30000900, 'Inés', 'Histórica', 'Personal Fijo', 'Celíaco', 'Pediatría', false, false),
-        (30000901, 'Bruno', 'Sin pedidos', 'Residente', 'General', NULL, false, false),
-        (30000902, 'Eva', 'Disponible', 'Residente', 'General', NULL, true, false)
-    ) AS t(dni, nombre, apellido, tipo_personal_nombre, tipo_menu_nombre, sector_nombre, activo_default, hereda_sector)
-    LOOP
-        IF NOT EXISTS (SELECT 1 FROM public.personal WHERE dni = r.dni) THEN
-            SELECT id INTO v_tipo_pers_id FROM public.tipos_personal WHERE nombre = r.tipo_personal_nombre LIMIT 1;
-            SELECT id INTO v_tipo_menu_id FROM public.tipos_menu WHERE nombre = r.tipo_menu_nombre LIMIT 1;
-            v_sector_id := NULL;
-            v_sector_activo := r.activo_default;
-            IF r.sector_nombre IS NOT NULL THEN
-                SELECT id, activo INTO v_sector_id, v_sector_activo
-                FROM public.sectores
-                WHERE lower(nombre) = lower(r.sector_nombre)
-                LIMIT 1;
-            END IF;
-            INSERT INTO public.personal (
-                dni, nombre, apellido, estado, tipo_personal_id, tipo_menu_id,
-                sector_id, fecha_creacion, fecha_modificacion, fecha_eliminacion
-            ) VALUES (
-                r.dni, r.nombre, r.apellido,
-                CASE WHEN r.hereda_sector THEN COALESCE(v_sector_activo, r.activo_default) ELSE r.activo_default END,
-                v_tipo_pers_id, v_tipo_menu_id,
-                v_sector_id, v_ahora_tz, v_ahora_tz, NULL
-            );
-            v_created := v_created + 1;
-        END IF;
-    END LOOP;
-
-    -- Escenarios de demostración (idénticos a los 11 llamados a `caso(...)` en seed.py)
-    FOR c IN SELECT * FROM (VALUES
-        (
-            1, 'Quirófano', 'Desayuno', ARRAY[v_hoy]::date[],
-            ARRAY[30000001, 30000002]::integer[], NULL::text, 2::integer,
-            ARRAY[30000001, 30000002]::integer[], ARRAY['1', '2']::text[], 'diaria'
-        ),
-        (
-            2, 'Quirófano', 'Almuerzo', ARRAY[v_hoy]::date[],
-            ARRAY[
-                30000100, 30000101, 30000102, 30000103, 30000104, 30000105, 30000106,
-                30000107, 30000108, 30000109, 30000110, 30000111, 30000112, 30000113,
-                30000114, 30000115, 30000116, 30000117, 30000118, 30000119, 30000120,
-                30000121, 30000122, 30000123, 30000124, 30000125, 30000126, 30000127
-            ]::integer[], NULL::text, 26::integer,
-            ARRAY[30000100, 30000129]::integer[], ARRAY['1', '2,3,4']::text[], 'diaria'
-        ),
-        (
-            3, 'Quirófano', 'Merienda', ARRAY[v_hoy]::date[],
-            ARRAY[30000001, 30000002, 30000004]::integer[], NULL::text, 2::integer,
-            ARRAY[]::integer[], ARRAY[]::text[], 'diaria'
-        ),
-        (
-            4, 'Quirófano', 'Cena', ARRAY[v_hoy]::date[],
-            ARRAY[30000001, 30000002]::integer[], NULL::text, 2::integer,
-            ARRAY[]::integer[], ARRAY[]::text[], 'diaria'
-        ),
-        (
-            5, 'Médicos Internos', 'Almuerzo', ARRAY[v_hoy]::date[],
-            ARRAY[30000003, 30000004, 30000006]::integer[], NULL::text, NULL::integer,
-            ARRAY[]::integer[], ARRAY[]::text[], 'diaria'
-        ),
-        (
-            6, 'Pediatría', 'Cena', ARRAY[v_hoy]::date[],
-            ARRAY[30000005, 30000006]::integer[], NULL::text, 0::integer,
-            ARRAY[]::integer[], ARRAY[]::text[], 'diaria'
-        ),
-        (
-            7, 'Quirófano', 'Almuerzo', ARRAY[v_hoy + 1]::date[],
-            ARRAY[30000001, 30000002]::integer[], NULL::text, NULL::integer,
-            ARRAY[]::integer[], ARRAY[]::text[], 'diaria'
-        ),
-        (
-            8, 'Quirófano', 'Cena', ARRAY[v_hoy + 2, v_hoy + 9, v_hoy + 16]::date[],
-            ARRAY[30000001, 30000002, 30000004]::integer[], NULL::text, NULL::integer,
-            ARRAY[]::integer[], ARRAY[]::text[], 'semanal'
-        ),
-        (
-            9, 'Quirófano', 'Almuerzo', ARRAY[v_hoy - 8, v_hoy - 7, v_hoy - 6]::date[],
-            ARRAY[30000001, 30000002]::integer[], NULL::text, 1::integer,
-            ARRAY[30000001]::integer[], ARRAY['1']::text[], 'diaria'
-        ),
-        (
-            10, 'Pediatría', 'Desayuno',
-            ARRAY[
-                (date_trunc('month', v_hoy)::date - INTERVAL '3 months')::date,
-                (date_trunc('month', v_hoy)::date - INTERVAL '2 months')::date,
-                (date_trunc('month', v_hoy)::date - INTERVAL '1 month')::date
-            ]::date[],
-            ARRAY[30000005, 30000006]::integer[], NULL::text, 2::integer,
-            ARRAY[30000005]::integer[], ARRAY['1,2']::text[], 'mensual'
-        ),
-        (
-            11, 'Pediatría', 'Cena', ARRAY[v_hoy - 40]::date[],
-            ARRAY[30000900]::integer[], 'General'::text, 1::integer,
-            ARRAY[]::integer[], ARRAY[]::text[], 'diaria'
-        )
-    ) AS t(orden, sector_nombre, comida_nombre, dias, dnis, menu_override, autorizadas, ret_dnis, ret_grupos, periodicidad)
-    ORDER BY t.orden
-    LOOP
-        SELECT s.id, s.activo, s.fecha_eliminacion
-        INTO v_sector_id, v_sector_activo, v_sector_elim
-        FROM public.sectores s
-        WHERE lower(s.nombre) = lower(c.sector_nombre)
-        LIMIT 1;
-
-        v_jefe_email := CASE c.sector_nombre
-            WHEN 'Quirófano' THEN 'jefe.quirofano@hospital.gob.ar'
-            WHEN 'Médicos Internos' THEN 'jefe.internos@hospital.gob.ar'
-            WHEN 'Pediatría' THEN 'jefe.pediatria@hospital.gob.ar'
-        END;
-
-        SELECT u.id, u.activo, u.fecha_eliminacion, ro.nombre
-        INTO v_jefe_id, v_jefe_activo, v_jefe_elim, v_jefe_rol
-        FROM public.users u
-        JOIN public.roles ro ON ro.id = u.rol_id
-        WHERE lower(u.email) = lower(v_jefe_email)
-        LIMIT 1;
-
-        SELECT js.sector_id INTO v_jefe_sector_id
-        FROM public.jefes_sector js
-        WHERE js.usuario_id = v_jefe_id;
-
-        SELECT u.id, u.activo, u.fecha_eliminacion, ro.nombre
-        INTO v_alim_id, v_alim_activo, v_alim_elim, v_alim_rol
-        FROM public.users u
-        JOIN public.roles ro ON ro.id = u.rol_id
-        WHERE lower(u.email) = 'alimentacion@hospital.gob.ar'
-        LIMIT 1;
-
-        SELECT u.id, u.activo, u.fecha_eliminacion, ro.nombre
-        INTO v_comedor_id, v_comedor_activo, v_comedor_elim, v_comedor_rol
-        FROM public.users u
-        JOIN public.roles ro ON ro.id = u.rol_id
-        WHERE lower(u.email) = 'comedor@hospital.gob.ar'
-        LIMIT 1;
-
-        IF NOT COALESCE(v_sector_activo, false)
-           OR v_sector_elim IS NOT NULL
-           OR NOT COALESCE(v_jefe_activo, false)
-           OR v_jefe_elim IS NOT NULL
-           OR v_jefe_rol IS DISTINCT FROM 'Jefe de Servicio'
-           OR v_jefe_sector_id IS DISTINCT FROM v_sector_id
-        THEN
-            CONTINUE;
-        END IF;
-
-        IF c.autorizadas IS NOT NULL AND (
-            NOT COALESCE(v_alim_activo, false)
-            OR v_alim_elim IS NOT NULL
-            OR v_alim_rol IS DISTINCT FROM 'Servicio de Alimentación'
-        ) THEN
-            CONTINUE;
-        END IF;
-
-        IF COALESCE(array_length(c.ret_dnis, 1), 0) > 0 AND (
-            NOT COALESCE(v_comedor_activo, false)
-            OR v_comedor_elim IS NOT NULL
-            OR v_comedor_rol IS DISTINCT FROM 'Sector Comedor'
-            OR EXISTS (
-                SELECT 1
-                FROM unnest(c.ret_dnis) AS rd(dni)
-                LEFT JOIN public.personal p ON p.dni = rd.dni
-                WHERE p.id IS NULL OR NOT p.estado OR p.fecha_eliminacion IS NOT NULL
-            )
-        ) THEN
-            CONTINUE;
-        END IF;
-
-        SELECT id INTO v_comida_id FROM public.tipos_comida WHERE nombre = c.comida_nombre LIMIT 1;
-        SELECT cantidad INTO v_cupo_cant FROM public.cupos
-        WHERE sector_id = v_sector_id AND tipo_comida_id = v_comida_id LIMIT 1;
-
-        v_prog_id := NULL;
-
-        FOREACH v_dia IN ARRAY c.dias LOOP
-            IF EXISTS (
-                SELECT 1 FROM _seed_pedidos_previos
-                WHERE sector_id = v_sector_id AND fecha_pedido = v_dia
-            ) THEN
-                CONTINUE;
-            END IF;
-
-            -- Validación de participantes e integridad con sector/menú/fecha
-            SELECT bool_or(
-                p.id IS NULL
-                OR p.fecha_eliminacion IS NOT NULL
-                OR (v_dia >= v_hoy AND (NOT p.estado OR NOT tm.activo))
-                OR (tp.nombre = 'Residente' AND p.sector_id IS NOT NULL)
-                OR (tp.nombre = 'Personal Fijo' AND p.sector_id IS DISTINCT FROM v_sector_id)
-            ) INTO v_invalido
-            FROM unnest(c.dnis) AS ud(dni)
-            LEFT JOIN public.personal p ON p.dni = ud.dni
-            LEFT JOIN public.tipos_personal tp ON tp.id = p.tipo_personal_id
-            LEFT JOIN public.tipos_menu tm ON tm.id = COALESCE(
-                (SELECT id FROM public.tipos_menu WHERE nombre = c.menu_override LIMIT 1),
-                p.tipo_menu_id
-            );
-
-            IF COALESCE(v_invalido, true) THEN
-                CONTINUE;
-            END IF;
-
-            IF v_prog_id IS NULL THEN
-                SELECT id INTO v_prog_id
-                FROM public.programaciones_pedidos
-                WHERE sector_id = v_sector_id
-                  AND usuario_id = v_jefe_id
-                  AND periodicidad = c.periodicidad
-                  AND fecha_inicio = c.dias[1]
-                  AND fecha_fin = c.dias[array_length(c.dias, 1)]
-                LIMIT 1;
-
-                IF v_prog_id IS NULL THEN
-                    INSERT INTO public.programaciones_pedidos (
-                        periodicidad, fecha_inicio, fecha_fin, sector_id, usuario_id, fecha_creacion
-                    ) VALUES (
-                        c.periodicidad,
-                        c.dias[1],
-                        c.dias[array_length(c.dias, 1)],
-                        v_sector_id,
-                        v_jefe_id,
-                        LEAST(v_ahora_tz, (c.dias[1]::timestamp)::timestamp with time zone)
-                    ) RETURNING id INTO v_prog_id;
-                    v_created := v_created + 1;
-                END IF;
-            END IF;
-
-            v_estado_nombre := CASE
-                WHEN c.autorizadas IS NULL THEN 'Confirmado'
-                WHEN c.autorizadas > 0 THEN 'Autorizado'
-                ELSE 'Rechazado'
-            END;
-            SELECT id INTO v_estado_id FROM public.estados WHERE nombre = v_estado_nombre LIMIT 1;
-
-            SELECT id INTO v_pedido_id
-            FROM public.pedidos
-            WHERE sector_id = v_sector_id
-              AND fecha_pedido = v_dia
-              AND fecha_eliminacion IS NULL
-            LIMIT 1;
-
-            IF v_pedido_id IS NULL THEN
-                INSERT INTO public.pedidos (
-                    fecha_pedido, programacion_id, sector_id, usuario_id, estado_id,
-                    motivo_rechazo, fecha_eliminacion, fecha_creacion, fecha_modificacion
-                ) VALUES (
-                    v_dia, v_prog_id, v_sector_id, v_jefe_id, v_estado_id,
-                    CASE WHEN v_estado_nombre = 'Rechazado'
-                         THEN 'Pedido de demostración rechazado por planificación.'
-                         ELSE NULL
-                    END,
-                    NULL,
-                    LEAST(v_ahora_tz, (v_dia::timestamp)::timestamp with time zone),
-                    v_ahora_tz
-                ) RETURNING id INTO v_pedido_id;
-                v_created := v_created + 1;
-            END IF;
-
-            v_sol_ids := ARRAY[]::integer[];
-            v_instante := LEAST(v_ahora, v_dia::timestamp + INTERVAL '12 hours');
-            v_instante_tz := v_instante::timestamp with time zone;
-
-            FOR v_idx IN 1..array_length(c.dnis, 1) LOOP
-                v_dni := c.dnis[v_idx];
-                SELECT p.id,
-                       COALESCE(
-                           (SELECT id FROM public.tipos_menu WHERE nombre = c.menu_override LIMIT 1),
-                           p.tipo_menu_id
-                       )
-                INTO v_p_id, v_p_menu_id
-                FROM public.personal p
-                WHERE p.dni = v_dni
-                LIMIT 1;
-
-                SELECT id INTO v_sol_id
-                FROM public.solicitudes
-                WHERE pedido_id = v_pedido_id
-                  AND personal_id = v_p_id
-                  AND tipo_comida_id = v_comida_id
-                LIMIT 1;
-
-                IF v_sol_id IS NULL THEN
-                    INSERT INTO public.solicitudes (
-                        pedido_id, personal_id, tipo_comida_id, entrega_id,
-                        tipo_menu_id, estado, fecha_eliminacion
-                    ) VALUES (
-                        v_pedido_id, v_p_id, v_comida_id, NULL,
-                        v_p_menu_id, ((v_idx - 1) >= v_cupo_cant), NULL
-                    ) RETURNING id INTO v_sol_id;
-                    v_created := v_created + 1;
-                END IF;
-
-                v_sol_ids := array_append(v_sol_ids, v_sol_id);
-
-                IF c.autorizadas IS NOT NULL THEN
-                    SELECT id INTO v_aut_id
-                    FROM public.autorizaciones
-                    WHERE solicitud_id = v_sol_id
-                    LIMIT 1;
-
-                    IF v_aut_id IS NULL THEN
-                        INSERT INTO public.autorizaciones (
-                            autorizada, fecha_autorizacion, solicitud_id, user_id
-                        ) VALUES (
-                            ((v_idx - 1) < c.autorizadas), v_instante, v_sol_id, v_alim_id
-                        );
-                        v_created := v_created + 1;
-                    END IF;
-                END IF;
-            END LOOP;
-
-            IF COALESCE(array_length(c.ret_dnis, 1), 0) > 0 THEN
-                FOR v_ret_pos IN 1..array_length(c.ret_dnis, 1) LOOP
-                    SELECT id, dni::text AS dni_str, nombre, apellido
-                    INTO v_resp
-                    FROM public.personal
-                    WHERE dni = c.ret_dnis[v_ret_pos]
-                    LIMIT 1;
-
-                    INSERT INTO public.entregas (
-                        fecha, personal_id, responsable_dni,
-                        responsable_nombre, responsable_apellido, usuario_id
-                    ) VALUES (
-                        v_instante_tz, v_resp.id, v_resp.dni_str,
-                        v_resp.nombre, v_resp.apellido, v_comedor_id
-                    ) RETURNING id INTO v_entrega_id;
-                    v_created := v_created + 1;
-
-                    FOREACH v_sol_idx IN ARRAY string_to_array(c.ret_grupos[v_ret_pos], ',')::integer[] LOOP
-                        UPDATE public.solicitudes
-                        SET entrega_id = v_entrega_id
-                        WHERE id = v_sol_ids[v_sol_idx];
-                    END LOOP;
-                END LOOP;
-            END IF;
-        END LOOP;
-    END LOOP;
-
-    -- Configuración única (id = 1)
+    -- Configuración única (id = 1) con horarios continuos 24h
     IF NOT EXISTS (SELECT 1 FROM public.configuracion WHERE id = 1) THEN
         INSERT INTO public.configuracion (
             id, elementos_por_pagina, modo_mantenimiento, mensaje_mantenimiento,
@@ -1009,12 +982,787 @@ BEGIN
             fecha_creacion, fecha_modificacion
         ) VALUES (
             1, 10, false, '',
-            '18:00:00', '07:00:00', '09:00:00',
-            '12:00:00', '14:00:00', '16:00:00',
-            '18:00:00', '20:00:00', '22:00:00',
+            '18:00:00', '06:00:00', '11:00:00',
+            '11:00:00', '15:00:00', '15:00:00',
+            '19:00:00', '19:00:00', '06:00:00',
             v_ahora_tz, v_ahora_tz
         );
         v_created := v_created + 1;
+    END IF;
+
+    SELECT jsonb_build_object(
+        'desayuno', jsonb_build_object('inicio', to_char(hora_inicio_desayuno, 'HH24:MI'), 'fin', to_char(hora_fin_desayuno, 'HH24:MI')),
+        'almuerzo', jsonb_build_object('inicio', to_char(hora_inicio_almuerzo, 'HH24:MI'), 'fin', to_char(hora_fin_almuerzo, 'HH24:MI')),
+        'merienda', jsonb_build_object('inicio', to_char(hora_inicio_merienda, 'HH24:MI'), 'fin', to_char(hora_fin_merienda, 'HH24:MI')),
+        'cena',     jsonb_build_object('inicio', to_char(hora_inicio_cena, 'HH24:MI'),     'fin', to_char(hora_fin_cena, 'HH24:MI'))
+    ) INTO v_horarios FROM public.configuracion WHERE id = 1;
+
+    -- Sectores y cupos por sector/comida (SECTORES_SEED)
+    FOR r IN SELECT * FROM (VALUES
+        ('Quirófano', 'Área quirúrgica central.', true, 20, 25, 18, 16),
+        ('Médicos Internos', 'Internación clínica.', true, 10, 12, 10, 10),
+        ('Pediatría', 'Atención pediátrica general.', true, 10, 12, 10, 8),
+        ('Neurocirugía', 'Neurocirugía infantil.', true, 8, 10, 8, 8),
+        ('Laboratorio de Guardia', 'Análisis de emergencias.', true, 8, 10, 8, 8),
+        ('Intendencia', 'Maestranza e intendencia.', true, 8, 10, 8, 6),
+        ('Alimentación', 'Alimentación y dietética.', true, 8, 10, 8, 6),
+        ('Hemoterapia', 'Medicina transfusional.', true, 8, 10, 8, 6),
+        ('Rayos', 'Diagnóstico por imágenes.', true, 8, 10, 8, 6),
+        ('Esterilización', 'Preparación de materiales.', true, 6, 8, 6, 6),
+        ('Mantenimiento', 'Mantenimiento hospitalario.', true, 6, 8, 6, 6),
+        ('Residentes', 'Médicos y profesionales residentes.', true, NULL::integer, NULL::integer, NULL::integer, NULL::integer),
+        ('Sector en Refacción', 'Inactivo, sin asociaciones iniciales.', false, NULL::integer, NULL::integer, NULL::integer, NULL::integer)
+    ) AS t(nombre, descripcion, activo, cupo_des, cupo_alm, cupo_mer, cupo_cen)
+    LOOP
+        SELECT id, activo, fecha_eliminacion
+        INTO v_sector_id, v_sector_activo, v_sector_elim
+        FROM public.sectores WHERE lower(nombre) = lower(r.nombre) LIMIT 1;
+
+        IF v_sector_id IS NULL THEN
+            INSERT INTO public.sectores (nombre, descripcion, activo, fecha_creacion, fecha_modificacion, fecha_eliminacion)
+            VALUES (r.nombre, r.descripcion, r.activo, v_ahora_tz, v_ahora_tz, NULL)
+            RETURNING id INTO v_sector_id;
+            v_sector_activo := r.activo;
+            v_sector_elim := NULL;
+            v_created := v_created + 1;
+        END IF;
+
+        IF v_sector_activo IS TRUE AND v_sector_elim IS NULL AND r.cupo_des IS NOT NULL THEN
+            FOR v_t, v_p_idx IN VALUES
+                ('Desayuno', r.cupo_des), ('Almuerzo', r.cupo_alm),
+                ('Merienda', r.cupo_mer), ('Cena', r.cupo_cen)
+            LOOP
+                SELECT id INTO v_comida_id FROM public.tipos_comida WHERE nombre = v_t LIMIT 1;
+                IF NOT EXISTS (SELECT 1 FROM public.cupos WHERE sector_id = v_sector_id AND tipo_comida_id = v_comida_id) THEN
+                    INSERT INTO public.cupos (cantidad, sector_id, tipo_comida_id)
+                    VALUES (v_p_idx, v_sector_id, v_comida_id);
+                    v_created := v_created + 1;
+                END IF;
+            END LOOP;
+        END IF;
+    END LOOP;
+
+    -- Usuarios (27 cuentas) y asociaciones jefes_sector
+    FOR r IN SELECT * FROM (VALUES
+        ('demo@example.com', 40000000, 'Administrador', 'General', 'Administrador', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('admin@hospital.gob.ar', 40000001, 'Martín', 'Gómez', 'Administrador', NULL, '$2b$12$lcx4nMa8L8FxdrHBSH2tsehg8d6mbYjI12LZIJWc1.lrYBYV.0YEm', true),
+        ('admin.soporte@hospital.gob.ar', 40000037, 'Valeria', 'Paz', 'Administrador', NULL, '$2b$12$lcx4nMa8L8FxdrHBSH2tsehg8d6mbYjI12LZIJWc1.lrYBYV.0YEm', true),
+        ('jefe.quirofano@hospital.gob.ar', 40000002, 'Laura', 'Ferrer', 'Jefe de Servicio', 'Quirófano', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.internos@hospital.gob.ar', 40000003, 'Carlos', 'Bilardo', 'Jefe de Servicio', 'Médicos Internos', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.pediatria@hospital.gob.ar', 40000004, 'Lucía', 'Méndez', 'Jefe de Servicio', 'Pediatría', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.bloqueado@hospital.gob.ar', 40000005, 'Esteban', 'Paredes', 'Jefe de Servicio', 'Quirófano', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', false),
+        ('jefe.quirofano.turno@hospital.gob.ar', 40000006, 'Ana', 'Torres', 'Jefe de Servicio', 'Quirófano', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.laboratorio@hospital.gob.ar', 40000007, 'Diego', 'Suárez', 'Jefe de Servicio', 'Laboratorio de Guardia', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.neurocirugia@hospital.gob.ar', 40000030, 'Marcela', 'Ibarra', 'Jefe de Servicio', 'Neurocirugía', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.intendencia@hospital.gob.ar', 40000031, 'Héctor', 'Ledesma', 'Jefe de Servicio', 'Intendencia', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.alimentacion@hospital.gob.ar', 40000032, 'Silvia', 'Correa', 'Jefe de Servicio', 'Alimentación', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.hemoterapia@hospital.gob.ar', 40000033, 'Federico', 'Bustos', 'Jefe de Servicio', 'Hemoterapia', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.rayos@hospital.gob.ar', 40000034, 'Verónica', 'Mansilla', 'Jefe de Servicio', 'Rayos', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.esterilizacion@hospital.gob.ar', 40000035, 'Sergio', 'Peralta', 'Jefe de Servicio', 'Esterilización', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.mantenimiento@hospital.gob.ar', 40000036, 'Gustavo', 'Roldán', 'Jefe de Servicio', 'Mantenimiento', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.pediatria.turno@hospital.gob.ar', 40000038, 'Natalia', 'Cabrera', 'Jefe de Servicio', 'Pediatría', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.internos.turno@hospital.gob.ar', 40000039, 'Ramiro', 'Quiroga', 'Jefe de Servicio', 'Médicos Internos', '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('jefe.suplente@hospital.gob.ar', 40000040, 'Julián', 'Moreno', 'Jefe de Servicio', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('alimentacion@hospital.gob.ar', 40000010, 'Patricia', 'Dietista', 'Servicio de Alimentación', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('alimentacion.turno@hospital.gob.ar', 40000011, 'Paula', 'Vega', 'Servicio de Alimentación', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('alimentacion.noche@hospital.gob.ar', 40000041, 'Andrea', 'Sánchez', 'Servicio de Alimentación', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('alimentacion.bloqueado@hospital.gob.ar', 40000042, 'Mauro', 'Cárdenas', 'Servicio de Alimentación', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', false),
+        ('comedor@hospital.gob.ar', 40000020, 'Roberto', 'Operador', 'Sector Comedor', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('comedor.turno@hospital.gob.ar', 40000021, 'Gabriela', 'Ramos', 'Sector Comedor', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('comedor.noche@hospital.gob.ar', 40000043, 'Leandro', 'Duarte', 'Sector Comedor', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', true),
+        ('comedor.bloqueado@hospital.gob.ar', 40000044, 'Miriam', 'Ponce', 'Sector Comedor', NULL, '$2b$12$s8eyov6bS74gYIX/xgKJp.V3PzNoovXCIMq2qFizweZBBokUsDyvy', false)
+    ) AS t(email, dni, nombre, apellido, rol_nombre, sector_nombre, password_hash, activo)
+    LOOP
+        SELECT u.id INTO v_user_id FROM public.users u WHERE lower(u.email) = lower(r.email) LIMIT 1;
+        IF v_user_id IS NULL THEN
+            SELECT id INTO v_rol_id FROM public.roles WHERE nombre = r.rol_nombre LIMIT 1;
+            INSERT INTO public.users (dni, email, password_hash, activo, nombre, apellido, rol_id, fecha_creacion, fecha_modificacion, fecha_eliminacion)
+            VALUES (r.dni, r.email, r.password_hash, r.activo, r.nombre, r.apellido, v_rol_id, v_ahora_tz, v_ahora_tz, NULL)
+            RETURNING id INTO v_user_id;
+            v_created := v_created + 1;
+        END IF;
+        IF r.sector_nombre IS NOT NULL THEN
+            SELECT s.id, s.activo, s.fecha_eliminacion INTO v_sector_id, v_sector_activo, v_sector_elim
+            FROM public.sectores s WHERE lower(s.nombre) = lower(r.sector_nombre) LIMIT 1;
+            SELECT ro.nombre, u.fecha_eliminacion INTO v_user_rol, v_user_elim
+            FROM public.users u JOIN public.roles ro ON ro.id = u.rol_id WHERE u.id = v_user_id;
+            IF v_sector_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM public.jefes_sector WHERE usuario_id = v_user_id)
+               AND v_user_rol = 'Jefe de Servicio' AND v_user_elim IS NULL
+               AND v_sector_activo IS TRUE AND v_sector_elim IS NULL THEN
+                INSERT INTO public.jefes_sector (usuario_id, sector_id) VALUES (v_user_id, v_sector_id);
+                v_created := v_created + 1;
+            END IF;
+        END IF;
+    END LOOP;
+
+    -- Personal (185 personas)
+    CREATE TEMP TABLE _seed_personal_sector (
+        sector_nombre text NOT NULL,
+        orden integer NOT NULL,
+        dni integer NOT NULL
+    ) ON COMMIT DROP;
+
+    FOR r IN SELECT * FROM (VALUES
+        (30000001, 'Mariana', 'López', 'Personal Fijo', 'General', 'Quirófano', true),
+        (30000002, 'Andrés', 'Ríos', 'Residente', 'Vegetariano', NULL, true),
+        (30000003, 'Facundo', 'Quiroga', 'Personal Fijo', 'Celíaco', 'Médicos Internos', true),
+        (30000004, 'Sofía', 'Albarracín', 'Residente', 'General', NULL, true),
+        (30000005, 'Joaquín', 'Morales', 'Personal Fijo', 'General', 'Pediatría', true),
+        (30000006, 'Clara', 'Vidal', 'Residente', 'Vegetariano', NULL, true),
+        (9123456,  'Martín', 'Salazar', 'Personal Fijo', 'Celíaco', 'Quirófano', true),
+        (8765432,  'Cecilia', 'Ibarra', 'Personal Fijo', 'Vegetariano', 'Pediatría', true),
+        (30000900, 'Inés', 'Histórica', 'Personal Fijo', 'Celíaco', 'Pediatría', false),
+        (30000901, 'Bruno', 'Sin pedidos', 'Residente', 'General', NULL, false),
+        (30000902, 'Eva', 'Disponible', 'Residente', 'General', NULL, true)
+    ) AS t(dni, nombre, apellido, tipo_pers, menu, sector_nombre, activo)
+    LOOP
+        IF NOT EXISTS (SELECT 1 FROM public.personal WHERE dni = r.dni) THEN
+            SELECT id INTO v_tipo_pers_id FROM public.tipos_personal WHERE nombre = r.tipo_pers LIMIT 1;
+            SELECT id INTO v_tipo_menu_id FROM public.tipos_menu WHERE nombre = r.menu LIMIT 1;
+            v_sector_id := NULL;
+            IF r.sector_nombre IS NOT NULL THEN
+                SELECT id INTO v_sector_id FROM public.sectores WHERE lower(nombre) = lower(r.sector_nombre) LIMIT 1;
+            END IF;
+            INSERT INTO public.personal (dni, nombre, apellido, estado, fecha_creacion, fecha_modificacion, fecha_eliminacion, tipo_personal_id, tipo_menu_id, sector_id)
+            VALUES (r.dni, r.nombre, r.apellido, r.activo, v_ahora_tz, v_ahora_tz, NULL, v_tipo_pers_id, v_tipo_menu_id, v_sector_id);
+            v_created := v_created + 1;
+        END IF;
+    END LOOP;
+
+    INSERT INTO _seed_personal_sector (sector_nombre, orden, dni) VALUES ('Quirófano', 0, 30000001);
+
+    -- 30 personas de Quirófano (30000100..30000129)
+    SELECT id INTO v_tipo_pers_id FROM public.tipos_personal WHERE nombre = 'Personal Fijo' LIMIT 1;
+    SELECT id, activo INTO v_sector_id, v_sector_activo FROM public.sectores WHERE nombre = 'Quirófano' LIMIT 1;
+    FOR v_p_idx IN 0..29 LOOP
+        v_dni_seq := 30000100 + v_p_idx;
+        IF NOT EXISTS (SELECT 1 FROM public.personal WHERE dni = v_dni_seq) THEN
+            SELECT id INTO v_tipo_menu_id FROM public.tipos_menu WHERE nombre = v_menu_nombres[(v_p_idx % 3) + 1] LIMIT 1;
+            INSERT INTO public.personal (dni, nombre, apellido, estado, fecha_creacion, fecha_modificacion, fecha_eliminacion, tipo_personal_id, tipo_menu_id, sector_id)
+            VALUES (v_dni_seq, v_nombres_q[(v_p_idx % 6) + 1], v_apellidos_q[(v_p_idx / 6) + 1], v_sector_activo, v_ahora_tz, v_ahora_tz, NULL, v_tipo_pers_id, v_tipo_menu_id, v_sector_id);
+            v_created := v_created + 1;
+        END IF;
+        INSERT INTO _seed_personal_sector (sector_nombre, orden, dni) VALUES ('Quirófano', v_p_idx + 1, v_dni_seq);
+    END LOOP;
+
+    -- 2 personas base + 10 extra por cada uno de los 10 sectores operativos
+    v_dni_seq := 30000300;
+    FOR v_s_idx IN 1..array_length(v_sectores_op, 1) LOOP
+        v_sec := v_sectores_op[v_s_idx];
+        SELECT id, activo INTO v_sector_id, v_sector_activo FROM public.sectores WHERE nombre = v_sec LIMIT 1;
+        v_p_idx := 0;
+        IF v_sec = 'Médicos Internos' THEN
+            INSERT INTO _seed_personal_sector VALUES (v_sec, v_p_idx, 30000003);
+            v_p_idx := v_p_idx + 1;
+        ELSIF v_sec = 'Pediatría' THEN
+            INSERT INTO _seed_personal_sector VALUES (v_sec, v_p_idx, 30000005);
+            v_p_idx := v_p_idx + 1;
+            INSERT INTO _seed_personal_sector VALUES (v_sec, v_p_idx, 8765432);
+            v_p_idx := v_p_idx + 1;
+        END IF;
+
+        FOR v_idx_t IN 0..1 LOOP
+            v_global_idx := 30000200 + v_s_idx * 2 + v_idx_t;
+            IF NOT EXISTS (SELECT 1 FROM public.personal WHERE dni = v_global_idx) THEN
+                SELECT id INTO v_tipo_menu_id FROM public.tipos_menu WHERE nombre = v_menu_nombres[((v_s_idx + v_idx_t) % 3) + 1] LIMIT 1;
+                INSERT INTO public.personal (dni, nombre, apellido, estado, fecha_creacion, fecha_modificacion, fecha_eliminacion, tipo_personal_id, tipo_menu_id, sector_id)
+                VALUES (
+                    v_global_idx,
+                    CASE WHEN v_idx_t = 0 THEN 'Elena' ELSE 'Pablo' END,
+                    v_apellidos_q[(v_s_idx % 5) + 1] || ' ' || v_s_idx,
+                    v_sector_activo, v_ahora_tz, v_ahora_tz, NULL, v_tipo_pers_id, v_tipo_menu_id, v_sector_id
+                );
+                v_created := v_created + 1;
+            END IF;
+            INSERT INTO _seed_personal_sector VALUES (v_sec, v_p_idx, v_global_idx);
+            v_p_idx := v_p_idx + 1;
+        END LOOP;
+
+        FOR v_idx_t IN 0..9 LOOP
+            v_global_idx := (v_s_idx - 1) * 10 + v_idx_t;
+            IF NOT EXISTS (SELECT 1 FROM public.personal WHERE dni = v_dni_seq) THEN
+                SELECT id INTO v_tipo_menu_id FROM public.tipos_menu WHERE nombre = v_menu_nombres[((v_s_idx - 1 + v_idx_t) % 3) + 1] LIMIT 1;
+                INSERT INTO public.personal (dni, nombre, apellido, estado, fecha_creacion, fecha_modificacion, fecha_eliminacion, tipo_personal_id, tipo_menu_id, sector_id)
+                VALUES (
+                    v_dni_seq,
+                    v_nombres_extra[(v_global_idx % array_length(v_nombres_extra, 1)) + 1],
+                    v_apellidos_extra[((v_global_idx + v_s_idx - 1) % array_length(v_apellidos_extra, 1)) + 1],
+                    v_sector_activo, v_ahora_tz, v_ahora_tz, NULL, v_tipo_pers_id, v_tipo_menu_id, v_sector_id
+                );
+                v_created := v_created + 1;
+            END IF;
+            INSERT INTO _seed_personal_sector VALUES (v_sec, v_p_idx, v_dni_seq);
+            v_p_idx := v_p_idx + 1;
+            v_dni_seq := v_dni_seq + 1;
+        END LOOP;
+    END LOOP;
+
+    -- 4 extra de Quirófano (30000400..30000403)
+    SELECT id, activo INTO v_sector_id, v_sector_activo FROM public.sectores WHERE nombre = 'Quirófano' LIMIT 1;
+    FOR v_p_idx IN 0..3 LOOP
+        IF NOT EXISTS (SELECT 1 FROM public.personal WHERE dni = v_dni_seq + v_p_idx) THEN
+            SELECT id INTO v_tipo_menu_id FROM public.tipos_menu WHERE nombre = v_menu_nombres[(v_p_idx % 3) + 1] LIMIT 1;
+            INSERT INTO public.personal (dni, nombre, apellido, estado, fecha_creacion, fecha_modificacion, fecha_eliminacion, tipo_personal_id, tipo_menu_id, sector_id)
+            VALUES (
+                v_dni_seq + v_p_idx,
+                v_nombres_extra[((v_p_idx + 4) % array_length(v_nombres_extra, 1)) + 1],
+                v_apellidos_extra[((v_p_idx + 6) % array_length(v_apellidos_extra, 1)) + 1],
+                v_sector_activo, v_ahora_tz, v_ahora_tz, NULL, v_tipo_pers_id, v_tipo_menu_id, v_sector_id
+            );
+            v_created := v_created + 1;
+        END IF;
+        INSERT INTO _seed_personal_sector VALUES ('Quirófano', 31 + v_p_idx, v_dni_seq + v_p_idx);
+    END LOOP;
+
+    -- 20 Residentes extra (30000700..30000719)
+    SELECT id INTO v_tipo_pers_id FROM public.tipos_personal WHERE nombre = 'Residente' LIMIT 1;
+    FOR v_p_idx IN 0..19 LOOP
+        IF NOT EXISTS (SELECT 1 FROM public.personal WHERE dni = 30000700 + v_p_idx) THEN
+            SELECT id INTO v_tipo_menu_id FROM public.tipos_menu WHERE nombre = v_menu_nombres[(v_p_idx % 3) + 1] LIMIT 1;
+            INSERT INTO public.personal (dni, nombre, apellido, estado, fecha_creacion, fecha_modificacion, fecha_eliminacion, tipo_personal_id, tipo_menu_id, sector_id)
+            VALUES (
+                30000700 + v_p_idx,
+                v_nombres_extra[((v_p_idx + 7) % array_length(v_nombres_extra, 1)) + 1],
+                v_apellidos_extra[((v_p_idx + 3) % array_length(v_apellidos_extra, 1)) + 1],
+                true, v_ahora_tz, v_ahora_tz, NULL, v_tipo_pers_id, v_tipo_menu_id, NULL
+            );
+            v_created := v_created + 1;
+        END IF;
+    END LOOP;
+
+    -- Cálculo de turno actual y ventanas de entrega de hoy
+    FOR v_idx_t IN 1..4 LOOP
+        v_t := v_orden_turnos[v_idx_t];
+        v_t_ini := (v_horarios->v_t->>'inicio')::time;
+        v_t_fin := (v_horarios->v_t->>'fin')::time;
+        IF v_t_ini < v_t_fin AND v_hora >= v_t_ini AND v_hora < v_t_fin THEN
+            v_turno_actual := v_t;
+            EXIT;
+        ELSIF v_t_ini > v_t_fin AND (
+            (v_t_fin = time '00:00:00' AND v_hora >= v_t_ini)
+            OR (v_t_fin > time '00:00:00' AND (v_hora >= v_t_ini OR v_hora < v_t_fin))
+        ) THEN
+            v_turno_actual := v_t;
+            EXIT;
+        END IF;
+    END LOOP;
+    IF v_turno_actual IS NULL THEN
+        v_turno_actual := 'cena';
+        FOR v_idx_t IN 1..4 LOOP
+            IF (v_horarios->(v_orden_turnos[v_idx_t])->>'inicio')::time <= v_hora THEN
+                v_turno_actual := v_orden_turnos[v_idx_t];
+            END IF;
+        END LOOP;
+    END IF;
+
+    v_en_madrugada := (v_turno_actual = 'cena' AND v_hora < (v_horarios->'desayuno'->>'inicio')::time);
+    v_idx_actual := array_position(v_orden_turnos, v_turno_actual);
+    v_inst_aut_hoy := LEAST(v_ahora, v_hoy + time '05:30:00');
+
+    FOR v_idx_t IN 1..4 LOOP
+        v_t := v_orden_turnos[v_idx_t];
+        v_t_ini := (v_horarios->v_t->>'inicio')::time;
+        v_t_fin := (v_horarios->v_t->>'fin')::time;
+        v_comida_actual := initcap(v_t);
+        IF v_t = v_turno_actual THEN
+            v_w_ini := CASE WHEN v_en_madrugada THEN v_hoy + time '00:00:00' ELSE v_hoy + v_t_ini END;
+            v_w_ini := LEAST(v_w_ini, v_ahora);
+            v_ventanas := v_ventanas || jsonb_build_object(v_comida_actual, jsonb_build_object('ini', v_w_ini, 'fin', v_ahora));
+            IF v_w_ini < v_inst_aut_hoy THEN
+                v_inst_aut_hoy := v_w_ini;
+            END IF;
+        ELSIF NOT v_en_madrugada AND v_idx_t < v_idx_actual THEN
+            v_w_ini := v_hoy + v_t_ini;
+            v_w_fin := CASE WHEN v_t_fin = time '00:00:00' THEN (v_hoy + 1) + time '00:00:00' ELSE v_hoy + v_t_fin END;
+            v_w_fin := LEAST(v_ahora, v_w_fin - interval '1 minute');
+            v_w_ini := LEAST(v_w_ini, v_w_fin);
+            v_ventanas := v_ventanas || jsonb_build_object(v_comida_actual, jsonb_build_object('ini', v_w_ini, 'fin', v_w_fin));
+            IF v_w_ini < v_inst_aut_hoy THEN
+                v_inst_aut_hoy := v_w_ini;
+            END IF;
+        END IF;
+    END LOOP;
+
+    -- ------------------------------------------------------------------
+    -- 1. HOY
+    -- ------------------------------------------------------------------
+    v_q_equipo := jsonb_build_object(
+        'Desayuno', (
+            SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (
+                SELECT 0 AS ord, 30000001 AS d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 2, 9123456 UNION ALL SELECT 3, 30000714
+                UNION ALL SELECT 10 + orden, dni FROM _seed_personal_sector WHERE sector_nombre = 'Quirófano' AND orden BETWEEN 1 AND 20
+            ) s
+        ),
+        'Almuerzo', (
+            SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (
+                SELECT 0 AS ord, 30000001 AS d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 2, 9123456
+                UNION ALL SELECT 10 + orden, dni FROM _seed_personal_sector WHERE sector_nombre = 'Quirófano' AND orden BETWEEN 1 AND 26
+            ) s
+        ),
+        'Merienda', (
+            SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (
+                SELECT 0 AS ord, 30000001 AS d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 2, 9123456 UNION ALL SELECT 3, 30000004 UNION ALL SELECT 4, 30000700
+                UNION ALL SELECT 10 + orden, dni FROM _seed_personal_sector WHERE sector_nombre = 'Quirófano' AND orden BETWEEN 1 AND 18
+            ) s
+        ),
+        'Cena', (
+            SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (
+                SELECT 0 AS ord, 30000001 AS d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 2, 9123456 UNION ALL SELECT 3, 30000004 UNION ALL SELECT 4, 30000701
+                UNION ALL SELECT 10 + orden, dni FROM _seed_personal_sector WHERE sector_nombre = 'Quirófano' AND orden BETWEEN 1 AND 16
+            ) s
+        )
+    );
+    v_created := v_created + pg_temp._seed_registrar_pedidos(
+        'Quirófano', ARRAY[v_hoy], v_q_equipo, 'Autorizado', 'diaria', NULL, 'quirofano_hoy', v_inst_aut_hoy, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora
+    );
+
+    -- Sectores operativos hoy
+    FOR r IN SELECT * FROM (VALUES
+        (1, 'Pediatría', ARRAY[30000006, 30000715], 12, true),
+        (2, 'Neurocirugía', ARRAY[30000716], 10, true),
+        (3, 'Laboratorio de Guardia', ARRAY[30000717], 10, true),
+        (4, 'Hemoterapia', ARRAY[30000718], 9, true),
+        (5, 'Rayos', ARRAY[]::integer[], 9, true),
+        (6, 'Intendencia', ARRAY[]::integer[], 9, true),
+        (7, 'Alimentación', ARRAY[]::integer[], 10, false)
+    ) AS t(s_idx, sector_nombre, res_dnis, cant_fijos, con_entregas)
+    LOOP
+        v_q_equipo := '{}'::jsonb;
+        FOR v_comida_actual IN SELECT unnest(ARRAY['Desayuno', 'Almuerzo', 'Merienda', 'Cena']) LOOP
+            SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) INTO v_dnis_json FROM (
+                SELECT orden AS ord, dni AS d FROM _seed_personal_sector
+                WHERE sector_nombre = r.sector_nombre AND orden < r.cant_fijos
+                UNION ALL
+                SELECT 100 + u.ord, u.d FROM unnest(r.res_dnis) WITH ORDINALITY AS u(d, ord)
+                WHERE v_comida_actual <> 'Almuerzo' OR r.sector_nombre = 'Pediatría'
+                UNION ALL
+                SELECT 200, 30000702 WHERE v_comida_actual = 'Desayuno' AND r.sector_nombre = 'Pediatría'
+                UNION ALL
+                SELECT 201, 30000703 WHERE v_comida_actual = 'Cena' AND r.sector_nombre = 'Neurocirugía'
+            ) q;
+            v_q_equipo := v_q_equipo || jsonb_build_object(v_comida_actual, v_dnis_json);
+        END LOOP;
+
+        v_created := v_created + pg_temp._seed_registrar_pedidos(
+            r.sector_nombre, ARRAY[v_hoy], v_q_equipo, 'Autorizado', 'diaria', NULL, 'sector_hoy', v_inst_aut_hoy,
+            CASE WHEN (r.s_idx % 2) = 1 THEN 'alimentacion.turno@hospital.gob.ar' ELSE 'alimentacion@hospital.gob.ar' END,
+            v_hoy, v_ahora
+        );
+    END LOOP;
+
+    -- Residentes hoy (14 almuerzos)
+    SELECT jsonb_build_object('Almuerzo', (
+        SELECT jsonb_agg(jsonb_build_object('dni', 30000700 + i) ORDER BY i) FROM generate_series(0, 13) i
+    )) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos(
+        'Residentes', ARRAY[v_hoy], v_q_equipo, 'Autorizado', 'diaria', NULL, 'all', v_inst_aut_hoy, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora
+    );
+
+    -- Encolar lotes de entrega de hoy
+    v_comida_actual := initcap(v_turno_actual);
+    FOR r IN
+        SELECT DISTINCT sector_nombre, comida_nombre,
+            CASE sector_nombre
+                WHEN 'Quirófano' THEN 0 WHEN 'Pediatría' THEN 1 WHEN 'Neurocirugía' THEN 2
+                WHEN 'Laboratorio de Guardia' THEN 3 WHEN 'Hemoterapia' THEN 4 WHEN 'Rayos' THEN 5
+                WHEN 'Intendencia' THEN 6 WHEN 'Residentes' THEN 8 ELSE 9
+            END AS s_idx
+        FROM _seed_solicitudes_creadas
+        WHERE dia = v_hoy AND autorizada IS TRUE AND sector_nombre <> 'Alimentación'
+    LOOP
+        SELECT array_agg(solicitud_id ORDER BY id) INTO v_aut_ids
+        FROM _seed_solicitudes_creadas
+        WHERE dia = v_hoy AND sector_nombre = r.sector_nombre AND comida_nombre = r.comida_nombre AND autorizada IS TRUE;
+
+        IF r.comida_nombre <> v_comida_actual THEN
+            v_corte := GREATEST(1, (array_length(v_aut_ids, 1) * 2) / 3);
+            v_aut_ids := v_aut_ids[1:v_corte];
+            IF COALESCE(array_length(v_aut_ids, 1), 0) >= 4 THEN
+                v_mitad := array_length(v_aut_ids, 1) / 2;
+                INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES
+                    (r.comida_nombre, v_aut_ids[1:1], false, 0),
+                    (r.comida_nombre, v_aut_ids[2:v_mitad], false, 0),
+                    (r.comida_nombre, v_aut_ids[(v_mitad + 1):array_length(v_aut_ids, 1)], true, r.s_idx);
+            ELSIF COALESCE(array_length(v_aut_ids, 1), 0) > 0 THEN
+                v_mitad := GREATEST(1, array_length(v_aut_ids, 1) / 2);
+                INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES
+                    (r.comida_nombre, v_aut_ids[1:v_mitad], false, 0);
+                IF array_length(v_aut_ids, 1) > v_mitad THEN
+                    INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES
+                        (r.comida_nombre, v_aut_ids[(v_mitad + 1):array_length(v_aut_ids, 1)], true, r.s_idx);
+                END IF;
+            END IF;
+        ELSE
+            SELECT array_agg(solicitud_id ORDER BY id) INTO v_cand_ids
+            FROM _seed_solicitudes_creadas
+            WHERE dia = v_hoy AND sector_nombre = r.sector_nombre AND comida_nombre = r.comida_nombre
+              AND autorizada IS TRUE AND dni NOT IN (30000001, 30000002, 9123456, 8765432);
+            IF COALESCE(array_length(v_cand_ids, 1), 0) > 0 THEN
+                IF r.sector_nombre = 'Quirófano' THEN
+                    IF array_length(v_cand_ids, 1) >= 1 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[1:1], false, 0); END IF;
+                    IF array_length(v_cand_ids, 1) >= 2 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[2:LEAST(3, array_length(v_cand_ids, 1))], false, 0); END IF;
+                    IF array_length(v_cand_ids, 1) >= 4 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[4:LEAST(5, array_length(v_cand_ids, 1))], true, 0); END IF;
+                ELSIF r.sector_nombre = 'Pediatría' THEN
+                    IF array_length(v_cand_ids, 1) >= 1 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[1:1], false, 0); END IF;
+                    IF array_length(v_cand_ids, 1) >= 2 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[2:LEAST(3, array_length(v_cand_ids, 1))], false, 0); END IF;
+                ELSIF r.sector_nombre IN ('Neurocirugía', 'Hemoterapia') THEN
+                    IF array_length(v_cand_ids, 1) >= 1 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[1:1], false, 0); END IF;
+                    IF array_length(v_cand_ids, 1) >= 2 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[2:2], true, CASE WHEN r.sector_nombre = 'Hemoterapia' THEN 1 ELSE 0 END); END IF;
+                ELSIF r.sector_nombre = 'Laboratorio de Guardia' THEN
+                    INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[1:LEAST(2, array_length(v_cand_ids, 1))], false, 0);
+                ELSIF r.sector_nombre IN ('Rayos', 'Intendencia') THEN
+                    INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[1:1], false, 0);
+                ELSIF r.sector_nombre = 'Residentes' THEN
+                    IF array_length(v_cand_ids, 1) >= 1 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[1:1], false, 0); END IF;
+                    IF array_length(v_cand_ids, 1) >= 2 THEN INSERT INTO _seed_lotes_hoy (comida_nombre, sol_ids, es_tercero, t_idx) VALUES (r.comida_nombre, v_cand_ids[2:LEAST(3, array_length(v_cand_ids, 1))], true, 2); END IF;
+                END IF;
+            END IF;
+        END IF;
+    END LOOP;
+
+    -- Registrar entregas reales de hoy respetando ventanas activas
+    FOR v_idx_t IN 1..4 LOOP
+        v_comida_actual := initcap(v_orden_turnos[v_idx_t]);
+        IF NOT (v_ventanas ? v_comida_actual) THEN
+            CONTINUE;
+        END IF;
+        v_w_ini := (v_ventanas->v_comida_actual->>'ini')::timestamp;
+        v_w_fin := (v_ventanas->v_comida_actual->>'fin')::timestamp;
+        SELECT COUNT(*) INTO v_lotes_total FROM _seed_lotes_hoy WHERE comida_nombre = v_comida_actual;
+        v_lote_idx := 0;
+        FOR r IN SELECT * FROM _seed_lotes_hoy WHERE comida_nombre = v_comida_actual ORDER BY id LOOP
+            v_inst := pg_temp._seed_instante_en_ventana(v_w_ini, v_w_fin, v_lote_idx, v_lotes_total);
+            IF r.es_tercero THEN
+                v_created := v_created + pg_temp._seed_registrar_entrega(
+                    r.sol_ids, v_inst, NULL,
+                    v_tercero_dnis[(r.t_idx % 4) + 1], v_tercero_noms[(r.t_idx % 4) + 1], v_tercero_apes[(r.t_idx % 4) + 1],
+                    'comedor.turno@hospital.gob.ar'
+                );
+            ELSE
+                SELECT personal_id INTO v_resp_id FROM public.solicitudes WHERE id = r.sol_ids[1];
+                SELECT estado INTO v_resp_estado FROM public.personal WHERE id = v_resp_id;
+                IF NOT COALESCE(v_resp_estado, false) THEN
+                    SELECT id INTO v_resp_id FROM public.personal WHERE dni = 30000001 LIMIT 1;
+                END IF;
+                v_created := v_created + pg_temp._seed_registrar_entrega(
+                    r.sol_ids, v_inst, v_resp_id, NULL, NULL, NULL, 'comedor@hospital.gob.ar'
+                );
+            END IF;
+            v_lote_idx := v_lote_idx + 1;
+        END LOOP;
+    END LOOP;
+
+    -- Pedidos Confirmado y Rechazado hoy
+    v_q_equipo := '{}'::jsonb;
+    FOR v_comida_actual IN SELECT unnest(ARRAY['Desayuno', 'Almuerzo', 'Merienda', 'Cena']) LOOP
+        SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) INTO v_dnis_json FROM (
+            SELECT orden AS ord, dni AS d FROM _seed_personal_sector WHERE sector_nombre = 'Médicos Internos' AND orden < 13
+            UNION ALL SELECT 100, 30000719 WHERE v_comida_actual <> 'Almuerzo'
+        ) q;
+        v_q_equipo := v_q_equipo || jsonb_build_object(v_comida_actual, v_dnis_json);
+    END LOOP;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Médicos Internos', ARRAY[v_hoy], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object(
+        'Desayuno', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre = 'Esterilización' AND orden < 8),
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre = 'Esterilización' AND orden < 8),
+        'Merienda', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre = 'Esterilización' AND orden < 8)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Esterilización', ARRAY[v_hoy], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object(
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre = 'Mantenimiento' AND orden < 8),
+        'Cena', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre = 'Mantenimiento' AND orden < 6)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Mantenimiento', ARRAY[v_hoy], v_q_equipo, 'Rechazado', 'diaria', 'Reorganización de guardia nocturna y stock de dietas especiales.', 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    -- ------------------------------------------------------------------
+    -- 2. FUTURO
+    -- ------------------------------------------------------------------
+    SELECT jsonb_build_object(
+        'Desayuno', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 18) q),
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 18) q),
+        'Merienda', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 18) q),
+        'Cena',     (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 18) q)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Quirófano', ARRAY[v_hoy + 1], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_object_agg(c, (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Pediatría' AND orden < 12))
+    INTO v_q_equipo FROM unnest(ARRAY['Desayuno', 'Almuerzo', 'Merienda', 'Cena']) c;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Pediatría', ARRAY[v_hoy + 1], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_object_agg(c, (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Médicos Internos' AND orden < 12))
+    INTO v_q_equipo FROM unnest(ARRAY['Desayuno', 'Almuerzo', 'Merienda', 'Cena']) c;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Médicos Internos', ARRAY[v_hoy + 1], v_q_equipo, 'Autorizado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object(
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Neurocirugía' AND orden < 10),
+        'Cena', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Neurocirugía' AND orden < 8)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Neurocirugía', ARRAY[v_hoy + 1], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Laboratorio de Guardia' AND orden < 8)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Laboratorio de Guardia', ARRAY[v_hoy + 1], v_q_equipo, 'Rechazado', 'diaria', 'Pedido duplicado con programación de guardia.', 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object(
+        'Desayuno', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Hemoterapia' AND orden < 8),
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Hemoterapia' AND orden < 8)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Hemoterapia', ARRAY[v_hoy + 1], v_q_equipo, 'Autorizado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    -- Días futuros (>= +2) y programaciones periódicas
+    v_dias_arr := pg_temp._seed_generar_fechas('semanal', v_hoy + 2, v_hoy + 16);
+    SELECT jsonb_build_object(
+        'Desayuno', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 13) q),
+        'Merienda', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 1, 30000004 UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 11) q),
+        'Cena',     (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 1, 30000002 UNION ALL SELECT 2, 30000004 UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 9) q)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Quirófano', v_dias_arr, v_q_equipo, 'Confirmado', 'semanal', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_object_agg(c, (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 15) q))
+    INTO v_q_equipo FROM unnest(ARRAY['Desayuno', 'Almuerzo', 'Merienda', 'Cena']) c;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Quirófano', ARRAY[v_hoy + 3], v_q_equipo, 'Autorizado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_object_agg(c, (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 13) q))
+    INTO v_q_equipo FROM unnest(ARRAY['Desayuno', 'Almuerzo', 'Merienda', 'Cena']) c;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Quirófano', ARRAY[v_hoy + 4], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object(
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Médicos Internos' AND orden < 11),
+        'Cena', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Médicos Internos' AND orden < 9)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Médicos Internos', ARRAY[v_hoy + 2, v_hoy + 4], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object(
+        'Desayuno', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Pediatría' AND orden < 10),
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Pediatría' AND orden < 10)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Pediatría', ARRAY[v_hoy + 2], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object('Cena', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Pediatría' AND orden < 7)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Pediatría', ARRAY[v_hoy + 3], v_q_equipo, 'Rechazado', 'diaria', 'Cobertura reducida por jornada institucional.', 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    v_dias_arr := pg_temp._seed_generar_fechas('semanal', v_hoy + 2, v_hoy + 23);
+    SELECT jsonb_build_object(
+        'Desayuno', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Laboratorio de Guardia' AND orden < 8),
+        'Cena', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Laboratorio de Guardia' AND orden < 8)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Laboratorio de Guardia', v_dias_arr, v_q_equipo, 'Confirmado', 'semanal', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    v_dias_arr := pg_temp._seed_generar_fechas('semanal', v_hoy + 3, v_hoy + 17);
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Hemoterapia' AND orden < 8)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Hemoterapia', v_dias_arr, v_q_equipo, 'Autorizado', 'semanal', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Rayos' AND orden < 8)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Rayos', ARRAY[v_hoy + 2], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Esterilización' AND orden < 8)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Esterilización', ARRAY[v_hoy + 3], v_q_equipo, 'Confirmado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    v_dias_arr := pg_temp._seed_generar_fechas('mensual', v_hoy + 25, v_hoy + 56);
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Intendencia' AND orden < 8)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Intendencia', v_dias_arr, v_q_equipo, 'Confirmado', 'mensual', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+
+    -- ------------------------------------------------------------------
+    -- 3. HISTÓRICO: últimos 14 días + últimos 3 meses
+    -- ------------------------------------------------------------------
+    FOR r IN SELECT * FROM (VALUES
+        (0,  'Quirófano', ARRAY[-1, -2, -3, -5, -6, -7, -8, -10, -12, -14], 22, 'Autorizado'),
+        (1,  'Quirófano', ARRAY[-4], 12, 'Confirmado'),
+        (2,  'Quirófano', ARRAY[-9], 10, 'Rechazado'),
+        (3,  'Pediatría', ARRAY[-1, -2, -4, -7, -10, -13], 12, 'Autorizado'),
+        (4,  'Pediatría', ARRAY[-6], 8, 'Rechazado'),
+        (5,  'Médicos Internos', ARRAY[-1, -3, -5, -8, -11, -14], 12, 'Autorizado'),
+        (6,  'Médicos Internos', ARRAY[-2], 10, 'Confirmado'),
+        (7,  'Neurocirugía', ARRAY[-1, -4, -7, -11], 10, 'Autorizado'),
+        (8,  'Laboratorio de Guardia', ARRAY[-2, -5, -9, -12], 10, 'Autorizado'),
+        (9,  'Hemoterapia', ARRAY[-1, -6, -13], 9, 'Autorizado'),
+        (10, 'Rayos', ARRAY[-3, -8, -14], 9, 'Autorizado'),
+        (11, 'Intendencia', ARRAY[-2, -7, -11], 8, 'Autorizado'),
+        (12, 'Alimentación', ARRAY[-1, -5, -10], 8, 'Autorizado'),
+        (13, 'Esterilización', ARRAY[-4, -9], 8, 'Autorizado'),
+        (14, 'Mantenimiento', ARRAY[-3, -12], 8, 'Autorizado')
+    ) AS t(s_idx, sector_nombre, offsets, cant, estado_ped)
+    LOOP
+        SELECT array_agg(v_hoy + o) INTO v_dias_arr FROM unnest(r.offsets) o;
+        v_q_equipo := jsonb_build_object(
+            'Desayuno', (
+                SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (
+                    SELECT orden AS ord, dni AS d FROM _seed_personal_sector WHERE sector_nombre = r.sector_nombre AND orden < r.cant
+                    UNION ALL SELECT 100, 30000002 WHERE r.sector_nombre = 'Quirófano' AND r.estado_ped = 'Autorizado'
+                ) q
+            ),
+            'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre = r.sector_nombre AND orden < r.cant),
+            'Merienda', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre = r.sector_nombre AND orden < GREATEST(4, r.cant - 2)),
+            'Cena', (
+                SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (
+                    SELECT orden AS ord, dni AS d FROM _seed_personal_sector WHERE sector_nombre = r.sector_nombre AND orden < GREATEST(4, r.cant - 3)
+                    UNION ALL SELECT 100, 30000004 WHERE r.sector_nombre = 'Quirófano' AND r.estado_ped = 'Autorizado'
+                ) q
+            )
+        );
+        DELETE FROM _seed_solicitudes_creadas;
+        v_created := v_created + pg_temp._seed_registrar_pedidos(
+            r.sector_nombre, v_dias_arr, v_q_equipo, r.estado_ped, 'diaria',
+            CASE WHEN r.estado_ped = 'Rechazado' THEN 'Pedido histórico vencido antes de la confirmación final.' ELSE NULL END,
+            CASE WHEN r.estado_ped = 'Autorizado' THEN 'hist_last1' ELSE 'all' END,
+            NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora
+        );
+        IF r.estado_ped = 'Autorizado' THEN
+            FOR v_hist_rec IN SELECT DISTINCT dia FROM _seed_solicitudes_creadas ORDER BY dia LOOP
+                v_c_idx := 0;
+                FOR v_comida_actual IN SELECT DISTINCT comida_nombre FROM _seed_solicitudes_creadas WHERE dia = v_hist_rec.dia ORDER BY comida_nombre LOOP
+                    SELECT array_agg(solicitud_id ORDER BY id) INTO v_aut_ids
+                    FROM _seed_solicitudes_creadas WHERE dia = v_hist_rec.dia AND comida_nombre = v_comida_actual AND autorizada IS TRUE;
+                    IF COALESCE(array_length(v_aut_ids, 1), 0) > 0 THEN
+                        v_corte := (array_length(v_aut_ids, 1) * 3) / 4;
+                        IF v_corte > 0 THEN
+                            v_aut_ids := v_aut_ids[1:v_corte];
+                            SELECT v_ini, v_fin INTO v_w_ini, v_w_fin FROM pg_temp._seed_ventana_dia_pasado(v_hist_rec.dia, v_comida_actual, v_horarios);
+                            v_inst := pg_temp._seed_instante_en_ventana(v_w_ini, v_w_fin, v_c_idx, 4);
+                            SELECT personal_id INTO v_resp_id FROM public.solicitudes WHERE id = v_aut_ids[1];
+                            SELECT estado INTO v_resp_estado FROM public.personal WHERE id = v_resp_id;
+                            IF (EXTRACT(DAY FROM (v_hist_rec.dia + v_c_idx))::integer % 2) = 0 AND COALESCE(v_resp_estado, false) THEN
+                                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, v_resp_id, NULL, NULL, NULL, 'comedor@hospital.gob.ar');
+                            ELSE
+                                v_t_idx := ((r.s_idx + v_c_idx) % 4) + 1;
+                                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, NULL, v_tercero_dnis[v_t_idx], v_tercero_noms[v_t_idx], v_tercero_apes[v_t_idx], 'comedor.noche@hospital.gob.ar');
+                            END IF;
+                        END IF;
+                    END IF;
+                    v_c_idx := v_c_idx + 1;
+                END LOOP;
+            END LOOP;
+        END IF;
+    END LOOP;
+
+    -- Residentes históricos (días -1,-2,-3,-5,-7,-10,-14)
+    DELETE FROM _seed_solicitudes_creadas;
+    SELECT array_agg(v_hoy - d) INTO v_dias_arr FROM unnest(ARRAY[1, 2, 3, 5, 7, 10, 14]) d;
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', 30000700 + i) ORDER BY i) FROM generate_series(0, 13) i)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Residentes', v_dias_arr, v_q_equipo, 'Autorizado', 'diaria', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+    FOR v_hist_rec IN SELECT DISTINCT dia FROM _seed_solicitudes_creadas ORDER BY dia LOOP
+        SELECT array_agg(solicitud_id ORDER BY id) INTO v_aut_ids FROM _seed_solicitudes_creadas WHERE dia = v_hist_rec.dia AND autorizada IS TRUE;
+        v_corte := (COALESCE(array_length(v_aut_ids, 1), 0) * 4) / 5;
+        IF v_corte > 0 THEN
+            v_aut_ids := v_aut_ids[1:v_corte];
+            SELECT v_ini, v_fin INTO v_w_ini, v_w_fin FROM pg_temp._seed_ventana_dia_pasado(v_hist_rec.dia, 'Almuerzo', v_horarios);
+            v_inst := pg_temp._seed_instante_en_ventana(v_w_ini, v_w_fin, 0, 1);
+            SELECT personal_id INTO v_resp_id FROM public.solicitudes WHERE id = v_aut_ids[1];
+            SELECT estado INTO v_resp_estado FROM public.personal WHERE id = v_resp_id;
+            IF (EXTRACT(DAY FROM v_hist_rec.dia)::integer % 2) = 0 AND COALESCE(v_resp_estado, false) THEN
+                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, v_resp_id, NULL, NULL, NULL, 'comedor@hospital.gob.ar');
+            ELSE
+                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, NULL, v_tercero_dnis[3], v_tercero_noms[3], v_tercero_apes[3], 'comedor.noche@hospital.gob.ar');
+            END IF;
+        END IF;
+    END LOOP;
+
+    -- Históricos de 3 meses anteriores (mensuales Pediatría + Médicos Internos, y semanales Quirófano)
+    v_mes_ant := date_trunc('month', v_hoy)::date - 1;
+    v_primer_mes := date_trunc('month', v_mes_ant)::date;
+    FOR v_idx_t IN 1..2 LOOP
+        v_primer_mes := date_trunc('month', v_primer_mes - 1)::date;
+    END LOOP;
+
+    DELETE FROM _seed_solicitudes_creadas;
+    v_dias_arr := pg_temp._seed_generar_fechas('mensual', v_primer_mes, date_trunc('month', v_mes_ant)::date);
+    SELECT jsonb_build_object(
+        'Desayuno', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000005 d UNION ALL SELECT 1, 30000006 UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Pediatría' AND orden BETWEEN 1 AND 8) q),
+        'Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000005 d UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Pediatría' AND orden BETWEEN 1 AND 8) q)
+    ) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Pediatría', v_dias_arr, v_q_equipo, 'Autorizado', 'mensual', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+    FOR v_hist_rec IN SELECT DISTINCT dia FROM _seed_solicitudes_creadas ORDER BY dia LOOP
+        v_c_idx := 0;
+        FOR v_comida_actual IN SELECT DISTINCT comida_nombre FROM _seed_solicitudes_creadas WHERE dia = v_hist_rec.dia ORDER BY comida_nombre LOOP
+            SELECT array_agg(solicitud_id ORDER BY id) INTO v_aut_ids FROM _seed_solicitudes_creadas WHERE dia = v_hist_rec.dia AND comida_nombre = v_comida_actual AND autorizada IS TRUE;
+            IF COALESCE(array_length(v_aut_ids, 1), 0) > 0 THEN
+                SELECT v_ini, v_fin INTO v_w_ini, v_w_fin FROM pg_temp._seed_ventana_dia_pasado(v_hist_rec.dia, v_comida_actual, v_horarios);
+                v_inst := pg_temp._seed_instante_en_ventana(v_w_ini, v_w_fin, v_c_idx, 2);
+                SELECT personal_id INTO v_resp_id FROM public.solicitudes WHERE id = v_aut_ids[1];
+                SELECT estado INTO v_resp_estado FROM public.personal WHERE id = v_resp_id;
+                IF (EXTRACT(DAY FROM (v_hist_rec.dia + v_c_idx))::integer % 2) = 0 AND COALESCE(v_resp_estado, false) THEN
+                    v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, v_resp_id, NULL, NULL, NULL, 'comedor@hospital.gob.ar');
+                ELSE
+                    v_t_idx := ((1 + v_c_idx) % 4) + 1;
+                    v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, NULL, v_tercero_dnis[v_t_idx], v_tercero_noms[v_t_idx], v_tercero_apes[v_t_idx], 'comedor.noche@hospital.gob.ar');
+                END IF;
+            END IF;
+            v_c_idx := v_c_idx + 1;
+        END LOOP;
+    END LOOP;
+
+    DELETE FROM _seed_solicitudes_creadas;
+    v_dias_arr := pg_temp._seed_generar_fechas('mensual', v_primer_mes + 9, date_trunc('month', v_mes_ant)::date + 9);
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', dni) ORDER BY orden) FROM _seed_personal_sector WHERE sector_nombre='Médicos Internos' AND orden < 10)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Médicos Internos', v_dias_arr, v_q_equipo, 'Autorizado', 'mensual', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+    FOR v_hist_rec IN SELECT DISTINCT dia FROM _seed_solicitudes_creadas ORDER BY dia LOOP
+        SELECT array_agg(solicitud_id ORDER BY id) INTO v_aut_ids FROM _seed_solicitudes_creadas WHERE dia = v_hist_rec.dia AND autorizada IS TRUE;
+        v_corte := (COALESCE(array_length(v_aut_ids, 1), 0) * 4) / 5;
+        IF v_corte > 0 THEN
+            v_aut_ids := v_aut_ids[1:v_corte];
+            SELECT v_ini, v_fin INTO v_w_ini, v_w_fin FROM pg_temp._seed_ventana_dia_pasado(v_hist_rec.dia, 'Almuerzo', v_horarios);
+            v_inst := pg_temp._seed_instante_en_ventana(v_w_ini, v_w_fin, 0, 1);
+            SELECT personal_id INTO v_resp_id FROM public.solicitudes WHERE id = v_aut_ids[1];
+            SELECT estado INTO v_resp_estado FROM public.personal WHERE id = v_resp_id;
+            IF (EXTRACT(DAY FROM v_hist_rec.dia)::integer % 2) = 0 AND COALESCE(v_resp_estado, false) THEN
+                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, v_resp_id, NULL, NULL, NULL, 'comedor@hospital.gob.ar');
+            ELSE
+                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, NULL, v_tercero_dnis[4], v_tercero_noms[4], v_tercero_apes[4], 'comedor.noche@hospital.gob.ar');
+            END IF;
+        END IF;
+    END LOOP;
+
+    DELETE FROM _seed_solicitudes_creadas;
+    v_dias_arr := pg_temp._seed_generar_fechas('semanal', v_hoy - 35, v_hoy - 21);
+    SELECT jsonb_build_object('Almuerzo', (SELECT jsonb_agg(jsonb_build_object('dni', d) ORDER BY ord) FROM (SELECT 0 ord, 30000001 d UNION ALL SELECT 10+orden, dni FROM _seed_personal_sector WHERE sector_nombre='Quirófano' AND orden BETWEEN 1 AND 14) q)) INTO v_q_equipo;
+    v_created := v_created + pg_temp._seed_registrar_pedidos('Quirófano', v_dias_arr, v_q_equipo, 'Autorizado', 'semanal', NULL, 'all', NULL, 'alimentacion@hospital.gob.ar', v_hoy, v_ahora);
+    FOR v_hist_rec IN SELECT DISTINCT dia FROM _seed_solicitudes_creadas ORDER BY dia LOOP
+        SELECT array_agg(solicitud_id ORDER BY id) INTO v_aut_ids FROM _seed_solicitudes_creadas WHERE dia = v_hist_rec.dia AND autorizada IS TRUE;
+        v_corte := (COALESCE(array_length(v_aut_ids, 1), 0) * 4) / 5;
+        IF v_corte > 0 THEN
+            v_aut_ids := v_aut_ids[1:v_corte];
+            SELECT v_ini, v_fin INTO v_w_ini, v_w_fin FROM pg_temp._seed_ventana_dia_pasado(v_hist_rec.dia, 'Almuerzo', v_horarios);
+            v_inst := pg_temp._seed_instante_en_ventana(v_w_ini, v_w_fin, 0, 1);
+            SELECT personal_id INTO v_resp_id FROM public.solicitudes WHERE id = v_aut_ids[1];
+            SELECT estado INTO v_resp_estado FROM public.personal WHERE id = v_resp_id;
+            IF (EXTRACT(DAY FROM v_hist_rec.dia)::integer % 2) = 0 AND COALESCE(v_resp_estado, false) THEN
+                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, v_resp_id, NULL, NULL, NULL, 'comedor@hospital.gob.ar');
+            ELSE
+                v_created := v_created + pg_temp._seed_registrar_entrega(v_aut_ids, v_inst, NULL, v_tercero_dnis[1], v_tercero_noms[1], v_tercero_apes[1], 'comedor.noche@hospital.gob.ar');
+            END IF;
+        END IF;
+    END LOOP;
+
+    -- Persona dada de baja visible en históricos (Inés Histórica, dni 30000900)
+    v_dia_hist := v_hoy - 40;
+    IF EXTRACT(DAY FROM v_dia_hist)::integer IN (1, 10) THEN
+        v_dia_hist := v_hoy - 41;
+    END IF;
+    SELECT id INTO v_menu_gen_id FROM public.tipos_menu WHERE nombre = 'General' LIMIT 1;
+    IF NOT EXISTS (
+        SELECT 1 FROM _seed_pedidos_previos pp
+        JOIN public.sectores s ON s.id = pp.sector_id
+        WHERE s.nombre = 'Pediatría' AND pp.fecha_pedido = v_dia_hist
+    ) THEN
+        SELECT id INTO v_sector_id FROM public.sectores WHERE nombre = 'Pediatría' LIMIT 1;
+        SELECT id INTO v_user_id FROM public.users WHERE lower(email) = 'jefe.pediatria@hospital.gob.ar' LIMIT 1;
+        SELECT id INTO v_comida_id FROM public.tipos_comida WHERE nombre = 'Cena' LIMIT 1;
+        SELECT id INTO v_p_idx FROM public.personal WHERE dni = 30000900 LIMIT 1;
+        IF v_sector_id IS NOT NULL AND v_user_id IS NOT NULL AND v_p_idx IS NOT NULL THEN
+            INSERT INTO public.pedidos (fecha_pedido, fecha_creacion, fecha_modificacion, fecha_eliminacion, sector_id, usuario_id, estado_id, programacion_id, motivo_rechazo)
+            VALUES (v_dia_hist, (v_dia_hist + time '05:30:00')::timestamptz, (v_dia_hist + time '05:30:00')::timestamptz, NULL, v_sector_id, v_user_id, (SELECT id FROM public.estados WHERE nombre = 'Autorizado' LIMIT 1), NULL, NULL)
+            RETURNING id INTO v_pedido_id;
+            v_created := v_created + 1;
+            INSERT INTO public.solicitudes (estado, fecha_eliminacion, pedido_id, personal_id, tipo_comida_id, tipo_menu_id)
+            VALUES (false, NULL, v_pedido_id, v_p_idx, v_comida_id, v_menu_gen_id)
+            RETURNING id INTO v_aut_ids[1];
+            v_created := v_created + 1;
+            INSERT INTO public.autorizaciones (solicitud_id, autorizada, fecha_autorizacion, user_id)
+            VALUES (v_aut_ids[1], true, v_dia_hist + time '06:00:00', (SELECT id FROM public.users WHERE lower(email) = 'alimentacion@hospital.gob.ar' LIMIT 1));
+            v_created := v_created + 1;
+        END IF;
     END IF;
 
     RAISE NOTICE 'Seed completado: % registros nuevos.', v_created;

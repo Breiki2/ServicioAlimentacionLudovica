@@ -7,6 +7,12 @@ from core.models.configuracion import DEFAULT_HORA_CORTE, DEFAULT_HORARIOS_COMID
 PAGINACION_MIN = 1
 PAGINACION_MAX = 25
 MENSAJE_MANTENIMIENTO_MAX = 255
+ORDEN_COMIDAS = ("desayuno", "almuerzo", "merienda", "cena")
+
+
+def _minutos(hora: time) -> int:
+    """Convierte una hora del día a minutos desde las 00:00."""
+    return hora.hour * 60 + hora.minute
 
 
 def _normalizar_modo_mantenimiento(valor) -> bool:
@@ -68,21 +74,60 @@ def validar_configuracion(
 
     horarios = horarios_comida or DEFAULT_HORARIOS_COMIDA
     horas_normalizadas = {}
-    for comida in DEFAULT_HORARIOS_COMIDA:
+    errores_horarios = False
+    for comida in ORDEN_COMIDAS:
         valores = horarios.get(comida, DEFAULT_HORARIOS_COMIDA[comida])
         if not isinstance(valores, (tuple, list)) or len(valores) != 2:
             errores[f"horario_{comida}"] = "Debe indicar inicio y fin."
+            errores_horarios = True
             continue
         inicio = _normalizar_hora(valores[0])
         fin = _normalizar_hora(valores[1])
         if inicio is None:
             errores[f"hora_inicio_{comida}"] = "La hora debe tener formato HH:MM."
+            errores_horarios = True
         if fin is None:
             errores[f"hora_fin_{comida}"] = "La hora debe tener formato HH:MM."
+            errores_horarios = True
         if inicio is not None and fin is not None:
-            if inicio >= fin:
+            if comida == "cena":
+                if inicio == fin:
+                    errores["horario_cena"] = (
+                        "El inicio y el fin de la cena no pueden ser iguales."
+                    )
+                    errores_horarios = True
+            elif inicio >= fin:
                 errores[f"horario_{comida}"] = "El inicio debe ser anterior al fin."
+                errores_horarios = True
             horas_normalizadas[comida] = (inicio, fin)
+
+    if not errores_horarios and len(horas_normalizadas) == len(ORDEN_COMIDAS):
+        enlaces = (
+            ("desayuno", "almuerzo", "horario_almuerzo",
+             "El almuerzo debe iniciar a la hora en que finaliza el desayuno."),
+            ("almuerzo", "merienda", "horario_merienda",
+             "La merienda debe iniciar a la hora en que finaliza el almuerzo."),
+            ("merienda", "cena", "horario_cena",
+             "La cena debe iniciar a la hora en que finaliza la merienda."),
+            ("cena", "desayuno", "horario_cena",
+             "El fin de la cena debe coincidir con el inicio del desayuno para "
+             "cubrir las 24 horas sin huecos."),
+        )
+        errores_continuidad = False
+        for actual, siguiente, clave_error, mensaje in enlaces:
+            if horas_normalizadas[actual][1] != horas_normalizadas[siguiente][0]:
+                errores.setdefault(clave_error, mensaje)
+                errores_continuidad = True
+        if not errores_continuidad:
+            total_minutos = sum(
+                (_minutos(fin) - _minutos(inicio)) % 1440
+                for inicio, fin in horas_normalizadas.values()
+            )
+            if total_minutos != 1440:
+                errores["horario_cena"] = (
+                    "Los horarios de las cuatro comidas deben cubrir exactamente "
+                    "las 24 horas sin solapamientos."
+                )
 
     corte = _normalizar_hora(hora_corte_pedidos)
     if corte is None:

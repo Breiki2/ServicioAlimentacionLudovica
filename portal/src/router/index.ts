@@ -97,6 +97,12 @@ const router = createRouter({
           component: () => import('@/modules/entrega/views/KioscoView.vue'),
           meta: { roles: [ROL_SECTOR_COMEDOR], titulo: 'Entrega de comidas' },
         },
+        {
+          path: 'retiro',
+          name: 'kiosco-retiro',
+          component: () => import('@/modules/entrega/views/KioscoRetiroView.vue'),
+          meta: { roles: [ROL_SECTOR_COMEDOR], titulo: 'Confirmar retiro' },
+        },
       ],
     },
     {
