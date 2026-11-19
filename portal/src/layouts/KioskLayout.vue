@@ -39,13 +39,13 @@ async function cerrarSesion(): Promise<void> {
 </script>
 
 <template>
-  <div class="kiosco bg-[var(--color-hueso)] text-[var(--color-tinta)] dark:bg-[#091312]">
+  <div class="kiosco bg-[var(--color-hueso)] text-[var(--color-tinta)] ">
     <div class="kiosco__controles">
       <ThemeToggle />
       <EstadoApiKiosco />
       <button
         type="button"
-        class="kiosco__actividad border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] focus-visible:border-[var(--color-ludovica)] focus-visible:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+        class="kiosco__actividad border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] focus-visible:border-[var(--color-ludovica)] focus-visible:bg-[var(--color-niebla-menta)]    "
         aria-label="Ver actividad del turno"
         @click="actividadAbierta = true"
       >
@@ -61,18 +61,16 @@ async function cerrarSesion(): Promise<void> {
       :open="confirmarCierre"
       @update:open="(abierto) => { if (!abierto && !cerrandoSesion) confirmarCierre = false }"
     >
-      <AlertDialogContent
-        class="border border-[var(--color-plata)] bg-[var(--color-hueso)] p-6 text-[var(--color-tinta)] dark:border-[#2e4a47]"
-      >
+      <AlertDialogContent class="border border-[var(--color-plata)] bg-[var(--color-hueso)] p-6 text-[var(--color-tinta)] dark:border-[#2e4a47]">
         <AlertDialogHeader>
-          <AlertDialogTitle class="text-[length:var(--text-heading-sm)] font-bold text-[var(--color-bosque)]">
+          <AlertDialogTitle class="w-full text-center text-[length:var(--text-heading-sm)] font-bold text-[var(--color-bosque)]">
             ¿Cerrar sesión?
           </AlertDialogTitle>
-          <AlertDialogDescription class="text-[var(--color-musgo-gris)]">
-            Se cerrará la sesión del turno actual.
+          <AlertDialogDescription class="w-full text-center text-[var(--color-musgo-gris)]">
+            Se cerrará tu sesión actual.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter class="mx-0 mb-0 border-0 bg-transparent p-0 pt-2">
+        <AlertDialogFooter class="mx-0 mb-0 items-center justify-center border-0 bg-transparent p-0 pt-2 sm:justify-center">
           <Button
             type="button"
             variant="outline"
@@ -80,19 +78,15 @@ async function cerrarSesion(): Promise<void> {
             class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:hover:bg-[#2d504b]"
             :disabled="cerrandoSesion"
             @click="confirmarCierre = false"
-          >
-            Cancelar
-          </Button>
+          >Cancelar</Button>
           <Button
             type="button"
-            variant="destructive"
+            variant="red"
             size="touch"
             class="min-w-12 touch-manipulation font-bold"
             :disabled="cerrandoSesion"
             @click="cerrarSesion"
-          >
-            {{ cerrandoSesion ? 'Cerrando…' : 'Cerrar sesión' }}
-          </Button>
+          >{{ cerrandoSesion ? 'Cerrando…' : 'Cerrar sesión' }}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import {
@@ -8,12 +8,23 @@ import {
   type Rol,
 } from '@/constants/roles'
 import logo from '@/assets/img/logo-ludovica.webp'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
+const confirmarCierre = ref(false)
+const cerrandoSesion = ref(false)
 
 // Ocultar opciones es solo visual: los permisos los controlan los guards y la API.
 const OPCIONES: { to: string; texto: string; roles: Rol[] }[] = [
@@ -29,13 +40,16 @@ const opciones = computed(() =>
 )
 
 async function cerrarSesion(): Promise<void> {
+  if (cerrandoSesion.value) return
+  cerrandoSesion.value = true
   try {
     await auth.logout()
   } catch {
     // El interceptor HTTP ya avisó el error; la sesión local quedó limpia.
   } finally {
-    // La sesión local ya se limpió aunque la API haya fallado.
-    router.push({ name: 'login' })
+    confirmarCierre.value = false
+    await router.push({ name: 'login' })
+    cerrandoSesion.value = false
   }
 }
 </script>
@@ -71,7 +85,7 @@ async function cerrarSesion(): Promise<void> {
             </span>
           </p>
           <ThemeToggle />
-          <button type="button" class="boton boton--fantasma" @click="cerrarSesion">
+          <button type="button" class="boton boton--fantasma" @click="confirmarCierre = true">
             Cerrar sesión
           </button>
         </div>
@@ -81,6 +95,40 @@ async function cerrarSesion(): Promise<void> {
     <main class="contenido contenedor">
       <RouterView />
     </main>
+
+    <AlertDialog
+      :open="confirmarCierre"
+      @update:open="(abierto) => { if (!abierto && !cerrandoSesion) confirmarCierre = false }"
+    >
+      <AlertDialogContent class="border border-[var(--color-plata)] bg-[var(--color-hueso)] p-6 text-[var(--color-tinta)] dark:border-[#2e4a47]">
+        <AlertDialogHeader>
+          <AlertDialogTitle class="w-full text-center text-[length:var(--text-heading-sm)] font-bold text-[var(--color-bosque)]">
+            ¿Cerrar sesión?
+          </AlertDialogTitle>
+          <AlertDialogDescription class="w-full text-center text-[var(--color-musgo-gris)]">
+            Se cerrará tu sesión actual.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter class="mx-0 mb-0 items-center justify-center border-0 bg-transparent p-0 pt-2 sm:justify-center">
+          <Button
+            type="button"
+            variant="outline"
+            size="touch"
+            class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:hover:bg-[#2d504b]"
+            :disabled="cerrandoSesion"
+            @click="confirmarCierre = false"
+          >Cancelar</Button>
+          <Button
+            type="button"
+            variant="red"
+            size="touch"
+            class="min-w-12 touch-manipulation font-bold"
+            :disabled="cerrandoSesion"
+            @click="cerrarSesion"
+          >{{ cerrandoSesion ? 'Cerrando…' : 'Cerrar sesión' }}</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>
 </template>
 

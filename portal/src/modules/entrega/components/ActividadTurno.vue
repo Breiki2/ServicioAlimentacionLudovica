@@ -142,12 +142,12 @@ watch(() => props.abierto, (abierto) => {
 .actividad__cerrar { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 8px; background: transparent; color: var(--color-bosque); cursor: pointer; }
 .actividad__cerrar:hover, .actividad__cerrar:focus-visible { background: var(--color-rocio); }
 .actividad__totales { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
-.actividad__totales div { padding: 12px; border: 1px solid var(--color-plata); border-radius: 8px; }
+.actividad__totales div { padding: 12px; border: 1px solid var(--color-plata); border-radius: 8px; background: var(--color-brote); }
 .actividad__totales dt { color: var(--color-musgo-gris); font-size: var(--text-caption); }
 .actividad__totales dd { margin: 4px 0 0; color: var(--color-bosque); font-size: var(--text-heading-sm); font-weight: 700; }
 .actividad__desglose, .actividad__grupo ul { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .actividad__desglose li, .actividad__grupo li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-plata); }
-.actividad__grupo { padding: 14px; border: 1px solid var(--color-plata); border-radius: 10px; }
+.actividad__grupo { padding: 14px; border: 1px solid var(--color-plata); border-radius: 10px; background: var(--color-brote); }
 .actividad__grupo small { width: 100%; color: var(--color-musgo-gris); }
 .actividad__error { display: grid; justify-items: center; gap: 12px; text-align: center; }
 .actividad__error p { margin: 0; color: var(--color-error); }

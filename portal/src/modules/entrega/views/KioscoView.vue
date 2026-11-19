@@ -576,8 +576,8 @@ onBeforeUnmount(() => {
           class="h-auto min-h-14 min-w-12 touch-manipulation flex-col items-start gap-0.5 rounded-[var(--radius-cards)] border-[1.5px] px-4 py-2.5 text-left whitespace-normal shadow-xs"
           :class="
             turnoSeleccionado === turno
-              ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-              : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+              ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+              : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
           "
           :aria-selected="turnoSeleccionado === turno"
           @click="seleccionarTurno(turno)"
@@ -589,7 +589,7 @@ onBeforeUnmount(() => {
               class="rounded-[var(--radius-pills)] px-2 py-0.5 text-[length:var(--text-caption)] font-bold"
               :class="
                 turnoSeleccionado === turno
-                  ? 'bg-[var(--color-ambar)] text-[#0a2e2c]'
+                  ? 'bg-[var(--color-ambar)] text-[var(--color-pino)]'
                   : 'border border-[var(--color-salvia)]/70 bg-[var(--color-niebla-menta)] text-[var(--color-bosque)]'
               "
             >
@@ -600,7 +600,7 @@ onBeforeUnmount(() => {
             class="text-[length:var(--text-caption)] tabular-nums"
             :class="
               turnoSeleccionado === turno
-                ? 'text-[var(--color-hueso)]/90 dark:text-[var(--color-pino)]/90'
+                ? 'text-[var(--color-hueso)]/90 '
                 : 'text-[var(--color-musgo-gris)]'
             "
           >
@@ -624,7 +624,7 @@ onBeforeUnmount(() => {
         type="button"
         variant="outline"
         size="touch"
-        class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+        class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
         @click="confirmacionExito = ''"
       >
         Aceptar
@@ -633,7 +633,7 @@ onBeforeUnmount(() => {
 
     <div class="grid grid-cols-[minmax(320px,420px)_minmax(0,1fr)] items-start gap-4 max-[767px]:grid-cols-1">
       <section
-        class="grid min-w-0 gap-3 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)] min-[768px]:sticky min-[768px]:top-3 min-[768px]:max-h-[calc(100dvh-1.5rem)] min-[768px]:overflow-y-auto"
+        class="grid min-w-0 gap-3 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-brote)]  p-4 text-[var(--color-tinta)] min-[768px]:sticky min-[768px]:top-3 min-[768px]:max-h-[calc(100dvh-1.5rem)] min-[768px]:overflow-y-auto"
         aria-labelledby="titulo-busqueda"
       >
         <h2 id="titulo-busqueda" class="m-0 text-[length:var(--text-subheading)] text-[var(--color-bosque)]">Buscar personas</h2>
@@ -648,8 +648,8 @@ onBeforeUnmount(() => {
             class="h-auto min-h-12 min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-3.5 py-2 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
             :class="
               modoBusqueda === 'dni'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'dni'"
             aria-controls="panel-busqueda-dni"
@@ -666,8 +666,8 @@ onBeforeUnmount(() => {
             class="h-auto min-h-12 min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-3.5 py-2 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
             :class="
               modoBusqueda === 'nombre'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'nombre'"
             aria-controls="panel-busqueda-nombre"
@@ -684,8 +684,8 @@ onBeforeUnmount(() => {
             class="h-auto min-h-12 min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-3.5 py-2 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
             :class="
               modoBusqueda === 'sector'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'sector'"
             aria-controls="panel-busqueda-sector"
@@ -712,7 +712,7 @@ onBeforeUnmount(() => {
               autocomplete="off"
               maxlength="12"
               placeholder="Ej: 30000001"
-              class="min-h-13 rounded-[var(--radius-inputs)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 py-1.5 text-[1.625rem] md:text-[1.625rem] font-semibold tracking-[0.04em] text-[var(--color-tinta)] tabular-nums dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+              class="min-h-13 rounded-[var(--radius-inputs)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 py-1.5 text-[1.625rem] md:text-[1.625rem] font-semibold tracking-[0.04em] text-[var(--color-tinta)] tabular-nums   "
               :aria-invalid="!!errorDni"
               :aria-describedby="errorDni ? 'error-dni' : 'ayuda-dni'"
               @input="escribirDni"
@@ -761,7 +761,7 @@ onBeforeUnmount(() => {
               autocomplete="off"
               maxlength="101"
               placeholder="Ej: López o Mariana"
-              class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+              class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
               :aria-invalid="!!errorNombre"
               :aria-describedby="errorNombre ? 'error-nombre' : undefined"
               @input="escribirNombre"
@@ -780,7 +780,7 @@ onBeforeUnmount(() => {
               type="submit"
               variant="blue"
               size="touch"
-              class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+              class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
               :disabled="cargandoListado"
             >
               <SearchIcon aria-hidden="true" />
@@ -790,7 +790,7 @@ onBeforeUnmount(() => {
               type="button"
               variant="outline"
               size="touch"
-              class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+              class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
               :disabled="cargandoListado"
               @click="limpiarNombre"
             >
@@ -816,7 +816,7 @@ onBeforeUnmount(() => {
             >
               <SelectTrigger
                 id="busqueda-sector"
-                class="min-h-[52px] w-full border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-body)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] w-full border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-body)] text-[var(--color-tinta)]   "
               >
                 <SelectValue placeholder="Elegí un sector" />
               </SelectTrigger>
@@ -837,7 +837,7 @@ onBeforeUnmount(() => {
             type="button"
             variant="outline"
             size="touch"
-            class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+            class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
             :disabled="cargandoListado"
             @click="volverAlInicioDeBusqueda"
           >
@@ -849,7 +849,7 @@ onBeforeUnmount(() => {
 
       <div class="grid min-w-0 gap-3.5">
         <section
-          class="grid min-w-0 gap-3.5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)]"
+          class="grid min-w-0 gap-3.5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-brote)]  p-4 text-[var(--color-tinta)]"
           aria-labelledby="titulo-resultados"
         >
           <header class="grid gap-3">
@@ -872,7 +872,7 @@ onBeforeUnmount(() => {
                   type="button"
                   variant="outline"
                   size="touch"
-                  class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                  class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                   @click="volverAlInicioDeBusqueda"
                 >
                   Limpiar búsqueda
@@ -881,7 +881,7 @@ onBeforeUnmount(() => {
                   type="button"
                   variant="outline"
                   size="touch"
-                  class="min-w-12 shrink-0 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                  class="min-w-12 shrink-0 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                   :disabled="cargandoCatalogos || cargandoListado"
                   aria-label="Actualizar listado"
                   @click="reintentarTodo"
@@ -900,13 +900,13 @@ onBeforeUnmount(() => {
                 visiblesSeleccionables.length > 1 ||
                 totalesTab.pendientes > 0
               "
-              class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-plata)]/70 pt-2.5 dark:border-[#2e4a47]"
+              class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-plata)]/70 pt-2.5 "
             >
               <div class="flex flex-wrap items-center gap-2">
                 <span
                   v-if="!esTurnoOperable"
                   role="note"
-                  class="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pills)] border border-[var(--color-salvia)]/60 bg-[var(--color-rocio)] px-3 py-1 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)] dark:border-[#4b7d77] dark:bg-[#1c3330]"
+                  class="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pills)] border border-[var(--color-salvia)]/60 bg-[var(--color-rocio)] px-3 py-1 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)]  "
                 >
                   <LockIcon class="size-4 shrink-0 text-[var(--color-bosque)]" aria-hidden="true" />
                   <span>Solo lectura · Entregas solo en {{ ETIQUETA_TURNO[turnoCalculado] }}</span>
@@ -919,8 +919,8 @@ onBeforeUnmount(() => {
                   class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] border text-[length:var(--text-body-sm)] font-medium shadow-none"
                   :class="
                     incluirEntregadas
-                      ? 'border-[var(--color-salvia)] bg-[var(--color-niebla-menta)] text-[var(--color-bosque)] hover:bg-[var(--color-menta-palida)] dark:border-[#588f88] dark:bg-[#173b39] dark:text-[var(--color-menta)] dark:hover:bg-[#1f4b48]'
-                      : 'border-dashed border-[var(--color-piedra)]/80 bg-[var(--color-brote)]/80 text-[var(--color-musgo-gris)] hover:border-[var(--color-salvia)] hover:bg-[var(--color-niebla-menta)]/60 hover:text-[var(--color-tinta)] dark:border-[#4b7d77] dark:bg-[#192c2a] dark:text-[var(--color-musgo-gris)] dark:hover:border-[#588f88] dark:hover:bg-[#213835] dark:hover:text-[var(--color-tinta)]'
+                      ? 'border-[var(--color-salvia)] bg-[var(--color-niebla-menta)] text-[var(--color-bosque)] hover:bg-[var(--color-menta-palida)]    '
+                      : 'border-dashed border-[var(--color-piedra)]/80 bg-[var(--color-brote)]/80 text-[var(--color-musgo-gris)] hover:border-[var(--color-salvia)] hover:bg-[var(--color-niebla-menta)]/60 hover:text-[var(--color-tinta)]      '
                   "
                   :aria-pressed="incluirEntregadas"
                   @click="alternarIncluirEntregadas"
@@ -936,7 +936,7 @@ onBeforeUnmount(() => {
                   type="button"
                   variant="blue"
                   size="touch"
-                  class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+                  class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
                   @click="seleccionarTurno(turnoCalculado)"
                 >
                   Ir a {{ ETIQUETA_TURNO[turnoCalculado] }}
@@ -947,7 +947,7 @@ onBeforeUnmount(() => {
                     type="button"
                     variant="outline"
                     size="touch"
-                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                     :disabled="cargandoListado || seleccionandoTodas"
                     @click="alternarSeleccionVisibles"
                   >
@@ -965,7 +965,7 @@ onBeforeUnmount(() => {
                     type="button"
                     variant="outline"
                     size="touch"
-                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                     :disabled="cargandoListado || seleccionandoTodas || todasPendientesSeleccionadas"
                     @click="seleccionarTodasLasPendientes"
                   >
@@ -1000,7 +1000,7 @@ onBeforeUnmount(() => {
               type="button"
               variant="outline"
               size="touch"
-              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
               @click="reintentarTodo"
             >
               Reintentar
@@ -1025,7 +1025,7 @@ onBeforeUnmount(() => {
               type="button"
               variant="outline"
               size="touch"
-              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
               @click="volverAlInicioDeBusqueda"
             >
               Limpiar búsqueda
@@ -1078,8 +1078,8 @@ onBeforeUnmount(() => {
                     class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] border-[1.5px] font-bold"
                     :class="
                       personasSeleccionadas.has(sol.persona.id)
-                        ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                        : 'border-[color-mix(in_srgb,var(--color-ambar)_80%,#b47b00)] bg-[color-mix(in_srgb,var(--color-ambar)_22%,var(--color-hueso))] text-[#5c3d00] hover:bg-[color-mix(in_srgb,var(--color-ambar)_36%,var(--color-hueso))] dark:border-[var(--color-ambar)]/60 dark:bg-[color-mix(in_srgb,var(--color-ambar)_16%,var(--color-hueso))] dark:text-[var(--color-ambar)] dark:hover:bg-[color-mix(in_srgb,var(--color-ambar)_28%,var(--color-hueso))]'
+                        ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                        : 'border-[color-mix(in_srgb,var(--color-ambar)_80%,#b47b00)] bg-[color-mix(in_srgb,var(--color-ambar)_22%,var(--color-hueso))] text-[var(--color-pino)] hover:bg-[color-mix(in_srgb,var(--color-ambar)_36%,var(--color-hueso))]    '
                     "
                     :aria-pressed="personasSeleccionadas.has(sol.persona.id)"
                     @click="alternarSeleccion(sol)"
@@ -1093,7 +1093,7 @@ onBeforeUnmount(() => {
 
                   <span
                     v-else
-                    class="inline-flex items-center gap-1.5 rounded-[var(--radius-pills)] bg-[var(--color-ambar)] px-3 py-1.5 text-[length:var(--text-body-sm)] font-bold text-[#0a2e2c]"
+                    class="inline-flex items-center gap-1.5 rounded-[var(--radius-pills)] bg-[var(--color-ambar)] px-3 py-1.5 text-[length:var(--text-body-sm)] font-bold text-[var(--color-pino)]"
                   >
                     <ClockIcon class="size-[18px] shrink-0" aria-hidden="true" />
                     Pendiente
@@ -1111,7 +1111,7 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="outline"
                 size="touch"
-                class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
                 :disabled="pagina <= 1 || cargandoListado"
                 @click="cargarListado(pagina - 1)"
               >
@@ -1127,7 +1127,7 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="outline"
                 size="touch"
-                class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
                 :disabled="pagina >= totalPaginas || cargandoListado"
                 @click="cargarListado(pagina + 1)"
               >
@@ -1179,7 +1179,7 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="outline"
                 size="touch"
-                class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                 :aria-expanded="seleccionExpandida"
                 aria-controls="lista-seleccionadas-kiosco"
                 @click="seleccionExpandida = !seleccionExpandida"
@@ -1195,7 +1195,7 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="outline"
                 size="touch"
-                class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                 @click="limpiarSeleccion"
               >
                 Limpiar selección
@@ -1204,7 +1204,7 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="blue"
                 size="touch"
-                class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] text-[length:var(--text-subheading)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+                class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] text-[length:var(--text-subheading)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
                 @click="irAConfirmarRetiro"
               >
                 Continuar al retiro

@@ -230,7 +230,7 @@ async function confirmarEntrega(): Promise<void> {
           type="button"
           variant="outline"
           size="touch"
-          class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+          class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
           :disabled="enviando"
           @click="volverASeleccion"
         >
@@ -254,7 +254,7 @@ async function confirmarEntrega(): Promise<void> {
 
     <div class="grid items-start gap-4 min-[960px]:grid-cols-[minmax(0,1.15fr)_minmax(360px,1fr)]">
       <section
-        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)]"
+        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)]  p-4 text-[var(--color-tinta)]"
         aria-labelledby="subtitulo-resumen-retiro"
       >
         <div class="grid gap-2">
@@ -325,7 +325,7 @@ async function confirmarEntrega(): Promise<void> {
       </section>
 
       <section
-        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)] min-[960px]:sticky min-[960px]:top-3"
+        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)]  p-4 text-[var(--color-tinta)] min-[960px]:sticky min-[960px]:top-3"
         aria-labelledby="subtitulo-responsable-retiro"
       >
         <h2
@@ -359,8 +359,8 @@ async function confirmarEntrega(): Promise<void> {
               class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] font-semibold"
               :class="
                 tipoResponsable === 'grupo'
-                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   '
+                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     '
               "
               :aria-pressed="tipoResponsable === 'grupo'"
               :disabled="enviando"
@@ -375,8 +375,8 @@ async function confirmarEntrega(): Promise<void> {
               class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] font-semibold"
               :class="
                 tipoResponsable === 'tercero'
-                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   '
+                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     '
               "
               :aria-pressed="tipoResponsable === 'tercero'"
               :disabled="enviando"
@@ -394,7 +394,7 @@ async function confirmarEntrega(): Promise<void> {
               autocomplete="off"
               placeholder="Filtrar responsable por apellido, nombre o DNI…"
               aria-label="Filtrar responsable por apellido, nombre o DNI"
-              class="min-h-12 border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+              class="min-h-12 border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)]   "
               :disabled="enviando"
             />
             <ul
@@ -409,8 +409,8 @@ async function confirmarEntrega(): Promise<void> {
                   class="h-auto min-h-12 w-full justify-between gap-3 rounded-lg border-[1.5px] px-3.5 py-2.5 font-semibold whitespace-normal"
                   :class="
                     responsableGrupoId === sol.persona.id
-                      ? 'border-[var(--color-ludovica)] bg-[var(--color-niebla-menta)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[var(--color-ludovica)] dark:bg-[var(--color-niebla-menta)] dark:text-[var(--color-tinta)] dark:hover:bg-[var(--color-niebla-menta)]'
-                      : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                      ? 'border-[var(--color-ludovica)] bg-[var(--color-niebla-menta)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]    '
+                      : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     '
                   "
                   :aria-pressed="responsableGrupoId === sol.persona.id"
                   :disabled="enviando"
@@ -441,7 +441,7 @@ async function confirmarEntrega(): Promise<void> {
                 inputmode="numeric"
                 maxlength="9"
                 placeholder="Entre 7 y 9 dígitos"
-                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.dni"
                 :aria-describedby="erroresTercero.dni ? 'error-tercero-dni' : undefined"
@@ -463,7 +463,7 @@ async function confirmarEntrega(): Promise<void> {
                 v-model="terceroNombre"
                 type="text"
                 maxlength="50"
-                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.nombre"
                 :aria-describedby="erroresTercero.nombre ? 'error-tercero-nombre' : undefined"
@@ -485,7 +485,7 @@ async function confirmarEntrega(): Promise<void> {
                 v-model="terceroApellido"
                 type="text"
                 maxlength="50"
-                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.apellido"
                 :aria-describedby="erroresTercero.apellido ? 'error-tercero-apellido' : undefined"
@@ -519,7 +519,7 @@ async function confirmarEntrega(): Promise<void> {
             type="button"
             variant="outline"
             size="touch"
-            class="min-w-12 flex-1 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+            class="min-w-12 flex-1 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
             :disabled="enviando"
             @click="volverASeleccion"
           >
@@ -529,7 +529,7 @@ async function confirmarEntrega(): Promise<void> {
             type="button"
             variant="blue"
             size="touch"
-            class="min-w-12 flex-[2] touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+            class="min-w-12 flex-[2] touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
             :disabled="enviando || !seleccionadas.length"
             @click="confirmarEntrega"
           >

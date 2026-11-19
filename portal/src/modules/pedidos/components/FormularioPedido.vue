@@ -36,6 +36,7 @@ const toast = useToast()
 // Catálogos y datos
 const personas = ref<Persona[]>([])
 const comidas = ref<Opcion[]>([])
+const ordenComidas = ['desayuno', 'almuerzo', 'merienda', 'cena']
 const cupos = ref<Record<number, number>>({})
 const cargando = ref(true)
 const guardando = ref(false)
@@ -114,7 +115,9 @@ async function cargarDatos() {
     ])
     const restantes = await Promise.all(Array.from({ length: Math.max(0, persResp.data.paginacion.total_paginas - 1) }, (_, i) => buscarPersonal({ estado: 'activo', page: i + 2 })))
     personas.value = [...(persResp.data.personnel ?? []), ...restantes.flatMap((respuesta) => respuesta.data.personnel ?? [])]
-    comidas.value = comidasResp.data ?? []
+    comidas.value = [...(comidasResp.data ?? [])].sort((a, b) =>
+      ordenComidas.indexOf(a.nombre.trim().toLocaleLowerCase('es')) - ordenComidas.indexOf(b.nombre.trim().toLocaleLowerCase('es')),
+    )
 
     // Inicializar mapa de cupos
     const cuposData = cuposResp.data.cupos ?? []
@@ -673,7 +676,7 @@ watch(periodicidad, () => {
 .botones-masivos { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 
 .tabla-personas-wrapper { border: 1px solid var(--color-plata); border-radius: var(--radius-cards); overflow-x: auto; }
-.tabla-asignacion { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-body-sm); }
+.tabla-asignacion { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: var(--text-body-sm); }
 .tabla-asignacion th, .tabla-asignacion td { padding: 10px 14px; border-bottom: 1px solid var(--color-plata); }
 .tabla-asignacion th { background: var(--color-brote); font-weight: 600; }
 .th-comida, .td-check { text-align: center; }

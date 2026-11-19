@@ -359,7 +359,7 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
               <p>¿Retirar? Se conserva el historial.</p>
               <div class="confirmacion-acciones">
                 <Button variant="red" size="touch" class="boton-confirmar-retiro" type="button" :disabled="retirandoId === persona.id" @click="retirar(persona)">{{ retirandoId === persona.id ? 'Retirando…' : 'Confirmar' }}</Button>
-                <Button variant="red" size="touch" class="boton-cancelar-retiro" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
+                <Button variant="blue" size="touch" class="boton-cancelar-retiro" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
               </div>
             </div>
             <div v-else class="acciones-persona">
