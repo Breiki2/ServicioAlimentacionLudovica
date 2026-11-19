@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { ApiError } from '@/api/http'
 import logo from '@/assets/img/logo-ludovica.webp'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import { useToast } from '@/composables/useToast'
 import { RUTA_INICIAL, type Rol } from '@/constants/roles'
 import { useAuthStore } from '@/stores/auth'
 
@@ -49,10 +50,10 @@ const mostrarPassword = ref(false)
 const email = ref('')
 const password = ref('')
 const ingresando = ref(false)
-const mensajeError = ref('')
 const errores = ref<Record<string, string>>({})
 const contenedorGoogle = ref<HTMLElement | null>(null)
 const auth = useAuthStore()
+const notificaciones = useToast()
 const route = useRoute()
 const router = useRouter()
 
@@ -73,16 +74,15 @@ function manejarErrorIngreso(error: unknown) {
     for (const [campo, detalle] of Object.entries(api.errores ?? {})) {
       errores.value[campo] = String(detalle)
     }
-    if (!Object.keys(errores.value).length) mensajeError.value = api.mensaje
-  } else if (api.status === 401 || api.status === 403) {
-    mensajeError.value = api.mensaje
+    if (!Object.keys(errores.value).length) notificaciones.error(api.mensaje)
+  } else if (api.status === 401) {
+    notificaciones.error(api.mensaje)
   }
 }
 
 async function ingresar() {
   if (ingresando.value) return
   ingresando.value = true
-  mensajeError.value = ''
   errores.value = {}
 
   try {
@@ -100,7 +100,6 @@ async function manejarRespuestaGoogle(response: GoogleCredentialResponse) {
   if (!credential || ingresando.value) return
 
   ingresando.value = true
-  mensajeError.value = ''
   errores.value = {}
 
   try {
@@ -162,9 +161,8 @@ function cargarScriptGoogle(): Promise<void> {
 
 async function iniciarConBotonAlternativo() {
   if (ingresando.value) return
-  mensajeError.value = ''
   if (!googleClientId) {
-    mensajeError.value = 'Falta configurar VITE_GOOGLE_CLIENT_ID en el entorno del portal.'
+    notificaciones.error('Falta configurar VITE_GOOGLE_CLIENT_ID en el entorno del portal.')
     return
   }
   try {
@@ -172,8 +170,9 @@ async function iniciarConBotonAlternativo() {
     inicializarGoogleGsi()
     window.google?.accounts?.id?.prompt()
   } catch {
-    mensajeError.value =
-      'No se pudo cargar el servicio de Google Identity Services. Verificá tu conexión.'
+    notificaciones.error(
+      'No se pudo cargar el servicio de Google Identity Services. Verificá tu conexión.',
+    )
   }
 }
 
@@ -255,8 +254,6 @@ onMounted(async () => {
             </div>
             <p v-if="errores.password" id="error-password" class="error-campo" role="alert">{{ errores.password }}</p>
           </div>
-
-          <p v-if="mensajeError" class="error-general" role="alert">{{ mensajeError }}</p>
 
           <button type="submit" class="accion accion--primaria" :disabled="ingresando" :aria-busy="ingresando">
             {{ ingresando ? 'Ingresando…' : 'Ingresar' }}
@@ -439,8 +436,7 @@ onMounted(async () => {
   opacity: 0.65;
 }
 
-.error-campo,
-.error-general {
+.error-campo {
   margin: 0;
   color: var(--color-error);
   font-size: var(--text-body-sm);
