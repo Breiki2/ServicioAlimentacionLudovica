@@ -2,14 +2,16 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import Chart from 'chart.js/auto'
 import { Button } from '@/components/ui/button'
+import SurfacePanel from '@/components/SurfacePanel.vue'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { FilaGrafico } from '../datosGraficos'
 
 const props = defineProps<{ titulo: string; dimension: string; filas: FilaGrafico[]; tipo?: 'bar' | 'line' | 'doughnut'; exportando?: boolean }>()
 defineEmits<{ exportar: [] }>()
-const series = [['pedidas', 'Pedidas', '#285e61'], ['autorizadas', 'Autorizadas', '#956018'], ['entregadas', 'Entregadas', '#6654a3']] as const
+const series = [['pedidas', 'Pedidas', '--color-chart-pedidas'], ['autorizadas', 'Autorizadas', '--color-chart-autorizadas'], ['entregadas', 'Entregadas', '--color-chart-entregadas']] as const
 const canvas = ref<HTMLCanvasElement | null>(null)
 let grafico: Chart | undefined
+const colorToken = (token: string) => getComputedStyle(document.documentElement).getPropertyValue(token).trim()
 watch([canvas, () => props.filas], () => {
   grafico?.destroy()
   if (!canvas.value) return
@@ -20,11 +22,13 @@ watch([canvas, () => props.filas], () => {
       datasets: props.tipo === 'doughnut' ? [{
         label: 'Comidas',
         data: series.map(([campo]) => props.filas[0]?.[campo] ?? 0),
-        backgroundColor: series.map(([, , color]) => color),
+        backgroundColor: series.map(([, , token]) => colorToken(token)),
         borderWidth: 2,
-      }] : series.map(([campo, label, color], indice) => ({
+      }] : series.map(([campo, label, token], indice) => ({
+        backgroundColor: colorToken(token),
+        borderColor: colorToken(token),
         label, data: props.filas.map((fila) => fila[campo]),
-        backgroundColor: color, borderColor: color, borderWidth: 2,
+        borderWidth: 2,
         borderDash: indice === 1 ? [6, 3] : [], pointStyle: indice === 2 ? 'triangle' : 'circle',
       })),
     },
@@ -41,10 +45,10 @@ onBeforeUnmount(() => grafico?.destroy())
 </script>
 
 <template>
-  <section class="min-w-0 rounded-xl border p-4 sm:p-6" :aria-label="titulo">
+  <SurfacePanel class="grafico min-w-0" :aria-label="titulo">
     <h2 class="mb-4 text-lg font-semibold">{{ titulo }}</h2>
     <div class="relative h-72 min-w-0"><canvas ref="canvas" role="img" :aria-label="`${titulo}. Valores disponibles en la tabla siguiente.`" /></div>
-    <p v-if="tipo === 'doughnut'" class="mt-3 text-sm text-muted-foreground">Totales por etapa: una misma comida puede contarse como pedida, autorizada y entregada.</p>
+    <p v-if="tipo === 'doughnut'" class="nota mt-3">Totales por etapa: una misma comida puede contarse como pedida, autorizada y entregada.</p>
     <details class="mt-4">
       <summary class="cursor-pointer py-3 font-medium">Ver tabla de datos: {{ titulo.toLocaleLowerCase('es') }}</summary>
       <Table>
@@ -59,6 +63,12 @@ onBeforeUnmount(() => grafico?.destroy())
         </TableRow></TableBody>
       </Table>
     </details>
-    <Button type="button" variant="outline" class="mt-4" :disabled="exportando" :aria-label="`Exportar CSV: ${titulo}`" @click="$emit('exportar')">Exportar CSV</Button>
-  </section>
+    <Button type="button" variant="create" size="touch" class="exportar" :disabled="exportando" :aria-label="`Exportar CSV: ${titulo}`" @click="$emit('exportar')">Exportar CSV</Button>
+  </SurfacePanel>
 </template>
+
+<style scoped>
+.grafico { display: flex; flex-direction: column; }
+.exportar { margin-top: auto; align-self: stretch; }
+.nota { margin-bottom: 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+</style>

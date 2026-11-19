@@ -13,6 +13,8 @@ import { hayDatos, type FilaGrafico, type ResumenIndicadores } from '../datosGra
 import { exportarIndicadores, exportarReporte, listarTiposMenu, obtenerIndicadores, obtenerReporte } from '../services/reportesService'
 import { listarTiposComida, listarTodosLosSectores } from '@/modules/autorizacion/services/autorizacionService'
 import { formatearFecha } from '@/modules/autorizacion/periodos'
+import ModuleHeader from '@/components/ModuleHeader.vue'
+import SurfacePanel from '@/components/SurfacePanel.vue'
 
 interface Opcion { id: number; nombre: string }
 const hoy = new Date()
@@ -41,7 +43,7 @@ const catalogosListos = ref(false)
 const error = ref('')
 const exportando = ref(false)
 const errorExportacion = ref('')
-const avisoExportacion = ref<HTMLDivElement | null>(null)
+const avisoExportacion = ref<{ focus: () => void } | null>(null)
 const ultimaExportacion = ref<{ agrupamiento?: string; indicadores: boolean } | null>(null)
 const errores = ref<Record<string, unknown>>({})
 const datos = ref<{ total: FilaGrafico[]; sector: FilaGrafico[]; menu: FilaGrafico[]; tiempo: FilaGrafico[]; indicadores: ResumenIndicadores } | null>(null)
@@ -148,32 +150,34 @@ onMounted(consultar)
 
 <template>
   <section class="grid min-w-0 gap-6" aria-labelledby="titulo-modulo" :aria-busy="cargando">
-    <header><h1 id="titulo-modulo">Reportes y estadísticas</h1><p class="mt-2 text-muted-foreground">Evolución y distribución de comidas del período seleccionado.</p></header>
-    <form class="rounded-xl border p-4 sm:p-6" novalidate @submit.prevent="consultar">
+    <ModuleHeader title-id="titulo-modulo" eyebrow="Módulo Servicio de Alimentación" description="Evolución y distribución de comidas del período seleccionado.">
+      <template #title>Reportes y <em class="destacado">estadísticas</em></template>
+    </ModuleHeader>
+    <SurfacePanel as="form" novalidate @submit.prevent="consultar">
       <fieldset :disabled="cargando || exportando" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <legend class="mb-4 font-semibold">Filtros de reportes</legend>
-        <div class="grid gap-2"><Label for="desde">Desde</Label><Input id="desde" v-model="desde" type="date" required :aria-invalid="!!errores.fecha_desde" aria-describedby="error-desde" /><p id="error-desde" class="text-sm text-destructive">{{ errores.fecha_desde }}</p></div>
-        <div class="grid gap-2"><Label for="hasta">Hasta</Label><Input id="hasta" v-model="hasta" type="date" required :aria-invalid="!!errores.fecha_hasta" aria-describedby="error-hasta" /><p id="error-hasta" class="text-sm text-destructive">{{ errores.fecha_hasta }}</p></div>
-        <div class="grid gap-2"><Label for="sector">Sector</Label><NativeSelect id="sector" v-model="sector" class="w-full"><NativeSelectOption value="">Todos los sectores</NativeSelectOption><NativeSelectOption v-for="opcion in sectores" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</NativeSelectOption></NativeSelect></div>
-        <div class="grid gap-2"><Label for="comida">Comida</Label><NativeSelect id="comida" v-model="comida" class="w-full"><NativeSelectOption value="">Todas las comidas</NativeSelectOption><NativeSelectOption v-for="opcion in comidas" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</NativeSelectOption></NativeSelect></div>
-        <div class="grid gap-2"><Label for="menu">Tipo de menú</Label><NativeSelect id="menu" v-model="menu" class="w-full"><NativeSelectOption value="">Todos los menús</NativeSelectOption><NativeSelectOption v-for="opcion in menus" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</NativeSelectOption></NativeSelect></div>
-        <div class="grid gap-2"><Label for="periodo">Evolución agrupada por</Label><NativeSelect id="periodo" v-model="periodo" class="w-full"><NativeSelectOption value="dia">Día</NativeSelectOption><NativeSelectOption value="semana">Semana (desde el lunes)</NativeSelectOption><NativeSelectOption value="mes">Mes (desde el día 1)</NativeSelectOption></NativeSelect></div>
-        <div class="grid gap-2"><Label for="estado">Estado del pedido</Label><NativeSelect id="estado" v-model="estado" class="w-full" :aria-invalid="!!errores.estado" aria-describedby="error-estado"><NativeSelectOption value="">Todos los estados</NativeSelectOption><NativeSelectOption value="confirmado">Confirmado</NativeSelectOption><NativeSelectOption value="autorizado">Autorizado</NativeSelectOption><NativeSelectOption value="rechazado">Rechazado</NativeSelectOption></NativeSelect><p id="error-estado" class="text-sm text-destructive">{{ errores.estado }}</p></div>
-        <div class="grid gap-2"><Label for="condicion">Condición</Label><NativeSelect id="condicion" v-model="condicion" class="w-full" :aria-invalid="!!errores.condicion" aria-describedby="error-condicion"><NativeSelectOption value="todas">Todas (incluye sin condición)</NativeSelectOption><NativeSelectOption value="regular">Regular</NativeSelectOption><NativeSelectOption value="excepcion">Excepción</NativeSelectOption></NativeSelect><p id="error-condicion" class="text-sm text-destructive">{{ errores.condicion }}</p></div>
-        <div class="grid gap-2"><Label for="agrupamiento">Agrupar indicadores por</Label><NativeSelect id="agrupamiento" v-model="agrupamiento" class="w-full" :aria-invalid="!!errores.agrupamiento" aria-describedby="error-agrupamiento"><NativeSelectOption v-for="opcion in agrupamientos" :key="opcion.valor" :value="opcion.valor">{{ opcion.etiqueta }}</NativeSelectOption></NativeSelect><p id="error-agrupamiento" class="text-sm text-destructive">{{ errores.agrupamiento }}</p></div>
+        <div class="campo"><Label for="desde">Desde</Label><Input id="desde" v-model="desde" class="control" type="date" required :aria-invalid="!!errores.fecha_desde" aria-describedby="error-desde" /><p id="error-desde" class="error-campo">{{ errores.fecha_desde }}</p></div>
+        <div class="campo"><Label for="hasta">Hasta</Label><Input id="hasta" v-model="hasta" class="control" type="date" required :aria-invalid="!!errores.fecha_hasta" aria-describedby="error-hasta" /><p id="error-hasta" class="error-campo">{{ errores.fecha_hasta }}</p></div>
+        <div class="campo"><Label for="sector">Sector</Label><NativeSelect id="sector" v-model="sector" class="control"><NativeSelectOption value="">Todos los sectores</NativeSelectOption><NativeSelectOption v-for="opcion in sectores" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</NativeSelectOption></NativeSelect></div>
+        <div class="campo"><Label for="comida">Comida</Label><NativeSelect id="comida" v-model="comida" class="control"><NativeSelectOption value="">Todas las comidas</NativeSelectOption><NativeSelectOption v-for="opcion in comidas" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</NativeSelectOption></NativeSelect></div>
+        <div class="campo"><Label for="menu">Tipo de menú</Label><NativeSelect id="menu" v-model="menu" class="control"><NativeSelectOption value="">Todos los menús</NativeSelectOption><NativeSelectOption v-for="opcion in menus" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</NativeSelectOption></NativeSelect></div>
+        <div class="campo"><Label for="periodo">Evolución agrupada por</Label><NativeSelect id="periodo" v-model="periodo" class="control"><NativeSelectOption value="dia">Día</NativeSelectOption><NativeSelectOption value="semana">Semana (desde el lunes)</NativeSelectOption><NativeSelectOption value="mes">Mes (desde el día 1)</NativeSelectOption></NativeSelect></div>
+        <div class="campo"><Label for="estado">Estado del pedido</Label><NativeSelect id="estado" v-model="estado" class="control" :aria-invalid="!!errores.estado" aria-describedby="error-estado"><NativeSelectOption value="">Todos los estados</NativeSelectOption><NativeSelectOption value="confirmado">Confirmado</NativeSelectOption><NativeSelectOption value="autorizado">Autorizado</NativeSelectOption><NativeSelectOption value="rechazado">Rechazado</NativeSelectOption></NativeSelect><p id="error-estado" class="error-campo">{{ errores.estado }}</p></div>
+        <div class="campo"><Label for="condicion">Condición</Label><NativeSelect id="condicion" v-model="condicion" class="control" :aria-invalid="!!errores.condicion" aria-describedby="error-condicion"><NativeSelectOption value="todas">Todas (incluye sin condición)</NativeSelectOption><NativeSelectOption value="regular">Regular</NativeSelectOption><NativeSelectOption value="excepcion">Excepción</NativeSelectOption></NativeSelect><p id="error-condicion" class="error-campo">{{ errores.condicion }}</p></div>
+        <div class="campo"><Label for="agrupamiento">Agrupar indicadores por</Label><NativeSelect id="agrupamiento" v-model="agrupamiento" class="control" :aria-invalid="!!errores.agrupamiento" aria-describedby="error-agrupamiento"><NativeSelectOption v-for="opcion in agrupamientos" :key="opcion.valor" :value="opcion.valor">{{ opcion.etiqueta }}</NativeSelectOption></NativeSelect><p id="error-agrupamiento" class="error-campo">{{ errores.agrupamiento }}</p></div>
         <div class="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-3">
-          <Button type="submit">{{ cargando ? 'Aplicando…' : 'Aplicar filtros' }}</Button>
-          <Button type="button" variant="outline" @click="borrarFiltros">Borrar filtros</Button>
+          <Button variant="blue" size="touch" type="submit">{{ cargando ? 'Aplicando…' : 'Aplicar filtros' }}</Button>
+          <Button type="button" size="touch" variant="outline" @click="borrarFiltros">Borrar filtros</Button>
         </div>
       </fieldset>
-    </form>
+    </SurfacePanel>
     <p v-if="hayCambios" role="status">Hay cambios sin aplicar. Los gráficos y las exportaciones muestran la última consulta.</p>
-    <p v-if="datos && aplicados" class="text-sm text-muted-foreground">Período aplicado: {{ formatearFecha(aplicados.desde) }} al {{ formatearFecha(aplicados.hasta) }}.</p>
-    <div v-if="error" role="alert" class="rounded-lg border p-4"><p>{{ error }}</p><Button class="mt-3" variant="outline" :disabled="cargando" @click="consultar">Reintentar</Button></div>
-    <div v-if="errorExportacion && ultimaExportacion" ref="avisoExportacion" role="alert" tabindex="-1" class="rounded-lg border border-destructive/40 p-4">
-      <p class="text-destructive">{{ errorExportacion }}</p>
-      <Button type="button" variant="outline" class="mt-3" :disabled="exportando || cargando" @click="descargar(ultimaExportacion.agrupamiento, ultimaExportacion.indicadores)">Reintentar exportación</Button>
-    </div>
+    <p v-if="datos && aplicados" class="muted">Período aplicado: {{ formatearFecha(aplicados.desde) }} al {{ formatearFecha(aplicados.hasta) }}.</p>
+    <SurfacePanel v-if="error" as="div" class="alerta" role="alert"><p>{{ error }}</p><Button variant="outline" size="touch" :disabled="cargando" @click="consultar">Reintentar</Button></SurfacePanel>
+    <SurfacePanel v-if="errorExportacion && ultimaExportacion" as="div" ref="avisoExportacion" class="alerta alerta--error" role="alert" tabindex="-1">
+      <p class="error">{{ errorExportacion }}</p>
+      <Button type="button" variant="outline" size="touch" class="mt-3" :disabled="exportando || cargando" @click="descargar(ultimaExportacion.agrupamiento, ultimaExportacion.indicadores)">Reintentar exportación</Button>
+    </SurfacePanel>
     <p v-if="exportando" role="status">Generando archivo CSV…</p>
     <CargandoIndicador v-if="cargando" texto="Cargando gráficos…" />
     <template v-if="datos">
@@ -189,3 +193,18 @@ onMounted(consultar)
     <p v-else-if="!error && !cargando" role="status">Seleccioná los filtros y pulsá Aplicar filtros.</p>
   </section>
 </template>
+
+<style scoped>
+.muted { color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.error { color: var(--color-error); }
+.campo { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
+input.control { background-color: var(--color-input); }
+.control :deep([data-slot='native-select']) { min-height: 48px; border-color: var(--color-piedra); border-radius: var(--radius-inputs); background-color: var(--color-input); color: var(--color-tinta); }
+.error-campo { min-height: 1em; margin: 0; color: var(--color-error); font-size: var(--text-body-sm); }
+.alerta { display: grid; justify-items: start; gap: 12px; }
+.alerta p { margin: 0; }
+.alerta--error { border-color: var(--color-error); }
+fieldset { border: 0; padding: 0; }
+legend { font-weight: 700; }
+</style>

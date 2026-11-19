@@ -38,7 +38,7 @@ h3 {
   letter-spacing: -0.02em;
 }
 
-a {
+a:not([data-slot="button"]) {
   color: var(--color-ludovica);
 }
 

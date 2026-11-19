@@ -30,6 +30,6 @@ const actual = computed(() =>
 .estado svg { width: 16px; height: 16px; }
 .estado--pendiente { background: var(--color-ambar); color: #a65300; }
 .estado--autorizado { background: var(--color-menta-palida); color: var(--color-success); }
-.estado--rechazado { border: 1px solid var(--color-error); color: var(--color-error); }
+.estado--rechazado { background: color-mix(in srgb, var(--color-error) 14%, var(--color-hueso)); color: var(--color-error); }
 .estado--lectura { border: 1px solid var(--color-piedra); color: var(--color-musgo-gris); }
 </style>

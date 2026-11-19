@@ -211,6 +211,10 @@ El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vu
 - Con el lockfile actual, `npm audit` en `portal/` informa **11 vulnerabilidades**: 7 altas, 3 moderadas y 1 baja. `npm audit --omit=dev` todavía informa **4 altas**, en la cadena `stylus` → `css` → `source-map-resolve` → `decode-uri-component`.
 - No marcar la seguridad de dependencias como resuelta ni ejecutar `npm audit fix --force` sin revisar los cambios mayores. Antes de actualizar el stack, comprobar `npm audit`, `npm ls` y `npm run build`.
 
+### Unificación visual de Servicio de Alimentación — 19/11/2026
+
+Las vistas de Autorización, detalle, Cupos, Almuerzos de residentes y Reportes reutilizan un encabezado y una superficie de panel. Los gráficos usan tokens de color para sus series y las acciones usan las variantes existentes de `Button` (`blue`, `red` y `outline`) que ya usa Pedidos. La vista y las variantes de botones de Pedidos se conservaron sin cambios en este alcance. `git diff --check` no encontró errores; no se ejecutaron pruebas, build ni revisión visual en navegador. Esto solo registra el refactor visual: Etapa 2 CRI-03/04/05 y los criterios funcionales de estos módulos no se reevaluaron ni se certifican con esta inspección.
+
 ### Implementacion backend para Etapa 2 — verificada 16/11/2026
 
 - `GET /api/configuration` es publico y devuelve paginacion, horarios de desayuno/almuerzo/merienda/cena, hora de corte y mantenimiento. El formulario de Ajustes y el seed guardan esos valores.
@@ -765,6 +769,18 @@ Las interfaces Vue de Jefe, Alimentación y Comedor quedan para Etapa 2. No conf
 - Inspección de PostgreSQL de solo lectura: **17 tablas**, sin diferencias de nombres de tablas/columnas respecto del metadata de los modelos actuales. No se auditaron exhaustivamente índices, restricciones ni todos los datos históricos.
 - Con el cliente de Flask se comprobó `/` sin sesión = 200, alta de usuario sin sesión = 401, login con `{}` = `AttributeError`, formulario de sector con Administrador = `BuildError`, listado HTML `/api/sectors/list` = 200 y enlaces administrativos indicados = 404.
 - La lista debe actualizarse con cada tarea según la regla inicial. Retirar un pendiente solamente después de comprobar el comportamiento correspondiente.
+
+### HU Histórico de pedidos — presentación del detalle — 19/11/2026
+
+En el modal, las celdas muestran chips coloreados con el valor de menú, condición y autorización mediante un componente compartido. Se inspeccionó la limpieza del bloqueo de scroll al cerrar, desmontar y reemplazar el módulo durante desarrollo. El endpoint de detalle inspeccionado devuelve las solicitudes activas sin paginación. CRI-23 sigue parcial: no se revalidó el flujo funcional completo ni PostgreSQL. No se reprodujo el problema de scroll en navegador; queda pendiente su comprobación interactiva.
+
+### Asignación masiva de comidas — 19/11/2026
+
+Los cuatro botones se declaran en orden desayuno, almuerzo, merienda y cena, con variantes reutilizables de `Button` que definen directamente los colores y hover de ambos temas. El catálogo de comidas sigue utilizándose para cupos y selección por persona. `npm run build` pasó; falta comprobar la interacción y los colores en navegador. Etapa 2 CRI-04 y CRI-20 no se evaluaron integralmente.
+
+### Personal — colores de identificación — 19/11/2026
+
+Las iniciales y el chip de Personal Fijo usan verde más visible; Residente usa violeta diferenciado, con colores específicos para ambos temas. El chip de tipo de menú usa texto blanco sobre verde en modo oscuro. Etapa 2 CRI-04 sigue sin evaluación integral; falta comprobar visualmente los colores en navegador.
 
 ### Verificación del 11/10/2026 — separación HTML/API y autenticación Bearer
 

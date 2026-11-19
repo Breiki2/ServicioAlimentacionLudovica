@@ -5,8 +5,10 @@ function fechaVisible(fecha: string) {
 }
 
 import { Button } from '@/components/ui/button'
+import { onUnmounted, watch } from 'vue'
+import EtiquetaSolicitud from './EtiquetaSolicitud.vue'
 
-defineProps<{
+const props = defineProps<{
   abierto: boolean
   cargando: boolean
   error: string
@@ -16,6 +18,49 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'cerrar'): void
 }>()
+
+let estilosScrollAnteriores = { body: '', root: '' }
+let scrollBloqueado = false
+function cerrarConEscape(event: KeyboardEvent) {
+  if (event.key === 'Escape' && props.abierto) {
+    event.preventDefault()
+    emit('cerrar')
+  }
+}
+
+watch(() => props.abierto, (abierto) => {
+  if (abierto) {
+    estilosScrollAnteriores = {
+      body: document.body.style.overflow,
+      root: document.documentElement.style.overflow,
+    }
+    document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
+    scrollBloqueado = true
+    document.addEventListener('keydown', cerrarConEscape, true)
+  } else if (scrollBloqueado) {
+    document.body.style.overflow = estilosScrollAnteriores.body
+    document.documentElement.style.overflow = estilosScrollAnteriores.root
+    scrollBloqueado = false
+    document.removeEventListener('keydown', cerrarConEscape, true)
+  }
+}, { immediate: true })
+
+onUnmounted(() => {
+  if (scrollBloqueado) {
+    document.body.style.overflow = estilosScrollAnteriores.body
+    document.documentElement.style.overflow = estilosScrollAnteriores.root
+  }
+  document.removeEventListener('keydown', cerrarConEscape, true)
+})
+
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  if (scrollBloqueado) {
+    document.body.style.overflow = estilosScrollAnteriores.body
+    document.documentElement.style.overflow = estilosScrollAnteriores.root
+  }
+  document.removeEventListener('keydown', cerrarConEscape, true)
+})
 </script>
 
 <template>
@@ -23,7 +68,7 @@ const emit = defineEmits<{
     <div class="modal-contenido">
       <header class="modal-header">
         <h3 id="modal-titulo">Detalle del Pedido</h3>
-        <Button variant="outline" size="sm" type="button" @click="emit('cerrar')">Cerrar</Button>
+        <Button variant="red" size="sm" type="button" @click="emit('cerrar')">Cerrar</Button>
       </header>
 
       <div v-if="cargando" class="cargando">Cargando detalle del pedido…</div>
@@ -76,35 +121,28 @@ const emit = defineEmits<{
         </div>
 
         <div class="solicitudes-listado">
-          <h4>Personas y viandas solicitadas</h4>
+          <h4>Personas y viandas solicitadas <span>({{ (pedido.personas ?? []).length }} solicitudes)</span></h4>
           <div class="tabla-contenedor">
             <table class="tabla">
               <thead>
                 <tr>
-                  <th>Persona</th>
-                  <th>DNI</th>
-                  <th>Comida</th>
-                  <th>Menú</th>
-                  <th>Condición</th>
-                  <th>Autorización</th>
+                  <th scope="col">Persona</th>
+                  <th scope="col">DNI</th>
+                  <th scope="col">Comida</th>
+                  <th scope="col">Menú</th>
+                  <th scope="col">Condición</th>
+                  <th scope="col">Autorización</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="sol in pedido.personas" :key="sol.solicitud_id">
-                  <td>{{ sol.persona.apellido }}, {{ sol.persona.nombre }}</td>
-                  <td>{{ sol.persona.dni }}</td>
-                  <td>{{ sol.comida.nombre }}</td>
-                  <td><span class="chip-menu">{{ sol.tipo_menu.nombre }}</span></td>
-                  <td>
-                    <span class="condicion" :class="sol.clasificacion === 'excepcion' ? 'condicion--excepcion' : 'condicion--regular'">
-                      {{ sol.clasificacion ?? 'Regular' }}
-                    </span>
-                  </td>
-                  <td>
-                    <span v-if="sol.autorizacion" class="badge-aut" :class="sol.autorizacion.autorizada ? 'badge-aut--ok' : 'badge-aut--no'">
-                      {{ sol.autorizacion.autorizada ? 'Autorizada' : 'Rechazada' }}
-                    </span>
-                    <span v-else class="badge-aut badge-aut--pend">Pendiente</span>
+                <tr v-for="sol in pedido.personas ?? []" :key="sol.solicitud_id">
+                  <td data-label="Persona">{{ sol.persona.apellido }}, {{ sol.persona.nombre }}</td>
+                  <td data-label="DNI">{{ sol.persona.dni }}</td>
+                  <td data-label="Comida">{{ sol.comida.nombre }}</td>
+                  <td data-label="Menú"><EtiquetaSolicitud tipo="menu" :texto="sol.tipo_menu.nombre" /></td>
+                  <td data-label="Condición"><EtiquetaSolicitud tipo="condicion" :texto="sol.clasificacion === 'excepcion' ? 'Excepción' : 'Regular'" :estado="sol.clasificacion ?? 'regular'" /></td>
+                  <td data-label="Autorización">
+                    <EtiquetaSolicitud tipo="autorizacion" :texto="sol.autorizacion ? (sol.autorizacion.autorizada ? 'Autorizada' : 'No autorizada') : 'Pendiente'" :estado="sol.autorizacion ? (sol.autorizacion.autorizada ? 'autorizada' : 'rechazada') : 'pendiente'" />
                   </td>
                 </tr>
               </tbody>
@@ -112,10 +150,6 @@ const emit = defineEmits<{
           </div>
         </div>
       </div>
-
-      <footer class="modal-footer">
-        <Button variant="outline" type="button" @click="emit('cerrar')">Cerrar</Button>
-      </footer>
     </div>
   </div>
 </template>
@@ -130,6 +164,7 @@ const emit = defineEmits<{
   place-items: center;
   z-index: 50;
   padding: 16px;
+  overscroll-behavior: contain;
 }
 .modal-contenido {
   background: var(--color-hueso);
@@ -156,6 +191,8 @@ const emit = defineEmits<{
   color: var(--color-tinta);
 }
 .cuerpo {
+  flex: 1;
+  min-height: 0;
   padding: 24px;
   overflow-y: auto;
   display: grid;
@@ -178,7 +215,7 @@ const emit = defineEmits<{
 .motivo-rechazo {
   padding: 14px 18px;
   border-left: 4px solid var(--color-error);
-  background: #fdf2f2;
+  background: var(--color-rocio);
   border-radius: 4px;
   color: var(--color-tinta);
 }
@@ -247,10 +284,13 @@ const emit = defineEmits<{
   font-size: var(--text-body-sm);
   color: var(--color-tinta);
 }
+.solicitudes-listado h4 span { color: var(--color-musgo-gris); font-weight: 400; }
 .tabla-contenedor {
   border: 1px solid var(--color-plata);
   border-radius: var(--radius-cards);
-  overflow-x: auto;
+  max-height: min(52vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .tabla {
   width: 100%;
@@ -267,36 +307,7 @@ const emit = defineEmits<{
   font-weight: 600;
   color: var(--color-tinta);
 }
-.chip-menu {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  background: var(--color-menta-palida);
-  font-size: 11px;
-}
-.condicion {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-.condicion--regular {
-  background: var(--color-rocio);
-  color: var(--color-bosque);
-}
-.condicion--excepcion {
-  background: var(--color-ambar);
-  color: var(--color-pino);
-}
-.badge-aut {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  font-size: 11px;
-  font-weight: 600;
-}
-.badge-aut--ok { background: #dcfce7; color: #166534; }
-.badge-aut--no { background: #fee2e2; color: #991b1b; }
-.badge-aut--pend { background: #f3f4f6; color: #4b5563; }
+.tabla thead { position: sticky; top: 0; z-index: 1; }
 .modal-footer {
   padding: 14px 24px;
   border-top: 1px solid var(--color-plata);
@@ -307,5 +318,9 @@ const emit = defineEmits<{
   .resumen-cantidades {
     grid-template-columns: 1fr;
   }
+  .tabla thead { display: none; }
+  .tabla tr { display: grid; gap: 6px; padding: 12px; border-bottom: 1px solid var(--color-plata); }
+  .tabla td { display: flex; gap: 8px; align-items: flex-start; padding: 0; border-bottom: 0; }
+  .tabla td::before { content: attr(data-label) ':'; min-width: 92px; color: var(--color-musgo-gris); font-weight: 600; }
 }
 </style>

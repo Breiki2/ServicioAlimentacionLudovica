@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { CircleCheckIcon, CircleXIcon, ClockIcon, LockIcon, PackageCheckIcon } from '@lucide/vue'
+import { LockIcon, PackageCheckIcon } from '@lucide/vue'
 import type { ApiError } from '@/api/http'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
@@ -15,11 +15,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
+import { Button, buttonVariants } from '@/components/ui/button'
+import EtiquetaSolicitud from '@/modules/pedidos/components/EtiquetaSolicitud.vue'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useMensajesStore } from '@/stores/mensajes'
+import ModuleHeader from '@/components/ModuleHeader.vue'
+import SurfacePanel from '@/components/SurfacePanel.vue'
 import EstadoPedido from '../components/EstadoPedido.vue'
 import { formatearFecha } from '../periodos'
 import { autorizarPedido, obtenerPedido, rechazarPedido } from '../services/autorizacionService'
@@ -57,7 +59,11 @@ export interface PedidoDetalle {
 }
 
 // Orden del día, no alfabético: así se leen las columnas de comidas.
-const ORDEN_COMIDAS = ['desayuno', 'almuerzo', 'merienda', 'cena']
+const ORDEN_COMIDAS = ['desayuno', 'almuerzo', 'merienda', 'cena'] as const
+
+function colorComida(nombre: string) {
+  return ORDEN_COMIDAS.find((comida) => comida === nombre.trim().toLocaleLowerCase('es'))
+}
 
 const route = useRoute()
 const mensajes = useMensajesStore()
@@ -119,31 +125,23 @@ const comidas = computed(() =>
     (a, b) => posicionComida(a.nombre) - posicionComida(b.nombre),
   ),
 )
-/** Una fila por persona con su solicitud de cada comida (si la pidió). */
-const personas = computed(() => {
-  const filas = new Map<number, { persona: SolicitudDetalle['persona']; porComida: Record<number, SolicitudDetalle> }>()
-  for (const solicitud of pedido.value?.solicitudes ?? []) {
-    const fila = filas.get(solicitud.persona.id) ?? { persona: solicitud.persona, porComida: {} }
-    fila.porComida[solicitud.tipo_comida.id] = solicitud
-    filas.set(solicitud.persona.id, fila)
-  }
-  return [...filas.values()].sort((a, b) =>
-    `${a.persona.apellido} ${a.persona.nombre}`.localeCompare(`${b.persona.apellido} ${b.persona.nombre}`, 'es'),
-  )
-})
+const solicitudes = computed(() => [...(pedido.value?.solicitudes ?? [])].sort((a, b) =>
+  `${a.persona.apellido} ${a.persona.nombre}`.localeCompare(`${b.persona.apellido} ${b.persona.nombre}`, 'es') ||
+  posicionComida(a.tipo_comida.nombre) - posicionComida(b.tipo_comida.nombre),
+))
 const ordenarPorComida = (lista: Cantidad[]) =>
   [...lista].sort((a, b) => posicionComida(a.nombre) - posicionComida(b.nombre))
 
 function posicionComida(nombre: string): number {
-  const posicion = ORDEN_COMIDAS.indexOf(nombre.trim().toLowerCase())
+  const posicion = ORDEN_COMIDAS.findIndex((comida) => comida === nombre.trim().toLowerCase())
   return posicion === -1 ? ORDEN_COMIDAS.length : posicion
 }
 
 function decision(solicitud: SolicitudDetalle) {
-  if (!solicitud.autorizacion) return { texto: 'Pendiente', icono: ClockIcon, clase: 'decision--pendiente' }
+  if (!solicitud.autorizacion) return { texto: 'Pendiente' }
   return solicitud.autorizacion.autorizada
-    ? { texto: 'Autorizada', icono: CircleCheckIcon, clase: 'decision--autorizada' }
-    : { texto: 'No autorizada', icono: CircleXIcon, clase: 'decision--no-autorizada' }
+    ? { texto: 'Autorizada' }
+    : { texto: 'No autorizada' }
 }
 
 /** Parte de las decisiones vigentes (o "no autorizar" si la solicitud está pendiente). */
@@ -263,8 +261,6 @@ onMounted(cargar)
 
 <template>
   <section class="detalle" aria-labelledby="titulo-detalle">
-    <RouterLink class="volver" :to="{ name: 'autorizacion' }">← Volver al listado</RouterLink>
-
     <CargandoIndicador v-if="cargando" texto="Cargando el pedido…" />
     <EstadoVacio
       v-else-if="error === 'no-existe'"
@@ -276,15 +272,15 @@ onMounted(cargar)
     </p>
     <p v-else-if="error" class="aviso aviso--error" role="alert">
       No se pudo cargar el pedido.
-      <Button variant="outline" class="control-tactil" type="button" @click="cargar">Reintentar</Button>
+      <Button variant="blue" class="control-tactil" type="button" @click="cargar">Reintentar</Button>
     </p>
 
     <template v-else-if="pedido">
-      <header class="cabecera">
-        <h1 id="titulo-detalle">Pedido de {{ pedido.sector.nombre }}</h1>
-        <p class="cabecera__fecha">{{ formatearFecha(pedido.fecha_pedido.slice(0, 10)) }}</p>
-        <div><EstadoPedido :estado="pedido.estado.nombre" :solo-lectura="pedido.solo_lectura" /></div>
-      </header>
+      <ModuleHeader title-id="titulo-detalle" eyebrow="Módulo Servicio de Alimentación" :description="formatearFecha(pedido.fecha_pedido.slice(0, 10))">
+        <template #title>Pedido de <em class="destacado">{{ pedido.sector.nombre }}</em></template>
+        <template #actions><Button as-child variant="red" size="touch"><RouterLink :to="{ name: 'autorizacion' }">← Volver al listado</RouterLink></Button></template>
+      </ModuleHeader>
+      <div><EstadoPedido :estado="pedido.estado.nombre" :solo-lectura="pedido.solo_lectura" /></div>
 
       <p v-if="pedido.solo_lectura" class="aviso aviso--lectura" role="note">
         <LockIcon aria-hidden="true" /> Pedido de un día anterior: solo lectura.
@@ -297,7 +293,7 @@ onMounted(cargar)
       </p>
 
       <div class="cantidades">
-        <section class="bloque" aria-labelledby="titulo-pedido">
+        <SurfacePanel class="bloque" aria-labelledby="titulo-pedido">
           <h2 id="titulo-pedido">Pedido</h2>
           <p class="bloque__total"><span>{{ pedido.cantidades_pedidas.total }}</span> comidas pedidas</p>
           <h3>Por comida</h3>
@@ -308,8 +304,8 @@ onMounted(cargar)
           <dl class="lista">
             <div v-for="item in pedido.cantidades_pedidas.por_tipo_menu" :key="item.id"><dt>{{ item.nombre }}</dt><dd>{{ item.cantidad }}</dd></div>
           </dl>
-        </section>
-        <section class="bloque bloque--autorizado" aria-labelledby="titulo-autorizado">
+        </SurfacePanel>
+        <SurfacePanel class="bloque bloque--autorizado" aria-labelledby="titulo-autorizado">
           <h2 id="titulo-autorizado">Autorizado</h2>
           <p class="bloque__total"><span>{{ pedido.cantidades_autorizadas.total }}</span> comidas autorizadas</p>
           <p class="bloque__detalle">
@@ -323,25 +319,25 @@ onMounted(cargar)
           <dl class="lista">
             <div v-for="item in pedido.cantidades_autorizadas.por_tipo_menu" :key="item.id"><dt>{{ item.nombre }}</dt><dd>{{ item.cantidad }}</dd></div>
           </dl>
-        </section>
+        </SurfacePanel>
       </div>
 
       <p v-if="motivoSinCorreccion" class="aviso aviso--lectura" role="note">
         <LockIcon aria-hidden="true" /> {{ motivoSinCorreccion }}
       </p>
-      <section v-if="corregible && !corrigiendo" class="bloque" aria-labelledby="titulo-corregir">
+      <SurfacePanel v-if="corregible && !corrigiendo" class="bloque" aria-labelledby="titulo-corregir">
         <h2 id="titulo-corregir">Corregir autorización</h2>
         <p class="ayuda">Podés cambiar las decisiones mientras no haya entregas. Lo pedido no se modifica y cada cambio queda registrado con tu usuario, la fecha y la hora.</p>
         <Button variant="outline" class="control-tactil" type="button" @click="corrigiendo = true">Corregir autorización</Button>
-      </section>
+      </SurfacePanel>
 
-      <section v-if="editando" class="bloque bloque--decision" aria-labelledby="titulo-autorizar">
+      <SurfacePanel v-if="editando" class="bloque bloque--decision" aria-labelledby="titulo-autorizar">
         <h2 id="titulo-autorizar">{{ corrigiendo ? 'Corregir decisiones' : 'Autorizar solicitudes' }}</h2>
         <p class="ayuda">Marcá en la tabla qué comidas se autorizan, o usá un acceso rápido. Las que queden sin marcar se registran como no autorizadas.</p>
         <div class="acciones" role="group" aria-label="Accesos rápidos">
-          <Button variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="marcar((s) => s.condicion === 'regular', true)">Autorizar regulares</Button>
-          <Button variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, true)">Autorizar pedido completo</Button>
-          <Button variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, false)">Desmarcar todo</Button>
+          <Button variant="cena" class="control-tactil" type="button" :disabled="enviando" @click="marcar((s) => s.condicion === 'regular', true)">Autorizar regulares</Button>
+          <Button variant="almuerzo" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, true)">Autorizar pedido completo</Button>
+          <Button variant="desayuno" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, false)">Desmarcar todo</Button>
         </div>
         <div class="resumen-decision">
           <p class="bloque__total" aria-live="polite"><span>{{ resumenDecisiones.aAutorizar }}</span> de {{ resumenDecisiones.pedidas }} comidas pedidas quedarían autorizadas</p>
@@ -359,12 +355,12 @@ onMounted(cargar)
         </div>
         <p v-if="errorEnvio" class="aviso aviso--error" role="alert">{{ errorEnvio }}</p>
         <div class="acciones">
-          <Button class="control-tactil confirmar" type="button" :disabled="enviando" @click="dialogoAbierto = true">
+          <Button variant="create" class="control-tactil confirmar" type="button" :disabled="enviando" @click="dialogoAbierto = true">
             {{ enviando ? 'Registrando…' : corrigiendo ? 'Confirmar corrección' : 'Confirmar autorización' }}
           </Button>
           <Button v-if="corrigiendo" variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="cancelarCorreccion">Cancelar corrección</Button>
         </div>
-      </section>
+      </SurfacePanel>
 
       <AlertDialog v-model:open="dialogoAbierto">
         <AlertDialogContent>
@@ -380,12 +376,12 @@ onMounted(cargar)
           </ul>
           <AlertDialogFooter>
             <AlertDialogCancel class="control-tactil">Volver</AlertDialogCancel>
-            <AlertDialogAction class="control-tactil" @click="enviar">Confirmar</AlertDialogAction>
+            <AlertDialogAction variant="blue" size="touch" class="control-tactil" @click="enviar">Confirmar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      <section v-if="pendiente" class="bloque" aria-labelledby="titulo-rechazar">
+      <SurfacePanel v-if="pendiente" class="bloque rechazo" aria-labelledby="titulo-rechazar">
         <h2 id="titulo-rechazar">Rechazar pedido completo</h2>
         <form class="rechazo" novalidate @submit.prevent="solicitarRechazo">
           <div class="campo">
@@ -402,9 +398,9 @@ onMounted(cargar)
             <p v-if="errorMotivo" id="error-motivo" class="error-campo" role="alert">{{ errorMotivo }}</p>
             <p v-else id="ayuda-motivo" class="ayuda">{{ motivo.trim().length }} de {{ MOTIVO_MAX }} caracteres. El Jefe de Servicio verá este motivo.</p>
           </div>
-          <Button variant="destructive" class="control-tactil" type="submit" :disabled="enviando">Rechazar pedido</Button>
+          <Button variant="red" class="control-tactil" type="submit" :disabled="enviando">Rechazar pedido</Button>
         </form>
-      </section>
+      </SurfacePanel>
 
       <AlertDialog v-model:open="dialogoRechazo">
         <AlertDialogContent>
@@ -417,84 +413,63 @@ onMounted(cargar)
           <p class="dialogo__motivo"><strong>Motivo:</strong> {{ motivo.trim() }}</p>
           <AlertDialogFooter>
             <AlertDialogCancel class="control-tactil">Volver</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" class="control-tactil" @click="rechazar">Rechazar</AlertDialogAction>
+            <AlertDialogAction variant="red" class="control-tactil" @click="rechazar">Rechazar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      <section class="bloque" aria-labelledby="titulo-personas">
+      <SurfacePanel class="bloque" aria-labelledby="titulo-personas">
         <h2 id="titulo-personas">Personas y comidas</h2>
+        <div v-if="editando" class="acciones" aria-label="Selección por comida">
+          <Button v-for="comida in comidas" :key="comida.id" variant="blue" size="touch" type="button" :disabled="enviando" :aria-label="`Todas las solicitudes de ${comida.nombre}: autorizar o quitar`" @click="alternarGrupo((s) => s.tipo_comida.id === comida.id)">Todas: {{ comida.nombre }}</Button>
+        </div>
         <div class="tabla-contenedor">
-          <table class="tabla">
+          <table class="tabla tabla-personas">
             <caption class="visualmente-oculto">Solicitudes del pedido por persona y comida</caption>
-            <thead>
-              <tr>
-                <th scope="col">Persona</th>
-                <th v-for="comida in comidas" :key="comida.id" scope="col">
-                  {{ comida.nombre }}
-                  <Button
-                    v-if="editando" variant="link" class="control-tactil grupo" type="button" :disabled="enviando"
-                    :aria-label="`Todas las solicitudes de ${comida.nombre}: autorizar o quitar`"
-                    @click="alternarGrupo((s) => s.tipo_comida.id === comida.id)"
-                  >Todas</Button>
-                </th>
-              </tr>
-            </thead>
+            <thead><tr><th scope="col">Persona</th><th scope="col">Tipo de menú</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
             <tbody>
-              <tr v-for="fila in personas" :key="fila.persona.id">
-                <th scope="row" data-etiqueta="Persona">
-                  {{ fila.persona.apellido }}, {{ fila.persona.nombre }}
-                  <span class="dni">DNI {{ fila.persona.dni }}</span>
-                  <Button
-                    v-if="editando" variant="link" class="control-tactil grupo" type="button" :disabled="enviando"
-                    :aria-label="`Todas sus comidas, ${fila.persona.nombre} ${fila.persona.apellido}: autorizar o quitar`"
-                    @click="alternarGrupo((s) => s.persona.id === fila.persona.id)"
-                  >Todas sus comidas</Button>
+              <tr v-for="solicitud in solicitudes" :key="solicitud.solicitud_id">
+                <th scope="row">
+                  {{ solicitud.persona.apellido }}, {{ solicitud.persona.nombre }}
+                  <span class="dni">DNI {{ solicitud.persona.dni }}</span>
+                  <span class="chip-comida" :class="colorComida(solicitud.tipo_comida.nombre) ? buttonVariants({ variant: colorComida(solicitud.tipo_comida.nombre) }) : undefined">{{ solicitud.tipo_comida.nombre }}</span>
+                  <Button v-if="editando" variant="link" class="control-tactil grupo" type="button" :disabled="enviando" :aria-label="`Todas sus comidas, ${solicitud.persona.nombre} ${solicitud.persona.apellido}: autorizar o quitar`" @click="alternarGrupo((s) => s.persona.id === solicitud.persona.id)">Todas sus comidas</Button>
                 </th>
-                <td v-for="comida in comidas" :key="comida.id" :data-etiqueta="comida.nombre">
-                  <div v-if="fila.porComida[comida.id]" class="celda">
-                    <span class="menu">{{ fila.porComida[comida.id]!.tipo_menu.nombre }}</span>
-                    <span v-if="fila.porComida[comida.id]!.condicion" class="condicion" :class="`condicion--${fila.porComida[comida.id]!.condicion}`">
-                      {{ fila.porComida[comida.id]!.condicion === 'excepcion' ? 'Excepción' : 'Regular' }}
-                    </span>
-                    <label v-if="editando" class="autorizar">
-                      <Checkbox
-                        :model-value="decisiones[fila.porComida[comida.id]!.solicitud_id] === true"
-                        :disabled="enviando"
-                        @update:model-value="(valor) => (decisiones[fila.porComida[comida.id]!.solicitud_id] = valor === true)"
-                      />
-                      Autorizar<span class="visualmente-oculto"> {{ comida.nombre }} de {{ fila.persona.nombre }} {{ fila.persona.apellido }}</span>
-                    </label>
-                    <span v-else class="decision" :class="decision(fila.porComida[comida.id]!).clase">
-                      <component :is="decision(fila.porComida[comida.id]!).icono" aria-hidden="true" />{{ decision(fila.porComida[comida.id]!).texto }}
-                    </span>
-                    <span v-if="fila.porComida[comida.id]!.entregada" class="entregada">Entregada</span>
+                <td data-etiqueta="Tipo de menú"><EtiquetaSolicitud tipo="menu" :texto="solicitud.tipo_menu.nombre" /></td>
+                <td data-etiqueta="Estado">
+                  <div class="celda">
+                    <EtiquetaSolicitud v-if="solicitud.condicion" tipo="condicion" :texto="solicitud.condicion === 'excepcion' ? 'Excepción' : 'Regular'" :estado="solicitud.condicion" />
+                    <EtiquetaSolicitud v-if="!editando" tipo="autorizacion" :texto="decision(solicitud).texto" :estado="solicitud.autorizacion ? (solicitud.autorizacion.autorizada ? 'autorizada' : 'rechazada') : 'pendiente'" />
+                    <span v-if="solicitud.entregada" class="entregada">Entregada</span>
                   </div>
-                  <span v-else class="no-pedida">—<span class="visualmente-oculto">No pedida</span></span>
+                </td>
+                <td data-etiqueta="Acción">
+                  <label v-if="editando" class="autorizar">
+                    <input v-model="decisiones[solicitud.solicitud_id]" class="checkbox-comida" type="checkbox" :disabled="enviando" />
+                    Autorizar<span class="visualmente-oculto"> {{ solicitud.tipo_comida.nombre }} de {{ solicitud.persona.nombre }} {{ solicitud.persona.apellido }}</span>
+                  </label>
+                  <span v-else>—</span>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-      </section>
+      </SurfacePanel>
     </template>
   </section>
 </template>
 
 <style scoped>
-.detalle { display: grid; gap: 20px; }
-.volver { justify-self: start; display: inline-flex; align-items: center; min-height: 48px; color: var(--color-ludovica); font-weight: 600; }
-.cabecera { display: grid; gap: 4px; }
-.cabecera h1 { margin: 0; }
-.cabecera__fecha { margin: 0; font-size: var(--text-subheading); color: var(--color-musgo-gris); }
+.surface-panel { background: var(--color-brote); }
+.detalle { display: grid; gap: 24px; }
 .control-tactil { min-height: 48px; min-width: 48px; }
-.aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px 16px; border-radius: 10px; }
+.aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 12px 16px; border-radius: var(--radius-cards); }
 .aviso svg { width: 18px; height: 18px; }
 .aviso--lectura { background: var(--color-rocio); color: var(--color-bosque); }
 .aviso--error { color: var(--color-error); }
 
 .cantidades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.bloque { display: grid; gap: 8px; align-content: start; padding: 20px; border: 1px solid var(--color-piedra); border-radius: 12px; }
+.bloque { align-content: start; }
 .bloque--autorizado { border-color: var(--color-ludovica); }
 .bloque h2 { margin: 0; font-size: var(--text-heading-sm); }
 .bloque h3 { margin: 8px 0 0; font-size: var(--text-body-sm); color: var(--color-musgo-gris); }
@@ -510,28 +485,29 @@ onMounted(cargar)
 .tabla th, .tabla td { padding: 12px 8px; border-bottom: 1px solid var(--color-plata); text-align: left; vertical-align: top; }
 .tabla thead th { font-size: var(--text-body-sm); color: var(--color-musgo-gris); }
 .tabla tbody th { font-weight: 600; }
+.tabla-personas { min-width: 560px; table-layout: fixed; }
+.tabla-personas th, .tabla-personas td { text-align: center; }
+.tabla-personas .celda { justify-content: center; }
+.tabla-personas .grupo { justify-content: center; margin-inline: auto; }
+.chip-comida { height: auto; padding: 4px 12px; border-radius: var(--radius-pills); }
+.comida-movil { display: none; }
 .dni { display: block; font-weight: 400; font-size: var(--text-body-sm); color: var(--color-musgo-gris); }
 .celda { display: flex; flex-wrap: wrap; gap: 4px; }
-.condicion, .decision, .entregada {
+.entregada {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--radius-pills);
   font-size: var(--text-caption); font-weight: 600;
 }
-.condicion--regular { border: 1px solid var(--color-ludovica); color: var(--color-ludovica); }
-.condicion--excepcion { border: 1px solid var(--color-error); color: var(--color-error); }
-.decision svg { width: 14px; height: 14px; }
-.decision--pendiente { background: var(--color-ambar); color: var(--color-pino); }
-.decision--autorizada { background: var(--color-menta-palida); color: var(--color-success); }
-.decision--no-autorizada { background: var(--color-rocio); color: var(--color-error); }
 .entregada { border: 1px solid var(--color-piedra); color: var(--color-musgo-gris); }
 .no-pedida { color: var(--color-piedra); }
 .bloque--decision { border-color: var(--color-ludovica); border-width: 2px; }
 .ayuda { margin: 0; color: var(--color-musgo-gris); }
 .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
-.confirmar { justify-self: start; background: var(--color-ludovica); color: var(--color-hueso); }
+.confirmar { justify-self: start; }
 .resumen-decision__tablas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .tabla--compacta td { text-align: right; }
 .grupo { display: flex; padding-inline: 0; height: auto; }
 /* La casilla mide 16 px: la etiqueta completa es el área táctil de 48 px. */
+.checkbox-comida { width: 18px; height: 18px; cursor: pointer; accent-color: var(--color-ludovica); }
 .autorizar { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding-right: 8px; cursor: pointer; font-weight: 600; }
 .dialogo__lista { margin: 0; padding-left: 20px; }
 .aviso--rechazo { border: 1px solid var(--color-error); color: var(--color-tinta); }
@@ -540,16 +516,21 @@ onMounted(cargar)
 .campo { display: grid; gap: 8px; }
 .error-campo { margin: 0; color: var(--color-error); }
 .dialogo__motivo { margin: 0; overflow-wrap: anywhere; }
-.menu { flex-basis: 100%; font-size: var(--text-body-sm); }
 
 @media (max-width: 767px) {
   .cantidades { grid-template-columns: 1fr; }
-  .bloque { padding: 16px; }
   /* La tabla pasa a tarjetas por persona: cada comida muestra su encabezado. */
   .tabla thead { display: none; }
   .tabla tr { display: grid; gap: 6px; margin-bottom: 12px; padding: 12px; border: 1px solid var(--color-plata); border-radius: 10px; }
   .tabla tbody th, .tabla td { display: flex; gap: 8px; padding: 0; border: none; }
   .tabla td::before { content: attr(data-etiqueta) ':'; min-width: 88px; color: var(--color-musgo-gris); }
   .tabla tbody th { flex-direction: column; }
+  .tabla-personas { min-width: 0; }
+  .tabla-personas tr { background: var(--color-brote); border-radius: var(--radius-cards); padding: 16px 20px; }
+  .tabla-personas tbody th, .tabla-personas td { align-items: center; text-align: left; }
+  .tabla-personas td::before { content: attr(data-etiqueta) ":"; }
+  .tabla-personas .comida-movil { display: inline-flex; flex: 0 0 auto; }
+  .tabla-personas .celda { justify-content: flex-start; }
+  .tabla-personas .grupo { margin-inline: 0; }
 }
 </style>

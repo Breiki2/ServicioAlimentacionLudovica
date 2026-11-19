@@ -343,9 +343,11 @@ watch(periodicidad, () => {
           Configurá la periodicidad, revisá los cupos de tu sector y asigná las comidas a tu personal.
         </p>
       </div>
-      <div class="corte-info">
-        <span class="corte-etiqueta">Horario de corte:</span>
-        <span class="corte-valor">{{ horaCorte }} (día anterior)</span>
+      <div class="acciones-finales">
+        <Button variant="red" size="touch" type="button" :disabled="guardando" @click="emit('cancelar')">Cancelar</Button>
+        <Button variant="create" size="touch" type="button" :disabled="guardando || cargando" @click="enviarPedido">
+          {{ guardando ? 'Registrando…' : 'Crear pedido' }}
+        </Button>
       </div>
     </div>
 
@@ -447,12 +449,6 @@ watch(periodicidad, () => {
     <!-- Selección de Comensales y Comidas -->
     <div class="asignacion-encabezado">
       <h3 id="personas-titulo" class="titulo-personas">Asignación de viandas</h3>
-      <div class="acciones-finales">
-        <Button variant="red" size="touch" type="button" :disabled="guardando" @click="emit('cancelar')">Cancelar</Button>
-        <Button variant="create" size="touch" type="button" :disabled="guardando || cargando" @click="enviarPedido">
-          {{ guardando ? 'Registrando…' : 'Crear pedido' }}
-        </Button>
-      </div>
     </div>
     <section class="panel seccion-personas" aria-labelledby="personas-titulo">
       <div class="personas-header">
@@ -465,16 +461,10 @@ watch(periodicidad, () => {
           <div class="acciones-masivas-global">
             <span class="ayuda">Asignar comida a todos:</span>
             <div class="botones-masivos">
-              <Button
-                v-for="com in comidas"
-                :key="com.id"
-                :class="`comida-${com.nombre.toLowerCase()}`"
-                size="touch"
-                type="button"
-                @click="seleccionarComidaParaTodos(com.nombre, !comidaAsignadaATodos(com.nombre))"
-              >
-                {{ comidaAsignadaATodos(com.nombre) ? '−' : '+' }} {{ com.nombre }}
-              </Button>
+              <Button variant="desayuno" size="touch" type="button" @click="seleccionarComidaParaTodos('desayuno', !comidaAsignadaATodos('desayuno'))">{{ comidaAsignadaATodos('desayuno') ? '−' : '+' }} Desayuno</Button>
+              <Button variant="almuerzo" size="touch" type="button" @click="seleccionarComidaParaTodos('almuerzo', !comidaAsignadaATodos('almuerzo'))">{{ comidaAsignadaATodos('almuerzo') ? '−' : '+' }} Almuerzo</Button>
+              <Button variant="merienda" size="touch" type="button" @click="seleccionarComidaParaTodos('merienda', !comidaAsignadaATodos('merienda'))">{{ comidaAsignadaATodos('merienda') ? '−' : '+' }} Merienda</Button>
+              <Button variant="cena" size="touch" type="button" @click="seleccionarComidaParaTodos('cena', !comidaAsignadaATodos('cena'))">{{ comidaAsignadaATodos('cena') ? '−' : '+' }} Cena</Button>
             </div>
           </div>
         </div>
@@ -557,16 +547,6 @@ watch(periodicidad, () => {
 .encabezado { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .encabezado h2 { font-size: var(--text-heading-md); margin: 0; }
 .ayuda { margin: 6px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
-.corte-info {
-  display: grid;
-  text-align: right;
-  padding: 8px 14px;
-  background: var(--color-brote);
-  border: 1px solid var(--color-plata);
-  border-radius: var(--radius-cards);
-}
-.corte-etiqueta { font-size: 11px; text-transform: uppercase; color: var(--color-tinta); font-weight: 700; }
-.corte-valor { font-size: var(--text-body-sm); font-weight: 700; color: var(--color-tinta); }
 
 .panel {
   display: grid;
@@ -647,9 +627,8 @@ watch(periodicidad, () => {
 .personas-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
 .personas-herramientas { display: flex; align-items: end; justify-content: flex-start; flex: 1; gap: 16px; flex-wrap: wrap; }
 .titulo-personas { margin: 0 0 -8px; font-size: var(--text-body); }
-.asignacion-encabezado { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+.asignacion-encabezado { display: flex; align-items: center; }
 .titulo-personas { justify-self: start; }
-.asignacion-encabezado .acciones-finales { grid-column: 2; grid-row: 1; }
 .busqueda-pedido { flex: 1 1 280px; max-width: 460px; }
 .busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .boton-limpiar { padding-inline: 10px; }
@@ -682,15 +661,15 @@ watch(periodicidad, () => {
 .acciones-finales { display: flex; justify-content: center; gap: 12px; }
 
 @media (max-width: 767px) {
-  .asignacion-encabezado { grid-template-columns: 1fr; justify-items: center; }
-  .asignacion-encabezado .acciones-finales { grid-column: 1; grid-row: 2; flex-wrap: wrap; }
+  .encabezado { align-items: stretch; }
+  .encabezado .acciones-finales { flex-wrap: wrap; }
+  .asignacion-encabezado { justify-items: center; }
   .titulo-personas { justify-self: start; }
 }
 
 @media (max-width: 767px) {
   .configuracion-pedido { grid-template-columns: minmax(0, 1fr); }
   .encabezado { flex-direction: column; align-items: stretch; }
-  .corte-info { text-align: left; }
   .personas-header, .personas-herramientas { flex-direction: column; align-items: stretch; }
   .busqueda-pedido { max-width: none; }
 }

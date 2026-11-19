@@ -1,23 +1,3 @@
-.botones-masivos button { color: var(--comida-texto); background: var(--comida-fondo); }
-.comida-desayuno { --comida-fondo: #f4ddab; --comida-texto: #49391d;}
-.comida-almuerzo { --comida-fondo: #b9ddd0; --comida-texto: #183d32; }
-.comida-merienda { --comida-fondo: #e6c9d9; --comida-texto: #4b293b; }
-.comida-cena { --comida-fondo: #c9d4e8; --comida-texto: #283954; }
-.botones-masivos button:hover { filter: brightness(.93); }
-
-:root[data-theme='dark'] .comida-desayuno { --comida-fondo: #765a31; --comida-texto: #fff7e5; }
-:root[data-theme='dark'] .comida-almuerzo { --comida-fondo: #376d58; --comida-texto: #eefbf4; }
-:root[data-theme='dark'] .comida-merienda { --comida-fondo: #784d64; --comida-texto: #fff1f7; }
-:root[data-theme='dark'] .comida-cena { --comida-fondo: #4c6283; --comida-texto: #f1f5ff; }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .comida-desayuno { --comida-fondo: #765a31; --comida-texto: #fff7e5; }
-  :root:not([data-theme]) .comida-almuerzo { --comida-fondo: #376d58; --comida-texto: #eefbf4; }
-  :root:not([data-theme]) .comida-merienda { --comida-fondo: #784d64; --comida-texto: #fff1f7; }
-  :root:not([data-theme]) .comida-cena { --comida-fondo: #4c6283; --comida-texto: #f1f5ff; }
-}
-
-.gestion-personal .menu,
 .menu-tag {
   padding: 5px 12px;
   border-radius: var(--radius-pills);
@@ -26,14 +6,12 @@
   font-size: var(--text-body-sm);
 }
 
-:root[data-theme='dark'] .gestion-personal .menu,
 :root[data-theme='dark'] .menu-tag {
   background: var(--color-salvia);
   color: #d1d5db;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .gestion-personal .menu,
   :root:not([data-theme]) .menu-tag {
     background: var(--color-salvia);
     color: #d1d5db;

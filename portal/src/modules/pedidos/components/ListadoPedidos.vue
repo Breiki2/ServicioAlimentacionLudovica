@@ -290,10 +290,6 @@ onMounted(async () => {
         </div>
 
         <div class="pedido-acciones">
-          <Button variant="blue" size="touch" type="button" @click="verDetalle(ped.id)">
-            Ver detalle
-          </Button>
-
           <template v-if="esModificable(ped)">
             <div v-if="confirmandoCancelacionId === ped.id" class="confirmar-box">
               <span>¿Cancelar este pedido?</span>
@@ -321,6 +317,10 @@ onMounted(async () => {
               Cancelar pedido
             </Button>
           </template>
+
+          <Button variant="blue" size="touch" type="button" @click="verDetalle(ped.id)">
+            Ver detalle
+          </Button>
         </div>
       </article>
 
@@ -403,8 +403,10 @@ onMounted(async () => {
 }
 .pedido-totales { display: grid; gap: 4px; }
 .total-viandas { font-weight: 700; color: var(--color-tinta); font-size: var(--text-body-sm); }
-.pedido-acciones { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; }
-.pedido-acciones > button, .pedido-acciones > .confirmar-box { width: 100%; }
+.pedido-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 10px; }
+.pedido-acciones > button { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; }
+.pedido-acciones > .confirmar-box { width: 100%; }
+.pedido-acciones > button:only-child { grid-column: 2; justify-self: end; }
 .confirmar-box {
   display: flex;
   align-items: center;
