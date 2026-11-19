@@ -13,6 +13,7 @@ from web.api.resumenes import resumenes_bp
 from web.api.comidas_autorizadas import bp as comidas_autorizadas_api_bp
 from web.api.entregas import bp as entregas_api_bp
 from web.api.resident_lunches import bp as resident_lunches_api_bp
+from web.api.health import bp as health_api_bp
 
 # Blueprint padre de la API JSON (lo consume Vue.js en Etapa 2).
 # El url_prefix "/api" se hereda por todos los blueprints hijos.
@@ -30,6 +31,7 @@ api_bp.register_blueprint(resumenes_bp)
 api_bp.register_blueprint(comidas_autorizadas_api_bp)
 api_bp.register_blueprint(entregas_api_bp)
 api_bp.register_blueprint(resident_lunches_api_bp)
+api_bp.register_blueprint(health_api_bp)
 
 
 def register_api_blueprints(app):

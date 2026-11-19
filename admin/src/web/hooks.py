@@ -35,6 +35,11 @@ def register_hooks(app):
                 and request.method == "GET"
             ):
                 return None
+            if (
+                request.endpoint == "api.api_health.estado_api"
+                and request.method == "GET"
+            ):
+                return None
             return autenticar_peticion_api()
         # 1. Ignorar archivos estáticos
         if request.endpoint == "static" or request.path.startswith("/static"):
