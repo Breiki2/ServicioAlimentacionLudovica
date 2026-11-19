@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ApiError } from '@/api/http'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { useToast } from '@/composables/useToast'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -41,7 +42,7 @@ const catalogosCargando = ref(false)
 const catalogosError = ref(false)
 const listadoError = ref(false)
 const guardando = ref(false)
-const exito = ref('')
+const notificaciones = useToast()
 const editando = ref<Cupo | null>(null)
 const cantidadEditada = ref<string | number>('')
 const erroresEdicion = ref<Record<string, string>>({})
@@ -93,14 +94,13 @@ async function cargarCupos(nuevaPagina = 1) {
 async function guardar() {
   if (guardando.value) return
   errores.value = validarCupo(sector.value, comida.value, cantidad.value, sectoresActivos.value.map((s) => s.id), comidas.value.map((c) => c.id))
-  exito.value = ''
   const numero = Number(cantidad.value)
   if (Object.keys(errores.value).length) return
   guardando.value = true
   try {
     const respuesta = await crearCupo({ sector_id: Number(sector.value), tipo_comida_id: Number(comida.value), cantidad: numero })
     const creado: Cupo = respuesta.data.cupo
-    exito.value = `Cupo creado: ${creado.sector.nombre} · ${creado.comida.nombre} · ${creado.cantidad}.`
+    notificaciones.exito(`Cupo creado: ${creado.sector.nombre} · ${creado.comida.nombre} · ${creado.cantidad}.`)
     sector.value = ''
     comida.value = ''
     cantidad.value = ''
@@ -111,8 +111,12 @@ async function guardar() {
       for (const [campo, mensaje] of Object.entries(api.errores ?? {})) {
         errores.value[campo] = String(mensaje)
       }
-      if (!Object.keys(errores.value).length) errores.value.general = api.mensaje
-      if (api.status === 409) await cargarCupos(pagina.value)
+      if (api.status === 409) {
+        notificaciones.toast(api.mensaje, 'advertencia')
+        await cargarCupos(pagina.value)
+      } else if (!Object.keys(errores.value).length) {
+        notificaciones.error(api.mensaje)
+      }
     }
   } finally {
     guardando.value = false
@@ -123,7 +127,6 @@ function editar(cupo: Cupo) {
   editando.value = cupo
   cantidadEditada.value = cupo.cantidad
   erroresEdicion.value = {}
-  exito.value = ''
 }
 
 async function guardarEdicion() {
@@ -141,7 +144,7 @@ async function guardarEdicion() {
     const actualizado: Cupo = respuesta.data
     cupos.value = cupos.value.map((actual) => actual.id === actualizado.id ? actualizado : actual)
     editando.value = null
-    exito.value = `Cupo actualizado: ${actualizado.sector.nombre} · ${actualizado.comida.nombre} · ${actualizado.cantidad}.`
+    notificaciones.exito(`Cupo actualizado: ${actualizado.sector.nombre} · ${actualizado.comida.nombre} · ${actualizado.cantidad}.`)
     await cargarCupos(pagina.value)
   } catch (error) {
     const api = error as ApiError
@@ -149,8 +152,12 @@ async function guardarEdicion() {
       for (const [campo, mensaje] of Object.entries(api.errores ?? {})) {
         erroresEdicion.value[campo] = String(mensaje)
       }
-      if (!Object.keys(erroresEdicion.value).length) erroresEdicion.value.general = api.mensaje
-      if (api.status === 409) await cargarCupos(pagina.value)
+      if (api.status === 409) {
+        notificaciones.toast(api.mensaje, 'advertencia')
+        await cargarCupos(pagina.value)
+      } else if (!Object.keys(erroresEdicion.value).length) {
+        notificaciones.error(api.mensaje)
+      }
     }
   } finally {
     guardandoEdicion.value = false
@@ -164,7 +171,7 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
   <section class="cupos" aria-labelledby="titulo-cupos">
     <ModuleHeader title-id="titulo-cupos" eyebrow="Módulo Servicio de Alimentación" description="Consultá la capacidad asignada a cada sector y comida.">
       <template #title>Cupos de <em class="destacado">comidas</em></template>
-      <template #actions><Button as-child variant="red" size="touch"><RouterLink to="/autorizacion" aria-label="Volver a Autorización">Volver</RouterLink></Button></template>
+      <template #actions><Button as-child variant="red" size="touch"><RouterLink to="/autorizacion" aria-label="Volver a Autorizaciones">Volver</RouterLink></Button></template>
     </ModuleHeader>
     <p v-if="catalogosCargando" role="status">Cargando sectores y comidas…</p>
     <div v-if="catalogosError" role="alert">No se pudieron cargar los sectores y comidas. <Button variant="blue" size="touch" type="button" @click="cargarCatalogos">Reintentar</Button></div>
@@ -176,7 +183,7 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
         <div class="campo"><Label for="cantidad">Cantidad de comensales</Label><Input id="cantidad" v-model="cantidad" class="control" type="number" min="1" step="1" :aria-invalid="!!errores.cantidad" :aria-describedby="errores.cantidad ? 'error-cantidad' : undefined" /><p v-if="errores.cantidad" id="error-cantidad" class="error">{{ errores.cantidad }}</p></div>
         <Button variant="create" size="touch" type="submit" :disabled="guardando || catalogosCargando || catalogosError">{{ guardando ? 'Guardando…' : 'Crear cupo' }}</Button>
       </form>
-      <p v-if="errores.general" class="error" role="alert">{{ errores.general }}</p><p v-if="exito" role="status">{{ exito }}</p>
+      <p v-if="errores.general" class="error" role="alert">{{ errores.general }}</p>
     </SurfacePanel>
     <SurfacePanel aria-labelledby="listado-cupos">
       <h2 id="listado-cupos">Cupos asignados</h2>

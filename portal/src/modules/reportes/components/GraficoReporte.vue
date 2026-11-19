@@ -52,7 +52,7 @@ onBeforeUnmount(() => grafico?.destroy())
     <details class="mt-4">
       <summary class="cursor-pointer py-3 font-medium">Ver tabla de datos: {{ titulo.toLocaleLowerCase('es') }}</summary>
       <Table>
-        <TableCaption>{{ titulo }} · Cantidad de comidas</TableCaption>
+        <TableCaption>{{ titulo }} - Cantidad de comidas</TableCaption>
         <TableHeader><TableRow>
           <TableHead scope="col">{{ dimension }}</TableHead>
           <TableHead scope="col">Pedidas</TableHead><TableHead scope="col">Autorizadas</TableHead><TableHead scope="col">Entregadas</TableHead>

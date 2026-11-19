@@ -1,5 +1,9 @@
 """Constantes globales del dominio."""
 
+from zoneinfo import ZoneInfo
+
+ZONA_HOSPITAL = ZoneInfo("America/Argentina/Buenos_Aires")
+
 # Nombres de los roles tal como se guardan en la tabla `roles`.
 ROL_ADMINISTRADOR = "Administrador"
 ROL_JEFE_SERVICIO = "Jefe de Servicio"

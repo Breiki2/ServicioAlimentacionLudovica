@@ -1,15 +1,17 @@
 """Pruebas del detalle, la autorización, el rechazo y la corrección."""
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from sqlalchemy import select
 
+from core.authorizations import horarios
 from core.constants import (
     ROL_ADMINISTRADOR,
     ROL_JEFE_SERVICIO,
     ROL_SECTOR_COMEDOR,
     ROL_SERVICIO_ALIMENTACION,
+    ZONA_HOSPITAL,
 )
 from core.database import db
 from core.models import (
@@ -17,7 +19,7 @@ from core.models import (
     TipoComida, TipoMenu, TipoPersonal,
 )
 
-HOY = date.today()
+HOY = datetime.now(ZONA_HOSPITAL).date()
 
 
 @pytest.fixture
@@ -486,8 +488,8 @@ def test_rechazo_con_version_vieja_responde_409(
 def test_corrige_autorizacion_y_conserva_historial_y_pedido(
     app, usuarios_api, bearer_headers, crear_pedido,
 ):
-    """Un pedido autorizado de hoy sin entregas se corrige; solo se registra lo que cambia."""
-    datos = crear_pedido(estado="Autorizado")
+    """Un pedido autorizado futuro se corrige y conserva las decisiones anteriores."""
+    datos = crear_pedido(dias=1, estado="Autorizado")
     _autorizar(usuarios_api, datos["solicitudes"], (True, True, False))
     pedido_id = datos["pedido"].id
     version = _version(app, usuarios_api, bearer_headers, pedido_id)
@@ -584,19 +586,67 @@ def test_autorizar_sin_ninguna_comida_marcada_responde_400(
     assert db.session.get(Pedido, pedido_id).Estado.nombre == "Confirmado"
 
 
-def test_corregir_sin_ninguna_comida_marcada_responde_400(
+def test_corregir_permite_cancelar_toda_la_autorizacion(
     app, usuarios_api, bearer_headers, crear_pedido,
 ):
-    """La regla vale también al corregir: se conservan las decisiones previas."""
-    datos = crear_pedido(estado="Autorizado")
-    _autorizar(usuarios_api, datos["solicitudes"], (True, True, False))
+    """Se revocan todas las autorizaciones y se conserva el pedido original."""
+    datos = crear_pedido(dias=1, estado="Autorizado")
+    _autorizar(usuarios_api, datos["solicitudes"][:2], (True, True))
     pedido_id = datos["pedido"].id
     version = _version(app, usuarios_api, bearer_headers, pedido_id)
     respuesta = _autorizar_api(
         app, usuarios_api, bearer_headers, pedido_id,
         _cuerpo(datos["solicitudes"], (False, False, False), version),
     )
-    assert respuesta.status_code == 400
-    assert "solicitudes" in respuesta.json["errores"]
+    assert respuesta.status_code == 200
+    pedido = respuesta.json["pedido"]
+    assert pedido["cantidades_pedidas"]["total"] == 3
+    assert pedido["cantidades_autorizadas"]["total"] == 0
+    assert pedido["cantidades_autorizadas"]["no_autorizadas"] == 3
     db.session.expire_all()
+    assert db.session.query(Autorizacion).count() == 5
+
+
+def test_correccion_bloquea_solo_la_comida_en_servicio(
+    app, usuarios_api, bearer_headers, crear_pedido, monkeypatch,
+):
+    """El horario impide cambiar una comida y deja corregir las demás."""
+    class RelojAlmuerzo(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.combine(HOY, time(11), tz)
+
+    monkeypatch.setattr(horarios, "datetime", RelojAlmuerzo)
+    datos = crear_pedido(estado="Autorizado")
+    _autorizar(usuarios_api, datos["solicitudes"], (True, True, False))
+    pedido_id = datos["pedido"].id
+    pedido = _detalle(app, usuarios_api, bearer_headers, pedido_id).json["pedido"]
+    assert [s["correccion_bloqueada"] for s in pedido["solicitudes"]] == [
+        True, False, True,
+    ]
+    version = pedido["fecha_modificacion"]
+    bloqueada = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido_id,
+        _cuerpo(datos["solicitudes"], (False, False, False), version),
+    )
+    assert bloqueada.status_code == 409
+    assert "franja horaria" in bloqueada.json["error"]
     assert db.session.query(Autorizacion).count() == 3
+
+    permitida = _autorizar_api(
+        app, usuarios_api, bearer_headers, pedido_id,
+        _cuerpo(datos["solicitudes"], (True, False, False), version),
+    )
+    assert permitida.status_code == 200
+    assert permitida.json["pedido"]["cantidades_autorizadas"]["total"] == 1
+
+
+def test_franja_nocturna_cruza_medianoche(app):
+    """Una franja que cruza la medianoche termina al inicio de la siguiente."""
+    manana = HOY + timedelta(days=1)
+    assert horarios.comidas_en_servicio(
+        HOY, datetime.combine(manana, time(5, 59), ZONA_HOSPITAL)
+    ) == {"cena"}
+    assert horarios.comidas_en_servicio(
+        HOY, datetime.combine(manana, time(6), ZONA_HOSPITAL)
+    ) == set()
