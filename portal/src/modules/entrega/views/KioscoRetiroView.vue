@@ -10,6 +10,8 @@ import { useKioscoRetiroStore } from '@/stores/kioscoRetiro'
 import {
   ETIQUETA_TURNO,
   formatearErroresConflicto,
+  sanearDni,
+  sanearNombre,
   validarTerceroResponsable,
   type PersonaBasica,
 } from '../kiosco'
@@ -95,6 +97,27 @@ function volverASeleccion(): void {
 function quitarPersona(personaId: number): void {
   if (enviando.value) return
   retiroStore.quitarPersona(personaId)
+}
+
+function escribirTerceroDni(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearDni(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  terceroDni.value = limpio
+}
+
+function escribirTerceroNombre(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearNombre(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  terceroNombre.value = limpio
+}
+
+function escribirTerceroApellido(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearNombre(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  terceroApellido.value = limpio
 }
 
 async function confirmarEntrega(): Promise<void> {
@@ -422,6 +445,7 @@ async function confirmarEntrega(): Promise<void> {
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.dni"
                 :aria-describedby="erroresTercero.dni ? 'error-tercero-dni' : undefined"
+                @input="escribirTerceroDni"
               />
               <p
                 v-if="erroresTercero.dni"
@@ -443,6 +467,7 @@ async function confirmarEntrega(): Promise<void> {
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.nombre"
                 :aria-describedby="erroresTercero.nombre ? 'error-tercero-nombre' : undefined"
+                @input="escribirTerceroNombre"
               />
               <p
                 v-if="erroresTercero.nombre"
@@ -464,6 +489,7 @@ async function confirmarEntrega(): Promise<void> {
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.apellido"
                 :aria-describedby="erroresTercero.apellido ? 'error-tercero-apellido' : undefined"
+                @input="escribirTerceroApellido"
               />
               <p
                 v-if="erroresTercero.apellido"
