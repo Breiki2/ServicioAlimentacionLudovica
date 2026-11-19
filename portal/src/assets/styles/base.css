@@ -13,6 +13,8 @@
   box-sizing: border-box;
 }
 
+html { scrollbar-width: thin; }
+
 html,
 body {
   margin: 0;
