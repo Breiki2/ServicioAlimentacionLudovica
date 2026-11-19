@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
     aria-labelledby="titulo-kiosco"
   >
     <header class="grid gap-5">
-      <div class="flex flex-wrap items-end justify-between gap-3 min-[768px]:pr-[340px]">
+      <div class="kiosco__cabecera flex flex-wrap items-end justify-between gap-3 min-[768px]:pr-[clamp(300px,30vw,520px)]">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <h1
             id="titulo-kiosco"

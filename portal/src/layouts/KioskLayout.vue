@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import EstadoApiKiosco from '@/components/EstadoApiKiosco.vue'
 import ActividadTurno from '@/modules/entrega/components/ActividadTurno.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -41,6 +42,7 @@ async function cerrarSesion(): Promise<void> {
   <div class="kiosco bg-[var(--color-hueso)] text-[var(--color-tinta)] dark:bg-[#091312]">
     <div class="kiosco__controles">
       <ThemeToggle />
+      <EstadoApiKiosco />
       <button
         type="button"
         class="kiosco__actividad border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] focus-visible:border-[var(--color-ludovica)] focus-visible:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
