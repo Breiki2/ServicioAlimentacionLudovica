@@ -118,6 +118,16 @@ export function calcularTurnoPorHora(
   return anterior
 }
 
+/** Deja solo dígitos: el DNI del kiosco no admite espacios ni otros caracteres. */
+export function sanearDni(valor: string): string {
+  return valor.replace(/\D/g, '')
+}
+
+/** Deja letras (con acentos) y espacios simples: sin números, emojis ni símbolos. */
+export function sanearNombre(valor: string): string {
+  return valor.replace(/[^\p{L}\s]/gu, '').replace(/\s+/g, ' ')
+}
+
 /**
  * Valida el DNI en el kiosco: solo dígitos, sin cero inicial y entre 7 y 9 dígitos.
  * Con `alBuscar = false` valida mientras se escribe sin marcar incompleto.

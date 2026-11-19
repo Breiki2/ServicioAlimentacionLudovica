@@ -5,6 +5,8 @@ import {
   fechaServicioISO,
   formatearErroresConflicto,
   normalizarClaveComida,
+  sanearDni,
+  sanearNombre,
   validarDniKiosco,
   validarTerceroResponsable,
 } from './kiosco.ts'
@@ -51,6 +53,13 @@ assert.equal(validarDniKiosco('30000001', true), '')
 // Validación de tercero responsable.
 assert.equal(validarTerceroResponsable({ dni: '30111222', nombre: 'Ana', apellido: 'Paz' }).valido, true)
 assert.equal(validarTerceroResponsable({ dni: '123', nombre: '', apellido: 'Paz' }).valido, false)
+
+// Saneamiento de las entradas de búsqueda del kiosco.
+assert.equal(sanearDni(' 30 000-001 '), '30000001')
+assert.equal(sanearDni('30abc01'), '3001')
+assert.equal(sanearDni('abc'), '')
+assert.equal(sanearNombre('María2  José'), 'María José')
+assert.equal(sanearNombre('¡López! 😀'), 'López ')
 
 // Normalización de nombre de comida.
 assert.equal(normalizarClaveComida(' Almuerzo '), 'almuerzo')

@@ -40,6 +40,8 @@ import {
   calcularTurnoPorHora,
   fechaServicioISO,
   normalizarClaveComida,
+  sanearDni,
+  sanearNombre,
   validarDniKiosco,
   type Opcion,
   type SolicitudAutorizada,
@@ -294,6 +296,20 @@ function alternarIncluirEntregadas(): void {
   void cargarListado(1)
 }
 
+function escribirDni(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearDni(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  dniBusqueda.value = limpio
+}
+
+function escribirNombre(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearNombre(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  nombreBusqueda.value = limpio
+}
+
 function ejecutarBusquedaDni(): void {
   const error = validarDniKiosco(dniBusqueda.value, true)
   errorDni.value = error
@@ -542,11 +558,7 @@ onBeforeUnmount(() => {
           <p class="m-0 text-[length:var(--text-body-sm)] font-medium text-[var(--color-musgo-gris)]">
             Turno del día {{ fechaVisible }}
           </p>
-        </div>
-        <p class="m-0 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-musgo-gris)] tabular-nums">
-          Turno en curso: <strong class="text-[var(--color-bosque)]">{{ ETIQUETA_TURNO[turnoCalculado] }}</strong>
-          ({{ horariosTurno[turnoCalculado].inicio }} – {{ horariosTurno[turnoCalculado].fin }})
-        </p>
+        </div>        
       </div>
 
       <nav
@@ -703,6 +715,11 @@ onBeforeUnmount(() => {
               class="min-h-13 rounded-[var(--radius-inputs)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 py-1.5 text-[1.625rem] md:text-[1.625rem] font-semibold tracking-[0.04em] text-[var(--color-tinta)] tabular-nums dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
               :aria-invalid="!!errorDni"
               :aria-describedby="errorDni ? 'error-dni' : 'ayuda-dni'"
+              @input="escribirDni"
+              @paste.prevent
+              @copy.prevent
+              @cut.prevent
+              @drop.prevent
               @keydown.enter.prevent="ejecutarBusquedaDni"
             />
             <p
@@ -747,6 +764,7 @@ onBeforeUnmount(() => {
               class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
               :aria-invalid="!!errorNombre"
               :aria-describedby="errorNombre ? 'error-nombre' : undefined"
+              @input="escribirNombre"
             />
             <p
               v-if="errorNombre"
