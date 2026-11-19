@@ -3,7 +3,10 @@
 from core.authorizations.validators import validar_filtros_listado_autorizacion
 
 
-def validar_filtros_resumen(args):
+CRITERIOS = {"dia", "semana", "mes", "sector", "comida", "tipo_menu"}
+
+
+def validar_filtros_resumen(args, *, indicadores=False):
     """Valida filtros combinables y formato sin permitir paginación."""
     filtros, errores = validar_filtros_listado_autorizacion(
         {
@@ -22,14 +25,17 @@ def validar_filtros_resumen(args):
                 errores[campo] = "Indicá un rango de fechas para exportar."
     agrupamiento = args.get("agrupamiento")
     if agrupamiento is not None:
-        agrupamiento = agrupamiento.strip().casefold()
-        if agrupamiento == "día":
-            agrupamiento = "dia"
-        if agrupamiento not in {
-            "dia", "semana", "mes", "sector", "comida", "tipo_menu"
-        }:
+        criterios = [
+            "dia" if valor.strip().casefold() == "día" else valor.strip().casefold()
+            for valor in agrupamiento.split(",")
+        ]
+        if any(criterio not in CRITERIOS for criterio in criterios):
+            errores["agrupamiento"] = "Usá dia, semana, mes, sector, comida o tipo_menu."
+        elif len(criterios) != len(set(criterios)) or (not indicadores and len(criterios) > 1):
             errores["agrupamiento"] = (
-                "Debe ser dia, semana, mes, sector, comida o tipo_menu."
+                "Elegí criterios sin repetirlos." if indicadores
+                else "Este resumen admite un solo criterio."
             )
+        agrupamiento = ",".join(criterios)
     filtros["agrupamiento"] = agrupamiento
     return filtros, errores

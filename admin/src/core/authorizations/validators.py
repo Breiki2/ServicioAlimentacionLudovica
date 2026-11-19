@@ -131,9 +131,39 @@ def validar_filtros_listado_autorizacion(args):
     return filtros, errores
 
 
+ORDENES_PEDIDOS = {"nombre", "apellido", "dni", "fecha", "sector", "estado"}
+
+
+def validar_filtros_pedidos_autorizacion(args, *, permitir_orden=True):
+    """Valida la búsqueda nominada y el orden del listado de pedidos."""
+    personas = {"dni", "nombre", "apellido"}
+    extras = personas | ({"orden", "direccion"} if permitir_orden else set())
+    filtros, errores = validar_filtros_listado_autorizacion(
+        {campo: valor for campo, valor in args.items() if campo not in extras}
+    )
+    for campo in personas:
+        valor = args.get(campo, "").strip()
+        if campo == "dni" and valor and (
+            not valor.isascii() or not valor.isdigit() or len(valor) > 8
+        ):
+            errores[campo] = "Ingresá hasta 8 dígitos."
+        elif len(valor) > 50:
+            errores[campo] = "Ingresá hasta 50 caracteres."
+        filtros[campo] = valor
+    if permitir_orden:
+        orden = args.get("orden", "fecha")
+        direccion = args.get("direccion", "desc" if orden == "fecha" else "asc")
+        if orden not in ORDENES_PEDIDOS:
+            errores["orden"] = "El criterio de orden no es válido."
+        if direccion not in {"asc", "desc"}:
+            errores["direccion"] = "La dirección debe ser asc o desc."
+        filtros.update(orden=orden, direccion=direccion)
+    return filtros, errores
+
+
 def validar_filtros_fechas_autorizacion(args):
     """Valida el rango obligatorio y los filtros del calendario."""
-    filtros, errores = validar_filtros_listado_autorizacion(args)
+    filtros, errores = validar_filtros_pedidos_autorizacion(args, permitir_orden=False)
     for campo in ("fecha", "page"):
         if campo in args:
             errores[campo] = "El filtro no está permitido."
@@ -197,11 +227,11 @@ def validar_version_pedido(datos):
     return version, {}
 
 
-def validar_decisiones_autorizacion(datos):
+def validar_decisiones_autorizacion(datos, *, permitir_sin_autorizadas=False):
     """Valida decisiones nominadas y devuelve IDs junto a su decisión.
 
-    Exige al menos una autorizada: para no autorizar nada se rechaza el
-    pedido con motivo.
+    La primera autorización exige al menos una comida autorizada. Una
+    corrección puede revocar todas las decisiones positivas.
     """
     errores = {}
     if not isinstance(datos, dict):
@@ -254,8 +284,9 @@ def validar_decisiones_autorizacion(datos):
 
     if errores:
         return [], errores
-    # Sin ninguna autorizada sería un rechazo total sin el motivo obligatorio.
-    if not any(decision["autorizada"] for decision in decisiones):
+    if not permitir_sin_autorizadas and not any(
+        decision["autorizada"] for decision in decisiones
+    ):
         return [], {
             "solicitudes": "Seleccioná al menos una comida para autorizar."
         }

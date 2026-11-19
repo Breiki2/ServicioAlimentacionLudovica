@@ -10,7 +10,7 @@ export interface Indicadores {
   diferencia_autorizadas_entregadas: number
 }
 export interface ResumenIndicadores extends Indicadores {
-  grupos: (Indicadores & { grupo: number | string; etiqueta: string })[]
+  grupos: (Indicadores & { grupo: number | string | (number | string)[]; etiqueta: string })[]
 }
 export interface Resumen {
   pedidas?: number

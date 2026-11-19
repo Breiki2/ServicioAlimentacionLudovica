@@ -1,6 +1,6 @@
 """Consultas de persistencia para autorizaciones nominadas."""
 
-from sqlalchemy import case, func, select
+from sqlalchemy import String, case, cast, func, select
 
 from core.database import db
 from core.models import (
@@ -106,14 +106,45 @@ def obtener_datos_generales_pedido(pedido_id):
 
 
 def listar_pedidos_para_autorizacion(filtros, pagina, por_pagina):
+    """Ordena todos los pedidos coincidentes antes de paginar."""
     condiciones = _condiciones_pedidos_autorizacion(filtros)
     total = db.session.scalar(select(func.count(Pedido.id)).where(*condiciones)) or 0
+    orden = filtros["orden"]
+    nombre = func.lower(Personal.nombre)
+    apellido = func.lower(Personal.apellido)
+    criterios_persona = {
+        "nombre": (nombre, apellido, Personal.dni),
+        "apellido": (apellido, nombre, Personal.dni),
+        "dni": (Personal.dni, nombre, apellido),
+    }
+    criterio_persona = criterios_persona.get(orden, criterios_persona["nombre"])
+    personas = _solicitudes_filtradas(filtros).add_columns(
+        Personal.nombre,
+        Personal.apellido,
+        Personal.dni,
+        func.row_number().over(
+            partition_by=Solicitud.pedido_id,
+            order_by=(*criterio_persona, Solicitud.id),
+        ).label("posicion"),
+    ).subquery()
+    criterios = {
+        "nombre": (func.lower(personas.c.nombre), func.lower(personas.c.apellido)),
+        "apellido": (func.lower(personas.c.apellido), func.lower(personas.c.nombre)),
+        "dni": (personas.c.dni,),
+        "fecha": (Pedido.fecha_pedido,),
+        "sector": (func.lower(Sector.nombre),),
+        "estado": (func.lower(Estado.nombre),),
+    }
+    columnas = criterios[orden]
+    if filtros["direccion"] == "desc":
+        columnas = tuple(columna.desc() for columna in columnas)
     pedidos = db.session.execute(
-        select(Pedido, Sector, Estado)
+        select(Pedido, Sector, Estado, personas.c.nombre, personas.c.apellido, personas.c.dni)
         .join(Sector, Sector.id == Pedido.sector_id)
         .join(Estado, Estado.id == Pedido.estado_id)
+        .join(personas, (personas.c.pedido_id == Pedido.id) & (personas.c.posicion == 1))
         .where(*condiciones)
-        .order_by(Pedido.fecha_pedido.desc(), Pedido.id.desc())
+        .order_by(*columnas, Pedido.fecha_pedido.desc(), Pedido.id.desc())
         .offset((pagina - 1) * por_pagina)
         .limit(por_pagina)
     ).all()
@@ -179,10 +210,10 @@ def contar_pedidos_por_fecha_y_estado(filtros):
 
 
 def _condiciones_pedidos_autorizacion(filtros, estados_por_defecto=("confirmado", "autorizado")):
-    solicitudes_activas = select(Solicitud.pedido_id).where(
-        Solicitud.fecha_eliminacion.is_(None)
-    )
-    condiciones = [Pedido.fecha_eliminacion.is_(None), Pedido.id.in_(solicitudes_activas)]
+    condiciones = [
+        Pedido.fecha_eliminacion.is_(None),
+        Pedido.id.in_(_solicitudes_filtradas(filtros)),
+    ]
     fecha = filtros.get("fecha")
     desde = fecha or filtros.get("fecha_desde")
     hasta = fecha or filtros.get("fecha_hasta")
@@ -193,16 +224,29 @@ def _condiciones_pedidos_autorizacion(filtros, estados_por_defecto=("confirmado"
     if filtros.get("sector_id") is not None:
         condiciones.append(Pedido.sector_id == filtros["sector_id"])
 
-    por_solicitud = [Solicitud.fecha_eliminacion.is_(None)]
-    if filtros.get("tipo_comida_id") is not None:
-        por_solicitud.append(Solicitud.tipo_comida_id == filtros["tipo_comida_id"])
-    if filtros.get("tipo_menu_id") is not None:
-        por_solicitud.append(Solicitud.tipo_menu_id == filtros["tipo_menu_id"])
-    if filtros.get("condicion") in ("regular", "excepcion"):
-        por_solicitud.append(Solicitud.estado.is_(filtros["condicion"] == "excepcion"))
-    if len(por_solicitud) > 1:
-        condiciones.append(Pedido.id.in_(select(Solicitud.pedido_id).where(*por_solicitud)))
-
     estados = [filtros["estado"]] if filtros.get("estado") else list(estados_por_defecto)
     condiciones.append(Pedido.estado_id.in_(select(Estado.id).where(func.lower(Estado.nombre).in_(estados))))
     return condiciones
+
+
+def _solicitudes_filtradas(filtros):
+    """Aplica todos los filtros nominados sobre una misma solicitud activa."""
+    consulta = (
+        select(Solicitud.pedido_id)
+        .join(Personal, Personal.id == Solicitud.personal_id)
+        .where(Solicitud.fecha_eliminacion.is_(None))
+    )
+    if filtros.get("tipo_comida_id") is not None:
+        consulta = consulta.where(Solicitud.tipo_comida_id == filtros["tipo_comida_id"])
+    if filtros.get("tipo_menu_id") is not None:
+        consulta = consulta.where(Solicitud.tipo_menu_id == filtros["tipo_menu_id"])
+    if filtros.get("condicion") in ("regular", "excepcion"):
+        consulta = consulta.where(Solicitud.estado.is_(filtros["condicion"] == "excepcion"))
+    for campo, columna in (
+        ("nombre", Personal.nombre),
+        ("apellido", Personal.apellido),
+        ("dni", cast(Personal.dni, String)),
+    ):
+        if filtros.get(campo):
+            consulta = consulta.where(columna.icontains(filtros[campo], autoescape=True))
+    return consulta

@@ -3,17 +3,20 @@ import { computed } from 'vue'
 import { CircleCheckIcon, CircleXIcon, ClockIcon, LockIcon } from '@lucide/vue'
 
 // Color, ícono y texto juntos: el estado se distingue aunque no se perciban los colores.
-const props = defineProps<{ estado: string; soloLectura?: boolean }>()
+const props = defineProps<{ estado: string; soloLectura?: boolean; sinAutorizadas?: boolean }>()
 
 const ESTADOS: Record<string, { texto: string; icono: typeof ClockIcon; clase: string }> = {
   confirmado: { texto: 'Pendiente', icono: ClockIcon, clase: 'estado--pendiente' },
   autorizado: { texto: 'Autorizado', icono: CircleCheckIcon, clase: 'estado--autorizado' },
+  cancelado: { texto: 'Autorización cancelada', icono: CircleXIcon, clase: 'estado--rechazado' },
   rechazado: { texto: 'Rechazado', icono: CircleXIcon, clase: 'estado--rechazado' },
 }
 
-const actual = computed(() =>
-  ESTADOS[props.estado.trim().toLowerCase()] ?? { texto: props.estado, icono: ClockIcon, clase: '' },
-)
+const actual = computed(() => {
+  const estado = props.estado.trim().toLowerCase()
+  const clave = estado === 'autorizado' && props.sinAutorizadas ? 'cancelado' : estado
+  return ESTADOS[clave] ?? { texto: props.estado, icono: ClockIcon, clase: '' }
+})
 </script>
 
 <template>

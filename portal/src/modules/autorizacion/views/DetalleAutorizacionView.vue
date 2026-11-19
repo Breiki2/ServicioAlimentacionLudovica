@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { LockIcon, PackageCheckIcon } from '@lucide/vue'
 import type { ApiError } from '@/api/http'
@@ -19,10 +19,12 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import EtiquetaSolicitud from '@/modules/pedidos/components/EtiquetaSolicitud.vue'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { useMensajesStore } from '@/stores/mensajes'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useToast } from '@/composables/useToast'
 import ModuleHeader from '@/components/ModuleHeader.vue'
 import SurfacePanel from '@/components/SurfacePanel.vue'
 import EstadoPedido from '../components/EstadoPedido.vue'
+import BusquedaPersonas from '../components/BusquedaPersonas.vue'
 import { formatearFecha } from '../periodos'
 import { autorizarPedido, obtenerPedido, rechazarPedido } from '../services/autorizacionService'
 
@@ -35,6 +37,7 @@ export interface SolicitudDetalle {
   tipo_comida: Opcion
   condicion: 'regular' | 'excepcion' | null
   entregada: boolean
+  correccion_bloqueada: boolean
   autorizacion: { id: number; autorizada: boolean; fecha: string | null } | null
 }
 export interface PedidoDetalle {
@@ -66,7 +69,7 @@ function colorComida(nombre: string) {
 }
 
 const route = useRoute()
-const mensajes = useMensajesStore()
+const notificaciones = useToast()
 const pedido = ref<PedidoDetalle | null>(null)
 const cargando = ref(true)
 const error = ref<'no-existe' | 'sin-permiso' | 'general' | ''>('')
@@ -80,23 +83,31 @@ const errorMotivo = ref('')
 const dialogoRechazo = ref(false)
 const MOTIVO_MIN = 3
 const MOTIVO_MAX = 255
+const busqueda = reactive({ dni: '', nombre: '', apellido: '' })
+const orden = ref<'nombre' | 'apellido' | 'dni' | 'comida' | 'menu'>('nombre')
+const direccion = ref('asc')
+const compararTexto = new Intl.Collator('es', { sensitivity: 'base' }).compare
 
 const estado = computed(() => pedido.value?.estado.nombre.trim().toLowerCase() ?? '')
 // Pendientes de hoy o de fechas futuras: se autorizan o rechazan (la API lo vuelve a validar).
 const pendiente = computed(() => !!pedido.value && !pedido.value.solo_lectura && estado.value === 'confirmado')
-// Autorizados de hoy o futuro sin entregas: se pueden corregir.
+const hayComidasEnServicio = computed(() => pedido.value?.solicitudes.some((s) => s.correccion_bloqueada))
 const corregible = computed(() =>
-  !!pedido.value && !pedido.value.solo_lectura && estado.value === 'autorizado' && !pedido.value.tiene_entregas,
+  !!pedido.value && !pedido.value.solo_lectura && estado.value === 'autorizado' &&
+  !pedido.value.tiene_entregas && pedido.value.solicitudes.some((s) => !s.correccion_bloqueada),
 )
 /** Motivo por el que un pedido autorizado ya no admite corrección. */
 const motivoSinCorreccion = computed(() => {
   if (!pedido.value || estado.value !== 'autorizado' || corregible.value) return ''
-  return pedido.value.tiene_entregas
-    ? 'La autorización no se puede corregir porque ya hay comidas entregadas.'
-    : 'La autorización no se puede corregir porque el pedido es de un día anterior.'
+  if (pedido.value.tiene_entregas) return 'La autorización no se puede corregir porque ya hay comidas entregadas.'
+  if (pedido.value.solo_lectura) return 'La autorización no se puede corregir porque el pedido es de un día anterior.'
+  return hayComidasEnServicio.value ? 'Las comidas de este pedido están en su franja horaria. Volvé a cargar el pedido al terminar la franja.' : ''
 })
 const corrigiendo = ref(false)
 const editando = computed(() => pendiente.value || (corregible.value && corrigiendo.value))
+const editables = computed(() =>
+  (pedido.value?.solicitudes ?? []).filter((s) => !corrigiendo.value || !s.correccion_bloqueada),
+)
 /** Totales de lo pedido contra lo que quedaría autorizado con las decisiones actuales. */
 const resumenDecisiones = computed(() => {
   const porComida = new Map<string, { nombre: string; pedidas: number; aAutorizar: number }>()
@@ -125,10 +136,29 @@ const comidas = computed(() =>
     (a, b) => posicionComida(a.nombre) - posicionComida(b.nombre),
   ),
 )
-const solicitudes = computed(() => [...(pedido.value?.solicitudes ?? [])].sort((a, b) =>
-  `${a.persona.apellido} ${a.persona.nombre}`.localeCompare(`${b.persona.apellido} ${b.persona.nombre}`, 'es') ||
-  posicionComida(a.tipo_comida.nombre) - posicionComida(b.tipo_comida.nombre),
-))
+const solicitudes = computed(() => {
+  const dni = busqueda.dni
+  const nombre = busqueda.nombre.trim().toLocaleLowerCase('es')
+  const apellido = busqueda.apellido.trim().toLocaleLowerCase('es')
+  return (pedido.value?.solicitudes ?? []).filter(({ persona }) =>
+    String(persona.dni).includes(dni) &&
+    persona.nombre.toLocaleLowerCase('es').includes(nombre) &&
+    persona.apellido.toLocaleLowerCase('es').includes(apellido),
+  ).sort((a, b) => {
+    const porNombre = compararTexto(a.persona.nombre, b.persona.nombre)
+    const porApellido = compararTexto(a.persona.apellido, b.persona.apellido)
+    const porComida = posicionComida(a.tipo_comida.nombre) - posicionComida(b.tipo_comida.nombre)
+    const criterios = {
+      nombre: porNombre || porApellido,
+      apellido: porApellido || porNombre,
+      dni: a.persona.dni - b.persona.dni,
+      comida: porComida,
+      menu: compararTexto(a.tipo_menu.nombre, b.tipo_menu.nombre),
+    }
+    return (direccion.value === 'desc' ? -1 : 1) * criterios[orden.value] ||
+      porNombre || porApellido || porComida || a.solicitud_id - b.solicitud_id
+  })
+})
 const ordenarPorComida = (lista: Cantidad[]) =>
   [...lista].sort((a, b) => posicionComida(a.nombre) - posicionComida(b.nombre))
 
@@ -158,26 +188,23 @@ function cancelarCorreccion() {
 }
 
 function marcar(filtro: (solicitud: SolicitudDetalle) => boolean, valor: boolean) {
-  for (const solicitud of pedido.value?.solicitudes ?? []) {
+  for (const solicitud of editables.value) {
     if (filtro(solicitud)) decisiones.value[solicitud.solicitud_id] = valor
   }
 }
 
 /** Autoriza todas las del grupo, o las quita si ya estaban todas autorizadas. */
 function alternarGrupo(filtro: (solicitud: SolicitudDetalle) => boolean) {
-  const grupo = (pedido.value?.solicitudes ?? []).filter(filtro)
+  const grupo = editables.value.filter(filtro)
   marcar(filtro, !grupo.every((s) => decisiones.value[s.solicitud_id]))
 }
 
 watch(() => resumenDecisiones.value.aAutorizar, (cantidad) => { if (cantidad > 0) errorEnvio.value = '' })
 
-/** Sin ninguna comida marcada no se confirma: el rechazo total exige motivo. */
 function solicitarAutorizacion() {
-  errorEnvio.value = resumenDecisiones.value.aAutorizar > 0
-    ? ''
-    : corrigiendo.value
-      ? 'Seleccioná al menos una comida.'
-      : 'Seleccioná al menos una comida. Si no corresponde autorizar nada, usá Rechazar pedido.'
+  errorEnvio.value = !corrigiendo.value && resumenDecisiones.value.aAutorizar === 0
+    ? 'Seleccioná al menos una comida. Si no corresponde autorizar nada, usá Rechazar pedido.'
+    : ''
   if (!errorEnvio.value) dialogoAbierto.value = true
 }
 
@@ -196,14 +223,15 @@ async function enviar() {
     pedido.value = respuesta.data.pedido
     reiniciarDecisiones()
     const cantidades = respuesta.data.pedido.cantidades_autorizadas
-    const accion = corrigiendo.value ? 'Autorización corregida' : 'Autorización registrada'
+    const accion = corrigiendo.value && !cantidades.total ? 'Autorización cancelada'
+      : corrigiendo.value ? 'Autorización corregida' : 'Autorización registrada'
     corrigiendo.value = false
-    mensajes.mostrar('success', `${accion}: ${cantidades.total} de ${respuesta.data.pedido.cantidades_pedidas.total} comidas autorizadas.`)
+    notificaciones.exito(`${accion}: ${cantidades.total} de ${respuesta.data.pedido.cantidades_pedidas.total} comidas autorizadas.`)
   } catch (causa) {
     const api = causa as ApiError
     if (api.status === 409) {
       // El pedido cambió (otro usuario o el Jefe): se informa y se recarga la versión actual.
-      mensajes.mostrar('warning', api.mensaje)
+      notificaciones.toast(api.mensaje, 'advertencia')
       corrigiendo.value = false
       await cargar()
     } else if (api.status === 400) {
@@ -239,11 +267,11 @@ async function rechazar() {
     pedido.value = respuesta.data.pedido
     reiniciarDecisiones()
     motivo.value = ''
-    mensajes.mostrar('success', 'El pedido fue rechazado.')
+    notificaciones.exito('El pedido fue rechazado.')
   } catch (causa) {
     const api = causa as ApiError
     if (api.status === 409) {
-      mensajes.mostrar('warning', api.mensaje)
+      notificaciones.toast(api.mensaje, 'advertencia')
       await cargar()
     } else if (api.status === 400) {
       const errores = api.errores as Record<string, string> | null
@@ -291,9 +319,9 @@ onMounted(cargar)
     <template v-else-if="pedido">
       <ModuleHeader title-id="titulo-detalle" eyebrow="Módulo Servicio de Alimentación" :description="formatearFecha(pedido.fecha_pedido.slice(0, 10))">
         <template #title>Pedido de <em class="destacado">{{ pedido.sector.nombre }}</em></template>
-        <template #actions><Button as-child variant="red" size="touch"><RouterLink :to="{ name: 'autorizacion' }">← Volver al listado</RouterLink></Button></template>
+        <template #actions><Button as-child variant="red" size="touch"><RouterLink :to="{ name: 'autorizacion' }">Volver al listado</RouterLink></Button></template>
       </ModuleHeader>
-      <div><EstadoPedido :estado="pedido.estado.nombre" :solo-lectura="pedido.solo_lectura" /></div>
+      <div><EstadoPedido :estado="pedido.estado.nombre" :solo-lectura="pedido.solo_lectura" :sin-autorizadas="pedido.cantidades_autorizadas.total === 0 && pedido.cantidades_autorizadas.pendientes === 0" /></div>
 
       <p v-if="pedido.solo_lectura" class="aviso aviso--lectura" role="note">
         <LockIcon aria-hidden="true" /> Pedido de un día anterior: solo lectura.
@@ -340,17 +368,20 @@ onMounted(cargar)
       </p>
       <SurfacePanel v-if="corregible && !corrigiendo" class="bloque" aria-labelledby="titulo-corregir">
         <h2 id="titulo-corregir">Corregir autorización</h2>
-        <p class="ayuda">Podés cambiar las decisiones mientras no haya entregas. Lo pedido no se modifica y cada cambio queda registrado con tu usuario, la fecha y la hora.</p>
+        <p class="ayuda">Podés corregir o cancelar las autorizaciones de comidas que no estén en su franja horaria. Cada cambio queda registrado con tu usuario, fecha y hora.</p>
         <Button variant="outline" class="control-tactil" type="button" @click="corrigiendo = true">Corregir autorización</Button>
       </SurfacePanel>
 
       <SurfacePanel v-if="editando" class="bloque bloque--decision" aria-labelledby="titulo-autorizar">
         <h2 id="titulo-autorizar">{{ corrigiendo ? 'Corregir decisiones' : 'Autorizar solicitudes' }}</h2>
         <p class="ayuda">Marcá en la tabla qué comidas se autorizan, o usá un acceso rápido. Las que queden sin marcar se registran como no autorizadas.</p>
+        <p v-if="corrigiendo && hayComidasEnServicio" class="aviso aviso--lectura" role="note">
+          <LockIcon aria-hidden="true" /> Los cambios individuales y masivos quedan bloqueados para las comidas en su franja horaria.
+        </p>
         <div class="acciones" role="group" aria-label="Accesos rápidos">
           <Button variant="cena" class="control-tactil" type="button" :disabled="enviando" @click="marcar((s) => s.condicion === 'regular', true)">Autorizar regulares</Button>
           <Button variant="almuerzo" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, true)">Autorizar pedido completo</Button>
-          <Button variant="desayuno" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, false)">Desmarcar todo</Button>
+          <Button variant="desayuno" class="control-tactil" type="button" :disabled="enviando" @click="marcar(() => true, false)">{{ corrigiendo && hayComidasEnServicio ? 'Desmarcar editables' : 'Desmarcar todo' }}</Button>
         </div>
         <div class="resumen-decision">
           <p class="bloque__total" aria-live="polite"><span>{{ resumenDecisiones.aAutorizar }}</span> de {{ resumenDecisiones.pedidas }} comidas pedidas quedarían autorizadas</p>
@@ -369,7 +400,7 @@ onMounted(cargar)
         <p v-if="errorEnvio" id="error-envio" class="aviso aviso--error" role="alert">{{ errorEnvio }}</p>
         <div class="acciones">
           <Button variant="create" class="control-tactil confirmar" type="button" :disabled="enviando" :aria-describedby="errorEnvio ? 'error-envio' : undefined" @click="solicitarAutorizacion">
-            {{ enviando ? 'Registrando…' : corrigiendo ? 'Confirmar corrección' : 'Confirmar autorización' }}
+            {{ enviando ? 'Registrando…' : corrigiendo ? (resumenDecisiones.aAutorizar ? 'Confirmar corrección' : 'Cancelar autorización') : 'Confirmar autorización' }}
           </Button>
           <Button v-if="corrigiendo" variant="outline" class="control-tactil" type="button" :disabled="enviando" @click="cancelarCorreccion">Cancelar corrección</Button>
         </div>
@@ -378,10 +409,9 @@ onMounted(cargar)
       <AlertDialog v-model:open="dialogoAbierto">
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{{ corrigiendo ? '¿Confirmar la corrección?' : '¿Confirmar la autorización?' }}</AlertDialogTitle>
+            <AlertDialogTitle>{{ corrigiendo ? (resumenDecisiones.aAutorizar ? '¿Confirmar la corrección?' : '¿Cancelar la autorización?') : '¿Confirmar la autorización?' }}</AlertDialogTitle>
             <AlertDialogDescription>
-              Se autorizarán {{ resumenDecisiones.aAutorizar }} de {{ resumenDecisiones.pedidas }} comidas pedidas de {{ pedido.sector.nombre }} para el {{ formatearFecha(pedido.fecha_pedido.slice(0, 10)) }}.
-              Las {{ resumenDecisiones.pedidas - resumenDecisiones.aAutorizar }} restantes quedarán como no autorizadas.
+              Para el {{ formatearFecha(pedido.fecha_pedido) }}, quedarán autorizadas {{ resumenDecisiones.aAutorizar }} de las {{ resumenDecisiones.pedidas }} comidas pedidas por {{ pedido.sector.nombre }}.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ul class="dialogo__lista">
@@ -433,20 +463,48 @@ onMounted(cargar)
 
       <SurfacePanel class="bloque" aria-labelledby="titulo-personas">
         <h2 id="titulo-personas">Personas y comidas</h2>
+        <fieldset class="acciones filtros-personas">
+          <legend class="visualmente-oculto">Buscar y ordenar solicitudes</legend>
+          <BusquedaPersonas v-model:dni="busqueda.dni" v-model:nombre="busqueda.nombre" v-model:apellido="busqueda.apellido" />
+          <div class="campo orden">
+            <Label for="orden-solicitudes">Ordenar solicitudes por</Label>
+            <Select v-model="orden">
+              <SelectTrigger id="orden-solicitudes" class="min-h-12 w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="nombre">Nombre y apellido</SelectItem>
+                <SelectItem value="apellido">Apellido y nombre</SelectItem>
+                <SelectItem value="dni">DNI</SelectItem>
+                <SelectItem value="comida">Comida</SelectItem>
+                <SelectItem value="menu">Tipo de menú</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div class="campo orden">
+            <Label for="direccion-solicitudes">Dirección</Label>
+            <Select v-model="direccion">
+              <SelectTrigger id="direccion-solicitudes" class="min-h-12 w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="asc">Ascendente</SelectItem>
+                <SelectItem value="desc">Descendente</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </fieldset>
         <div v-if="editando" class="acciones" aria-label="Selección por comida">
-          <Button v-for="comida in comidas" :key="comida.id" variant="blue" size="touch" type="button" :disabled="enviando" :aria-label="`Todas las solicitudes de ${comida.nombre}: autorizar o quitar`" @click="alternarGrupo((s) => s.tipo_comida.id === comida.id)">Todas: {{ comida.nombre }}</Button>
+          <Button v-for="comida in comidas" :key="comida.id" variant="blue" size="touch" type="button" :disabled="enviando || !editables.some((s) => s.tipo_comida.id === comida.id)" :aria-label="`Todas las solicitudes de ${comida.nombre}: autorizar o quitar`" @click="alternarGrupo((s) => s.tipo_comida.id === comida.id)">Todas: {{ comida.nombre }}</Button>
         </div>
-        <div class="tabla-contenedor">
+        <EstadoVacio v-if="!solicitudes.length" titulo="No hay solicitudes que coincidan con la búsqueda" />
+        <div v-else class="tabla-contenedor">
           <table class="tabla tabla-personas">
             <caption class="visualmente-oculto">Solicitudes del pedido por persona y comida</caption>
             <thead><tr><th scope="col">Persona</th><th scope="col">Tipo de menú</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
             <tbody>
               <tr v-for="solicitud in solicitudes" :key="solicitud.solicitud_id">
                 <th scope="row">
-                  {{ solicitud.persona.apellido }}, {{ solicitud.persona.nombre }}
+                  {{ solicitud.persona.nombre }} {{ solicitud.persona.apellido }}
                   <span class="dni">DNI {{ solicitud.persona.dni }}</span>
                   <span class="chip-comida" :class="colorComida(solicitud.tipo_comida.nombre) ? buttonVariants({ variant: colorComida(solicitud.tipo_comida.nombre) }) : undefined">{{ solicitud.tipo_comida.nombre }}</span>
-                  <Button v-if="editando" variant="link" class="control-tactil grupo" type="button" :disabled="enviando" :aria-label="`Todas sus comidas, ${solicitud.persona.nombre} ${solicitud.persona.apellido}: autorizar o quitar`" @click="alternarGrupo((s) => s.persona.id === solicitud.persona.id)">Todas sus comidas</Button>
+                  <Button v-if="editando && editables.some((s) => s.persona.id === solicitud.persona.id)" variant="link" class="control-tactil grupo" type="button" :disabled="enviando" :aria-label="`Todas sus comidas, ${solicitud.persona.nombre} ${solicitud.persona.apellido}: autorizar o quitar`" @click="alternarGrupo((s) => s.persona.id === solicitud.persona.id)">Todas sus comidas</Button>
                 </th>
                 <td data-etiqueta="Tipo de menú"><EtiquetaSolicitud tipo="menu" :texto="solicitud.tipo_menu.nombre" /></td>
                 <td data-etiqueta="Estado">
@@ -454,11 +512,12 @@ onMounted(cargar)
                     <EtiquetaSolicitud v-if="solicitud.condicion" tipo="condicion" :texto="solicitud.condicion === 'excepcion' ? 'Excepción' : 'Regular'" :estado="solicitud.condicion" />
                     <EtiquetaSolicitud v-if="!editando" tipo="autorizacion" :texto="decision(solicitud).texto" :estado="solicitud.autorizacion ? (solicitud.autorizacion.autorizada ? 'autorizada' : 'rechazada') : 'pendiente'" />
                     <span v-if="solicitud.entregada" class="entregada">Entregada</span>
+                    <span v-if="solicitud.correccion_bloqueada"><LockIcon class="mr-1 inline size-4" aria-hidden="true" /> En servicio</span>
                   </div>
                 </td>
                 <td data-etiqueta="Acción">
                   <label v-if="editando" class="autorizar">
-                    <input v-model="decisiones[solicitud.solicitud_id]" class="checkbox-comida" type="checkbox" :disabled="enviando" />
+                    <input v-model="decisiones[solicitud.solicitud_id]" class="checkbox-comida" type="checkbox" :disabled="enviando || solicitud.correccion_bloqueada" />
                     Autorizar<span class="visualmente-oculto"> {{ solicitud.tipo_comida.nombre }} de {{ solicitud.persona.nombre }} {{ solicitud.persona.apellido }}</span>
                   </label>
                   <span v-else>—</span>
@@ -515,6 +574,8 @@ onMounted(cargar)
 .bloque--decision { border-color: var(--color-ludovica); border-width: 2px; }
 .ayuda { margin: 0; color: var(--color-musgo-gris); }
 .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.filtros-personas { border: 0; padding: 0; margin: 0; min-width: 0; }
+.filtros-personas .orden { flex: 1 1 160px; min-width: 0; }
 .confirmar { justify-self: start; }
 .resumen-decision__tablas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .tabla--compacta td { text-align: right; }

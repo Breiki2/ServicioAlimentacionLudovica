@@ -7,7 +7,7 @@ from core.models import Autorizacion, Estado, Pedido, Sector, Solicitud, TipoCom
 
 
 def consultar_cantidades_comidas(filtros):
-    """Agrega comidas por fecha del pedido, sector, comida o menú histórico."""
+    """Agrega comidas por los criterios solicitados usando datos históricos."""
     ultima_decision = (
         select(Autorizacion.autorizada)
         .where(Autorizacion.solicitud_id == Solicitud.id)
@@ -64,16 +64,20 @@ def consultar_cantidades_comidas(filtros):
         )
     agrupamiento = filtros.get("agrupamiento")
     if agrupamiento is not None:
-        grupo = {
-            "dia": func.date(Pedido.fecha_pedido),
-            "semana": func.date(Pedido.fecha_pedido),
-            "mes": func.date(Pedido.fecha_pedido),
+        fecha = func.date(Pedido.fecha_pedido)
+        expresiones = {
+            "dia": fecha,
+            "semana": fecha,
+            "mes": fecha,
             "sector": Pedido.sector_id,
             "comida": Solicitud.tipo_comida_id,
             "tipo_menu": Solicitud.tipo_menu_id,
-        }[agrupamiento]
-        consulta = consulta.add_columns(grupo.label("grupo"))
-        consulta = consulta.group_by(grupo).order_by(grupo)
+        }
+        criterios = agrupamiento.split(",")
+        columnas = [expresiones[criterio] for criterio in criterios]
+        consulta = consulta.add_columns(
+            *(columna.label(criterio) for criterio, columna in zip(criterios, columnas))
+        ).group_by(*columnas)
     return db.session.execute(consulta).mappings().all()
 
 

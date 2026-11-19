@@ -6,6 +6,22 @@ import { readFile } from 'node:fs/promises'
 const browser = await chromium.launch({ headless: true, executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
 try {
   const page = await browser.newPage()
+  const selector = (nombre) => page.getByRole('combobox', { name: nombre, exact: true })
+  async function seleccionar(nombre, opcion) {
+    await selector(nombre).click()
+    const desplegable = page.getByRole('listbox')
+    await desplegable.getByRole('option', { name: opcion, exact: true }).click()
+    await desplegable.waitFor({ state: 'hidden' })
+  }
+  const listaCriterios = page.getByRole('list', { name: 'Criterios elegidos' })
+  const quitarCriterios = listaCriterios.getByRole('button', { name: /^Quitar / })
+  const criterios = () => quitarCriterios.evaluateAll((botones) => botones.map(
+    (boton) => boton.getAttribute('aria-label').replace('Quitar ', ''),
+  ))
+  async function agruparPor(...opciones) {
+    for (const boton of (await quitarCriterios.all()).reverse()) await boton.click()
+    for (const opcion of opciones) await seleccionar('Agregar criterio', opcion)
+  }
   const tablasGraficos = page.locator('section[aria-label]:has(canvas) table')
   const exportadoresGraficos = page.locator('section[aria-label]:has(canvas)').getByRole('button', { name: /^Exportar CSV:/ })
   const indicadores = page.locator('section[aria-labelledby="titulo-indicadores"]')
@@ -36,7 +52,7 @@ try {
     else if (path.endsWith('/menu-types')) data = [{ id: 1, nombre: 'General' }, { id: 2, nombre: 'Celíaco' }]
     else if (path.includes('/summaries/')) {
       peticiones.push(url)
-      if (url.searchParams.get('formato') === 'csv') {
+      if (url.searchParams.has('formato')) {
         if (bloquearExportacion) await new Promise((resolve) => { liberarExportacion = resolve })
         if (falloExportacion === 'servidor') return route.fulfill({ status: 500, json: { error: 'Fallo de exportación de prueba' } })
         if (falloExportacion === 'red') return route.abort()
@@ -71,6 +87,11 @@ try {
         if (!vacio && ['semana', 'mes'].includes(agrupamiento)) {
           data.grupos = [{ ...data, grupo: '2026-11-01', etiqueta: '01/11/2026' }]
         }
+        if (agrupamiento === 'sector,comida') {
+          data.grupos = data.grupos.map((fila, i) => ({
+            ...fila, grupo: [i + 1, 1], etiqueta: `${i ? 'Residentes' : 'Guardia'} - Almuerzo`,
+          }))
+        }
       }
       if (url.searchParams.get('formato') === 'csv') {
         const filas = agrupamiento ? data.grupos : [{ etiqueta: 'Total del período', ...data }]
@@ -91,9 +112,14 @@ try {
   }, moduloChart)
   assert.deepEqual(dona, { tipo: 'doughnut', etiquetas: ['Pedidas', 'Autorizadas', 'Entregadas'], valores: [12, 8, 5] })
   assert.deepEqual(await indicadores.locator('dd').allTextContents(), ['12', '7', '3', '2', '8', '5', '4', '3'])
+  assert.equal(await agrupados.locator('summary').innerText(), 'Totales por día')
+  assert.equal(await agrupados.locator('table').isVisible(), false)
+  assert.deepEqual(await criterios(), ['Día'])
+  const graficos = page.getByRole('region', { name: 'Gráficos del período', exact: true })
+  assert.equal(await graficos.getByRole('combobox', { name: 'Evolución agrupada por' }).innerText(), 'Día')
   const desdeInicial = await page.getByLabel('Desde', { exact: true }).inputValue()
   const hastaInicial = await page.getByLabel('Hasta', { exact: true }).inputValue()
-  await page.locator('summary').first().click()
+  await page.getByText('Ver tabla de datos: pedidas, autorizadas y entregadas', { exact: true }).click()
   assert.deepEqual(await tablasGraficos.first().locator('tbody td').allTextContents(), ['Total del período', '12', '8', '5'])
   await page.getByText('Ver tabla de datos: distribución por sector', { exact: true }).click()
   assert.deepEqual(await tablasGraficos.nth(2).locator('tbody td').allTextContents(), ['Guardia', '7', '4', '3', 'Residentes', '5', '4', '2'])
@@ -112,12 +138,12 @@ try {
   }
   peticiones = []
   const canvasInicial = await page.locator('canvas').first().elementHandle()
-  await page.getByLabel('Sector', { exact: true }).selectOption('2')
-  await page.getByLabel('Comida', { exact: true }).selectOption('1')
-  await page.getByLabel('Tipo de menú', { exact: true }).selectOption('2')
-  await page.getByLabel('Estado del pedido').selectOption('autorizado')
-  await page.getByLabel('Condición', { exact: true }).selectOption('excepcion')
-  await page.getByLabel('Evolución agrupada por').selectOption('semana')
+  await seleccionar('Sector', 'Residentes')
+  await seleccionar('Comida', 'Almuerzo')
+  await seleccionar('Tipo de menú', 'Celíaco')
+  await seleccionar('Estado del pedido', 'Autorizado')
+  await seleccionar('Condición', 'Excepción')
+  await seleccionar('Evolución agrupada por', 'Semana (desde el lunes)')
   assert.equal(await page.locator('canvas').count(), 4)
   assert.ok(await canvasInicial.evaluate((canvas) => canvas.isConnected))
   assert.equal(peticiones.length, 0)
@@ -151,26 +177,31 @@ try {
   await page.getByRole('button', { name: 'Aplicar filtros' }).waitFor()
   assert.equal(await page.getByLabel('Desde', { exact: true }).inputValue(), desdeInicial)
   assert.equal(await page.getByLabel('Hasta', { exact: true }).inputValue(), hastaInicial)
-  for (const nombre of ['Sector', 'Comida', 'Tipo de menú']) {
-    assert.equal(await page.getByLabel(nombre, { exact: true }).inputValue(), '')
+  for (const [nombre, opcion] of [
+    ['Sector', 'Todos los sectores'], ['Comida', 'Todas las comidas'],
+    ['Tipo de menú', 'Todos los menús'], ['Estado del pedido', 'Todos los estados'],
+    ['Condición', 'Todas (incluye sin condición)'],
+    ['Evolución agrupada por', 'Día'],
+  ]) {
+    assert.equal(await selector(nombre).innerText(), opcion)
   }
-  assert.equal(await page.getByLabel('Evolución agrupada por').inputValue(), 'dia')
-  assert.equal(await page.getByLabel('Agrupar indicadores por').inputValue(), 'dia')
-  assert.equal(await page.getByLabel('Estado del pedido').inputValue(), '')
-  assert.equal(await page.getByLabel('Condición', { exact: true }).inputValue(), 'todas')
+  assert.deepEqual(await criterios(), ['Día'])
   assert.equal(peticiones.length, 4)
   assert.ok(peticiones.every((url) => !url.searchParams.has('sector_id') && !url.searchParams.has('tipo_comida_id') && !url.searchParams.has('tipo_menu_id')))
+  assert.ok(peticiones.every((url) => !url.searchParams.has('estado')))
   assert.ok(peticiones.some((url) => url.searchParams.get('agrupamiento') === 'dia'))
   assert.deepEqual(await tablasGraficos.first().locator('tbody td').allTextContents(), ['Total del período', '12', '8', '5'])
-  for (const [valor, etiqueta] of [['dia', 'día'], ['semana', 'semana'], ['mes', 'mes'], ['sector', 'sector'], ['comida', 'comida'], ['tipo_menu', 'menú']]) {
-    const tituloAnterior = await agrupados.locator('h2').innerText()
+  for (const [valor, etiqueta] of [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['sector', 'Sector'], ['comida', 'Comida'], ['tipo_menu', 'Menú']]) {
+    const tituloAnterior = await agrupados.locator('summary').innerText()
     const peticionesAntes = peticiones.length
-    await page.getByLabel('Agrupar indicadores por').selectOption(valor)
-    assert.equal(await agrupados.locator('h2').innerText(), tituloAnterior)
+    await agruparPor(etiqueta)
+    assert.equal(await agrupados.locator('summary').innerText(), tituloAnterior)
     assert.equal(peticiones.length, peticionesAntes)
-    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+    if (valor === 'dia') await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+    else await indicadores.getByRole('button', { name: 'Aplicar cambios' }).click()
     await page.getByRole('button', { name: 'Aplicar filtros' }).waitFor()
-    assert.equal(await agrupados.locator('h2').innerText(), `Totales por ${etiqueta}`)
+    assert.equal(await agrupados.locator('summary').innerText(), `Totales por ${etiqueta.toLocaleLowerCase('es')}`)
+    if (!await agrupados.locator('table').isVisible()) await agrupados.locator('summary').click()
     assert.ok(peticiones.some((url) => url.pathname.endsWith('/indicators') && url.searchParams.get('agrupamiento') === valor))
     assert.deepEqual(await indicadores.locator('dd').allTextContents(), ['12', '7', '3', '2', '8', '5', '4', '3'])
     const descargado = page.waitForEvent('download')
@@ -201,7 +232,7 @@ try {
       assert.deepEqual(await tabla.locator('tbody td').allTextContents(), valoresAntes)
       const peticionFallida = peticiones.at(-1).href
       // La selección pendiente no debe alterar el archivo que se reintenta.
-      await page.getByLabel('Sector', { exact: true }).selectOption('2')
+      await seleccionar('Sector', 'Residentes')
       falloExportacion = null
       bloquearExportacion = true
       liberarExportacion = undefined
@@ -210,7 +241,7 @@ try {
       await page.getByRole('button', { name: 'Reintentar exportación', exact: true }).click()
       await siguientePeticion
       await page.getByText('Generando archivo CSV…', { exact: true }).waitFor()
-      assert.ok(await page.getByLabel('Sector', { exact: true }).isDisabled())
+      assert.ok(await selector('Sector').isDisabled())
       assert.ok(await page.getByRole('button', { name: 'Aplicar filtros', exact: true }).isDisabled())
       for (const boton of await page.getByRole('button', { name: /^Exportar CSV:/ }).all()) {
         assert.ok(await boton.isDisabled())
@@ -227,10 +258,47 @@ try {
         assert.equal(csv[i+1], (await filas[i].locator('td').allTextContents()).join(','))
       }
       assert.equal(await avisoExportacion.count(), 0)
-      assert.equal(await page.getByLabel('Sector', { exact: true }).inputValue(), '2')
-      await page.getByLabel('Sector', { exact: true }).selectOption('')
+      assert.equal(await selector('Sector').innerText(), 'Residentes')
+      await seleccionar('Sector', 'Todos los sectores')
     }
   }
+  const peticionesAntesDeAgrupar = peticiones.length
+  await agruparPor('Comida', 'Sector')
+  assert.deepEqual(await criterios(), ['Comida', 'Sector'])
+  const subirSector = listaCriterios.getByRole('button', { name: 'Subir Sector' })
+  await subirSector.press('Enter')
+  assert.deepEqual(await criterios(), ['Sector', 'Comida'])
+  assert.equal(await subirSector.evaluate((boton) => boton === document.activeElement), true)
+  assert.ok(await subirSector.isDisabled())
+  assert.ok(await listaCriterios.getByRole('button', { name: 'Bajar Comida' }).isDisabled())
+  assert.equal(peticiones.length, peticionesAntesDeAgrupar)
+  assert.equal(await agrupados.locator('summary').innerText(), 'Totales por menú')
+  await indicadores.getByRole('button', { name: 'Aplicar cambios' }).click()
+  await agrupados.getByText('Totales por sector - comida', { exact: true }).waitFor()
+  assert.deepEqual(await agrupados.locator('tbody tr td:first-child').allTextContents(), [
+    'Guardia - Almuerzo', 'Residentes - Almuerzo',
+  ])
+
+  falloExportacion = 'servidor'
+  await agrupados.getByRole('button', { name: 'Exportar CSV: indicadores agrupados' }).click()
+  await avisoExportacion.waitFor()
+  const csvFallido = peticiones.at(-1)
+  assert.equal(csvFallido.searchParams.get('formato'), 'csv')
+  assert.equal(csvFallido.searchParams.get('agrupamiento'), 'sector,comida')
+  await agruparPor()
+  const consultasAntesDeAplicarVacio = peticiones.length
+  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  await indicadores.getByText('Elegí al menos un criterio.', { exact: true }).waitFor()
+  assert.equal(peticiones.length, consultasAntesDeAplicarVacio)
+  falloExportacion = null
+  const csvDescargado = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Reintentar exportación' }).click()
+  const archivoAgrupado = await csvDescargado
+  assert.equal(archivoAgrupado.suggestedFilename(), 'indicadores-sector-comida.csv')
+  assert.match(await readFile(await archivoAgrupado.path(), 'utf8'), /Guardia - Almuerzo,7,/)
+  assert.equal(peticiones.at(-1).href, csvFallido.href)
+  await agruparPor('Sector', 'Comida')
+
   const consultasAntesDeRangoInvalido = peticiones.length
   await page.getByLabel('Desde', { exact: true }).fill('2027-01-01')
   await page.getByRole('button', { name: 'Aplicar filtros' }).click()

@@ -31,7 +31,7 @@ const OPCIONES: { to: string; texto: string; roles: Rol[] }[] = [
   { to: '/pedidos?seccion=historico', texto: 'Histórico', roles: [ROL_JEFE_SERVICIO] },
   { to: '/pedidos?seccion=nuevo', texto: 'Nuevo pedido', roles: [ROL_JEFE_SERVICIO] },
   { to: '/pedidos?seccion=personal', texto: 'Personal', roles: [ROL_JEFE_SERVICIO] },
-  { to: '/autorizacion', texto: 'Autorización', roles: [ROL_SERVICIO_ALIMENTACION] },
+  { to: '/autorizacion', texto: 'Autorizaciones', roles: [ROL_SERVICIO_ALIMENTACION] },
   { to: '/reportes', texto: 'Reportes', roles: [ROL_SERVICIO_ALIMENTACION] },
 ]
 
@@ -55,7 +55,7 @@ async function cerrarSesion(): Promise<void> {
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :class="{ 'app--alimentacion': auth.usuario?.rol === ROL_SERVICIO_ALIMENTACION }">
     <header class="barra">
       <div class="barra__interior contenedor">
         <RouterLink to="/" class="marca">
@@ -133,6 +133,7 @@ async function cerrarSesion(): Promise<void> {
 </template>
 
 <style scoped>
+.app--alimentacion { --page-max-width: 1680px; }
 .app {
   min-height: 100vh;
   min-height: 100dvh;

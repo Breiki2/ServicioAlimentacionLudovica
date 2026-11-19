@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ListadoAutorizaciones from '../components/ListadoAutorizaciones.vue'
+import FechaCalendario from '../components/FechaCalendario.vue'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { exportarAutorizaciones, listarSectores, listarTiposComida, listarTiposMenu } from '../services/autorizacionService'
 import ModuleHeader from '@/components/ModuleHeader.vue'
 import SurfacePanel from '@/components/SurfacePanel.vue'
+import type { ApiError } from '@/api/http'
+import { useToast } from '@/composables/useToast'
 
 interface Opcion { id: number; nombre: string }
 const sectores = ref<Opcion[]>([])
@@ -22,7 +24,9 @@ const menu = ref('todos')
 const condicion = ref('todas')
 const estado = ref('todos')
 const error = ref('')
-const rangoInvalido = ref(false)
+const rangoInvertido = computed(() => !!desde.value && !!hasta.value && hasta.value < desde.value)
+const notificaciones = useToast()
+watch([desde, hasta], () => { error.value = '' })
 const exportando = ref(false)
 const catalogosError = ref(false)
 const cargando = ref(false)
@@ -48,11 +52,10 @@ async function cargarCatalogos() {
 }
 
 async function descargar(detalle: boolean) {
+  if (exportando.value || rangoInvertido.value) return
   error.value = ''
-  rangoInvalido.value = false
-  if (!desde.value || !hasta.value || desde.value > hasta.value) {
-    rangoInvalido.value = true
-    error.value = 'Indicá un rango de fechas válido para exportar.'
+  if (!desde.value || !hasta.value) {
+    error.value = 'Indicá la fecha desde y la fecha hasta para exportar.'
     return
   }
   exportando.value = true
@@ -71,8 +74,9 @@ async function descargar(detalle: boolean) {
     enlace.download = detalle ? 'autorizados.csv' : 'totales-autorizados.csv'
     enlace.click()
     URL.revokeObjectURL(url)
-  } catch {
-    error.value = 'No se pudo exportar el archivo. Revisá los filtros e intentá de nuevo.'
+  } catch (causa) {
+    const api = causa as ApiError
+    if (api.status === 400 || api.status === 409) notificaciones.error(api.mensaje)
   } finally {
     exportando.value = false
   }
@@ -95,16 +99,18 @@ onMounted(cargarCatalogos)
       <p>Elegí un período y aplicá los filtros a ambos archivos.</p>
       <p v-if="catalogosError" role="alert">No se pudieron cargar los filtros. <Button variant="blue" size="touch" type="button" @click="cargarCatalogos">Reintentar</Button></p>
       <div class="filtros">
-        <div class="campo"><Label for="desde">Desde</Label><Input id="desde" v-model="desde" class="control" type="date" :aria-invalid="rangoInvalido" :aria-describedby="rangoInvalido ? 'error-exportacion' : undefined" /></div>
-        <div class="campo"><Label for="hasta">Hasta</Label><Input id="hasta" v-model="hasta" class="control" type="date" :aria-invalid="rangoInvalido" :aria-describedby="rangoInvalido ? 'error-exportacion' : undefined" /></div>
+        <FechaCalendario id="desde" v-model="desde" etiqueta="Desde" :referencia="hasta" :disabled="exportando" :error-id="error && !desde ? 'error-exportacion' : undefined" />
+        <FechaCalendario id="hasta" v-model="hasta" etiqueta="Hasta" :referencia="desde" :disabled="exportando" :error-id="rangoInvertido || (error && !hasta) ? 'error-exportacion' : undefined" />
         <div class="campo"><Label for="sector">Sector</Label><Select v-model="sector" :disabled="cargando || catalogosError"><SelectTrigger id="sector" class="control"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todos</SelectItem><SelectItem v-for="opcion in sectores" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</SelectItem></SelectContent></Select></div>
         <div class="campo"><Label for="comida">Comida</Label><Select v-model="comida" :disabled="cargando || catalogosError"><SelectTrigger id="comida" class="control"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todas</SelectItem><SelectItem v-for="opcion in comidas" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</SelectItem></SelectContent></Select></div>
         <div class="campo"><Label for="menu">Tipo de menú</Label><Select v-model="menu" :disabled="cargando || catalogosError"><SelectTrigger id="menu" class="control"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todos</SelectItem><SelectItem v-for="opcion in menus" :key="opcion.id" :value="String(opcion.id)">{{ opcion.nombre }}</SelectItem></SelectContent></Select></div>
         <div class="campo"><Label for="condicion">Condición</Label><Select v-model="condicion"><SelectTrigger id="condicion" class="control"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas</SelectItem><SelectItem value="regular">Regular</SelectItem><SelectItem value="excepcion">Excepción</SelectItem></SelectContent></Select></div>
         <div class="campo"><Label for="estado">Estado</Label><Select v-model="estado"><SelectTrigger id="estado" class="control"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todos</SelectItem><SelectItem value="confirmado">Confirmado</SelectItem><SelectItem value="autorizado">Autorizado</SelectItem><SelectItem value="rechazado">Rechazado</SelectItem></SelectContent></Select></div>
       </div>
-      <p v-if="error" id="error-exportacion" class="error" role="alert">{{ error }}</p>
-      <div class="acciones"><Button variant="blue" size="touch" type="button" :disabled="exportando || cargando || catalogosError" @click="descargar(true)">Descargar detalle CSV</Button><Button variant="blue" size="touch" type="button" :disabled="exportando || cargando || catalogosError" @click="descargar(false)">Descargar totales CSV</Button></div>
+      <p v-if="rangoInvertido || error" id="error-exportacion" class="error" role="alert">
+        {{ rangoInvertido ? 'La fecha hasta no puede ser anterior a la fecha desde.' : error }}
+      </p>
+      <div class="acciones"><Button variant="blue" size="touch" type="button" :disabled="exportando || cargando || catalogosError || rangoInvertido" @click="descargar(true)">Descargar detalle CSV</Button><Button variant="blue" size="touch" type="button" :disabled="exportando || cargando || catalogosError || rangoInvertido" @click="descargar(false)">Descargar totales CSV</Button></div>
     </SurfacePanel>
   </section>
 </template>

@@ -62,7 +62,7 @@ def _responder_resumen(tipo):
     """Valida los filtros y traduce el resultado del resumen a HTTP."""
     if "formato" in request.args and g.current_user.rol.nombre != ROL_SERVICIO_ALIMENTACION:
         return jsonify({"error": "Solo Servicio de Alimentación puede exportar."}), 403
-    filtros, errores = validar_filtros_resumen(request.args)
+    filtros, errores = validar_filtros_resumen(request.args, indicadores=tipo == "indicators")
     if errores:
         return (
             jsonify({"error": "Filtros inválidos.", "errores": errores}),

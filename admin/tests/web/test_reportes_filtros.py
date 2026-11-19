@@ -164,7 +164,10 @@ def test_indicadores_por_condicion(app, usuarios_api, bearer_headers, datos, con
     assert tuple(respuesta.json[c] for c in CAMPOS_INDICADORES) == esperados
 
 
-@pytest.mark.parametrize("agrupamiento", [None, "dia", "semana", "mes", "sector", "comida", "tipo_menu"])
+@pytest.mark.parametrize("agrupamiento", [
+    None, "dia", "semana", "mes", "sector", "comida", "tipo_menu",
+    "semana,sector", "sector,comida,tipo_menu",
+])
 def test_indicadores_agrupados_y_csv(app, usuarios_api, bearer_headers, datos, agrupamiento):
     """Totales, desglose y diferencias son aditivos y se exportan sin recalcular."""
     filtros = {"fecha_desde": HOY.isoformat(), "fecha_hasta": (HOY+timedelta(days=1)).isoformat()}
@@ -214,6 +217,62 @@ def test_limites_de_periodos(app, usuarios_api, bearer_headers, datos, agrupamie
     assert respuesta.status_code == 200
     assert [(f["grupo"], f["pedidas"]) for f in respuesta.json["grupos"]] == esperados
     assert respuesta.json["pedidas"] == 5
+
+
+def test_agrupacion_combinada_y_csv_comparten_etiquetas(
+    app, usuarios_api, bearer_headers, datos,
+):
+    """Conserva los criterios en el orden solicitado y usa guiones en las etiquetas."""
+    filtros = {
+        "fecha_desde": HOY.isoformat(), "fecha_hasta": HOY.isoformat(),
+        "estado": "autorizado", "agrupamiento": " día , sector , comida ",
+    }
+    json_resultado = consultar(
+        app, usuarios_api, bearer_headers, filtros, ruta=RUTA_INDICADORES,
+    )
+    assert json_resultado.status_code == 200
+    esperado = json_resultado.json
+    assert esperado["agrupamiento"] == "dia,sector,comida"
+    fecha = HOY.strftime("%d/%m/%Y")
+    assert [(fila["etiqueta"], fila["pedidas"]) for fila in esperado["grupos"]] == [
+        (f"{fecha} - Guardia - Almuerzo", 1),
+        (f"{fecha} - Guardia - Cena", 1),
+        (f"{fecha} - Residentes - Almuerzo", 1),
+    ]
+    assert esperado["grupos"][0]["grupo"] == [
+        HOY.isoformat(), datos["sector_id"], datos["tipo_comida_id"],
+    ]
+
+    exportado = consultar(
+        app, usuarios_api, bearer_headers, {**filtros, "formato": "csv"},
+        ruta=RUTA_INDICADORES,
+    )
+    assert exportado.status_code == 200
+    filas = list(csv.reader(StringIO(exportado.data.decode("utf-8-sig"))))
+    assert filas[1:] == [
+        [fila["etiqueta"], *[str(fila[campo]) for campo in CAMPOS_INDICADORES]]
+        for fila in esperado["grupos"]
+    ]
+
+
+@pytest.mark.parametrize("formato", ["pdf", "pptx"])
+def test_indicadores_solo_exporta_csv(app, usuarios_api, bearer_headers, formato):
+    """Limita la exportación de indicadores al formato de la consigna."""
+    respuesta = consultar(app, usuarios_api, bearer_headers, {
+        "formato": formato, "fecha_desde": HOY.isoformat(), "fecha_hasta": HOY.isoformat(),
+    }, ruta=RUTA_INDICADORES)
+    assert respuesta.status_code == 400
+    assert respuesta.json["errores"]["formato"] == "Usá csv."
+
+
+@pytest.mark.parametrize("valor", ["día,dia", "sector,", "sector,otro"])
+def test_agrupacion_combinada_invalida(app, usuarios_api, bearer_headers, valor):
+    """El agrupamiento rechaza duplicados, valores vacíos y criterios desconocidos."""
+    respuesta = consultar(
+        app, usuarios_api, bearer_headers, {"agrupamiento": valor}, ruta=RUTA_INDICADORES,
+    )
+    assert respuesta.status_code == 400
+    assert "agrupamiento" in respuesta.json["errores"]
 
 
 def test_almuerzos_generados_conservan_sector_historico(app, usuarios_api, bearer_headers, datos):
