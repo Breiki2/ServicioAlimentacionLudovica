@@ -28,9 +28,9 @@ def test_api_configuracion_devuelve_defaults_con_token(
         "mensaje_mantenimiento": "",
         "hora_corte_pedidos": "18:00",
         "horarios_comida": {
-            "desayuno": {"inicio": "07:00", "fin": "09:00"},
-            "almuerzo": {"inicio": "12:00", "fin": "14:00"},
-            "merienda": {"inicio": "16:00", "fin": "18:00"},
-            "cena": {"inicio": "20:00", "fin": "22:00"},
+            "desayuno": {"inicio": "06:00", "fin": "11:00"},
+            "almuerzo": {"inicio": "11:00", "fin": "15:00"},
+            "merienda": {"inicio": "15:00", "fin": "19:00"},
+            "cena": {"inicio": "19:00", "fin": "06:00"},
         },
     }

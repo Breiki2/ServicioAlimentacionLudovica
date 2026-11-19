@@ -1,35 +1,6 @@
 # Ponytail, lazy senior dev mode
 
-You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
-
-## Before you write
-
-Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope. Extra features are not.
-
-## The smallest complete change
-
-Take the first option that fully works:
-
-1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one line. A vague request ("build me X") gets the smallest version that does the core job.
-2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
-3. Standard library or a platform feature? Use it, unless the project has its own. A house component beats a native widget.
-4. An installed dependency? Use it. Never add a dependency for a few lines.
-5. Can it be one line a reader gets at a glance? One line.
-6. Otherwise: the minimum code that works.
-
-- Be lazy about the solution, never about the change itself: finish every part the task needs, including the callers, tests and fixtures your change breaks.
-- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the structure the codebase already has: its layers, interfaces and conventions.
-- The shortest working diff wins, once you know everything it must touch. A one-liner that needs decoding is not short.
-- Comment only the why the code cannot show, in one line.
-- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once in the shared code.
-- Code you move or merge keeps its error handling and validation.
-- Between options of equal size, take the one that is correct on edge cases.
-- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script or app) leaves one small test or an assert-based self-check. Trivial changes need none.
-- A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
-
-Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
-
-(Yes, this file also applies to agents working on the ponytail repo itself. Especially to them.)
+Skill instalada a nivel proyecto en `.agents/skills/ponytail/SKILL.md` (fuente: https://github.com/DietrichGebert/ponytail). En toda tarea de código, carga la skill `ponytail` y aplica sus reglas: el cambio más chico que resuelve la tarea completa, y cerrar la respuesta con lo que se omitió o no se verificó y el riesgo a tener en cuenta. Niveles: lite, full (por defecto), ultra.
 
 
 # AGENTS.md — Proyecto Ludovica (Grupo 23)
@@ -223,6 +194,14 @@ Las vistas de Autorización, detalle, Cupos, Almuerzos de residentes y Reportes 
 - Se agregaron pruebas focalizadas en `admin/tests/web/test_pedidos_contrato_etapa2.py`, `admin/tests/web/test_entregas_contrato_etapa2.py` y `admin/tests/web/pedidos_fixture.py`. La suite actual pasa: **218 pruebas aprobadas** y 22 avisos preexistentes de `Result.tuples()` en consultas de sectores.
 
 ## Informe del estado actual y pendientes — revisión 16/11/2026
+
+### HU-30, HU-31 y HU-32 — Kiosco de entregas y horarios continuos 24h — 17/11/2026
+
+Se implementó la vista principal del kiosco (`portal/src/modules/entrega/views/KioscoView.vue`), el teclado numérico táctil (`portal/src/modules/entrega/components/TecladoNumericoDni.vue`), la lógica de turnos/validaciones/agrupación (`portal/src/modules/entrega/kiosco.ts`) y los métodos de sectores/comidas en `portal/src/modules/entrega/services/entregaService.ts`. En el backend se actualizaron `DEFAULT_HORARIOS_COMIDA` (`06:00–11:00`, `11:00–15:00`, `15:00–19:00`, `19:00–06:00`), `admin/src/core/seed.py` y `validar_configuracion` (`admin/src/core/configuracion/validators.py`) para exigir cobertura continua de 24 horas sin huecos ni solapamientos entre comidas.
+
+El kiosco calcula el turno actual con los horarios de `GET /api/configuration`, permite avanzar manualmente un solo turno por encima del calculado sin opción de retroceder, lista inicialmente al personal con comidas pendientes del turno activo, habilita búsqueda por DNI (con teclado propio `>= 56 × 56 px`, `inputmode="none"` y validación de 7–8 dígitos sin cero inicial que evita consultar si es inválido), por nombre/apellido y por sector (filtrando personas con pendientes y selección múltiple), muestra solo identificación (`Apellido, Nombre`, `DNI`, `Sector`) y las cuatro comidas del día con menú y estado (`Pendiente`, `Entregada`, `No autorizada`) mediante texto, ícono y color, impide seleccionar comidas no autorizadas o de otros turnos, e incluye confirmación de retiro con responsable incluido o tercero contra `POST /api/deliveries` y manejo de `409` por persona/comida.
+
+Verificación ejecutada: `node src/modules/entrega/kiosco.test.mjs` aprobado; `npm run build` (`vue-tsc --build` + Vite) aprobado; suite backend `.venv/bin/pytest -q -p no:cacheprovider` en SQLite con **349 pruebas aprobadas** y 22 avisos preexistentes de `Result.tuples()`. Contrastado en alcance parcial de Etapa 2 con `CRI-01`, `CRI-02`, `CRI-03`, `CRI-04`, `CRI-05`, `CRI-15`, `CRI-16`, `CRI-17`, `CRI-33`, `CRI-34`, `CRI-35`, `CRI-36`, `CRI-37` y `CRI-43` (sin certificación integral del módulo ni de `CRI-38` healthcheck/inactividad). No se ejecutaron pruebas de navegador contra API real/PostgreSQL ni se reevaluó `my_database`.
 
 ### HU Reportes — exportación CSV y reintento — 17/11/2026
 

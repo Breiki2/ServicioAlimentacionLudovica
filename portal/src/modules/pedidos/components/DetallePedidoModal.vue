@@ -4,19 +4,34 @@ function fechaVisible(fecha: string) {
   return dia && mes && anio ? `${dia}/${mes}/${anio}` : fecha
 }
 
+import { onUnmounted, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
-import { onUnmounted, watch } from 'vue'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import EtiquetaSolicitud from './EtiquetaSolicitud.vue'
+
 
 const props = defineProps<{
   abierto: boolean
   cargando: boolean
   error: string
   pedido: any | null
+  procesando?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'cerrar'): void
+  (e: 'cambiar-dia', id: number): void
+  (e: 'editar'): void
+  (e: 'eliminar', id: number): void
 }>()
 
 let estilosScrollAnteriores = { body: '', root: '' }
@@ -61,6 +76,7 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   }
   document.removeEventListener('keydown', cerrarConEscape, true)
 })
+const confirmarEliminacion = ref(false)
 </script>
 
 <template>
@@ -84,6 +100,22 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
           <div><strong>Estado:</strong> <span class="estado-badge">{{ pedido.estado.nombre }}</span></div>
           <div v-if="pedido.sector"><strong>Sector:</strong> {{ pedido.sector.nombre }}</div>
         </div>
+
+        <nav v-if="pedido.programacion?.dias?.length > 1" class="dias-serie" aria-label="Días de la serie">
+          <strong>Día que estás viendo:</strong>
+          <Button
+            v-for="dia in pedido.programacion.dias"
+            :key="dia.id"
+            :variant="dia.id === pedido.id ? 'blue' : 'outline'"
+            size="touch"
+            type="button"
+            :aria-current="dia.id === pedido.id ? 'date' : undefined"
+            :disabled="procesando"
+            @click="dia.id !== pedido.id && emit('cambiar-dia', dia.id)"
+          >
+            {{ fechaVisible(dia.fecha) }}
+          </Button>
+        </nav>
 
         <div v-if="pedido.programacion?.periodicidad !== 'diaria' && pedido.programacion?.excluidos?.length" class="excluidos-detalle">
           <strong>Días excluidos:</strong>
@@ -150,6 +182,37 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
           </div>
         </div>
       </div>
+
+      <footer v-if="pedido && !cargando" class="modal-footer">
+        <p v-if="!pedido.modificable" class="aviso-lectura" role="note">
+          Solo se pueden modificar o eliminar pedidos confirmados antes del horario de corte.
+        </p>
+        <template v-else>
+          <Button variant="red" size="touch" type="button" :disabled="procesando" @click="confirmarEliminacion = true">
+            {{ pedido.programacion_id ? 'Eliminar este día' : 'Eliminar pedido' }}
+          </Button>
+          <Button variant="blue" size="touch" type="button" :disabled="procesando" @click="emit('editar')">
+            {{ pedido.programacion_id ? 'Editar este día' : 'Editar pedido' }}
+          </Button>
+        </template>
+      </footer>
+
+      <AlertDialog v-model:open="confirmarEliminacion">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar el pedido del {{ pedido ? fechaVisible(pedido.fecha_pedido) : '' }}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se retiran todas sus solicitudes.
+              <template v-if="pedido?.programacion_id"> Los demás días de la serie se conservan.</template>
+              Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel class="min-h-12">Volver</AlertDialogCancel>
+            <AlertDialogAction class="min-h-12" :disabled="procesando" @click="emit('eliminar', pedido.id)">Eliminar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   </div>
 </template>
@@ -322,5 +385,12 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   .tabla tr { display: grid; gap: 6px; padding: 12px; border-bottom: 1px solid var(--color-plata); }
   .tabla td { display: flex; gap: 8px; align-items: flex-start; padding: 0; border-bottom: 0; }
   .tabla td::before { content: attr(data-label) ':'; min-width: 92px; color: var(--color-musgo-gris); font-weight: 600; }
+}
+/* HU-18/19: acciones por día del pedido. */
+.modal-footer { flex-wrap: wrap; align-items: center; gap: 12px; }
+.aviso-lectura { margin: 0 auto 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.dias-serie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 767px) {
+  .modal-footer > button { flex: 1 1 100%; }
 }
 </style>

@@ -7,7 +7,7 @@ from core.constants import ROL_ADMINISTRADOR
 
 PREFIJO_API = "/api"
 # Siguen disponibles en mantenimiento: la sesión y la lectura del mensaje.
-RUTAS_LIBRES = ("/api/configuration",)
+RUTAS_LIBRES = ("/api/configuration", "/api/health")
 PREFIJOS_LIBRES = ("/api/auth/",)
 
 MSG_SISTEMA_EN_MANTENIMIENTO = "El sistema se encuentra en mantenimiento."

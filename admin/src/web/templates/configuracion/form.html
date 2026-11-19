@@ -61,34 +61,41 @@
                 {{ field_error("mensaje_mantenimiento") }}
             </div>
 
-            <fieldset class="form__field">
+            <fieldset class="form__field horarios-fieldset">
                 <legend>Horarios de comidas</legend>
-                {% for comida in ("desayuno", "almuerzo", "merienda", "cena") %}
-                <div class="form__field form__field--inline">
-                    <label for="hora_inicio_{{ comida }}">{{ comida|capitalize }}: desde</label>
-                    <input id="hora_inicio_{{ comida }}"
-                           name="hora_inicio_{{ comida }}"
-                           type="time"
-                           required
-                           value="{{ form.horarios_comida[comida][0] }}"
-                           {% if errores["hora_inicio_" ~ comida] %}aria-invalid="true"{% endif %}>
-                    <label for="hora_fin_{{ comida }}">hasta</label>
-                    <input id="hora_fin_{{ comida }}"
-                           name="hora_fin_{{ comida }}"
-                           type="time"
-                           required
-                           value="{{ form.horarios_comida[comida][1] }}"
-                           {% if errores["hora_fin_" ~ comida] %}aria-invalid="true"{% endif %}>
-                    {{ field_error("horario_" ~ comida) }}
-                    {{ field_error("hora_inicio_" ~ comida) }}
-                    {{ field_error("hora_fin_" ~ comida) }}
+                <div class="horarios-grid">
+                    {% for comida in ("desayuno", "almuerzo", "merienda", "cena") %}
+                    <div class="horario-fila">
+                        <span class="horario-fila__titulo">{{ comida|capitalize }}</span>
+                        <div class="horario-fila__campo">
+                            <label for="hora_inicio_{{ comida }}">Inicio</label>
+                            <input id="hora_inicio_{{ comida }}"
+                                   name="hora_inicio_{{ comida }}"
+                                   type="time"
+                                   required
+                                   value="{{ form.horarios_comida[comida][0] }}"
+                                   {% if errores["hora_inicio_" ~ comida] %}aria-invalid="true"{% endif %}>
+                        </div>
+                        <p class="horario-fila__fin" id="hora_fin_preview_{{ comida }}">
+                            Finaliza: <strong>{{ form.horarios_comida[comida][1] }}</strong>
+                        </p>
+                        {% if errores["horario_" ~ comida] or errores["hora_inicio_" ~ comida] or errores["hora_fin_" ~ comida] %}
+                        <div class="horario-fila__errores">
+                            {{ field_error("horario_" ~ comida) }}
+                            {{ field_error("hora_inicio_" ~ comida) }}
+                            {{ field_error("hora_fin_" ~ comida) }}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
                 </div>
-                {% endfor %}
+                <p class="form__hint">Cada comida finaliza automáticamente cuando comienza la siguiente (24 horas continuas).</p>
             </fieldset>
 
             <div class="form__field">
                 <label for="hora_corte_pedidos">Hora de corte de pedidos</label>
                 <input id="hora_corte_pedidos"
+                       class="form__input--corto"
                        name="hora_corte_pedidos"
                        type="time"
                        required
@@ -124,6 +131,27 @@
             modo.addEventListener("change", validar);
             mensaje.addEventListener("input", validar);
             validar();
+        })();
+
+        (() => {
+            const comidas = ["desayuno", "almuerzo", "merienda", "cena"];
+            const actualizarFines = () => {
+                comidas.forEach((comida, idx) => {
+                    const siguiente = comidas[(idx + 1) % comidas.length];
+                    const inputSiguiente = document.getElementById(`hora_inicio_${siguiente}`);
+                    const preview = document.getElementById(`hora_fin_preview_${comida}`);
+                    if (!inputSiguiente || !preview) return;
+                    const fuerte = preview.querySelector("strong");
+                    if (fuerte && inputSiguiente.value) {
+                        fuerte.textContent = inputSiguiente.value;
+                    }
+                });
+            };
+            comidas.forEach((comida) => {
+                const input = document.getElementById(`hora_inicio_${comida}`);
+                if (input) input.addEventListener("input", actualizarFines);
+            });
+            actualizarFines();
         })();
     </script>
 {% endblock %}
