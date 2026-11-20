@@ -8,7 +8,7 @@
   - `solo_lectura`: `true` si la fecha del pedido es anterior a la del servidor;
   - `tiene_entregas`: `true` si alguna comida ya fue entregada.
 
-  Cada solicitud incluye `condicion` (`regular`, `excepcion` o `null` para almuerzos de residentes) y `entregada`.
+  Cada solicitud incluye `condicion` (`regular`, `excepcion` o `null` para almuerzos de residentes), `entregada` y `correccion_bloqueada` (su comida está actualmente en servicio y el pedido ya fue autorizado).
 - **Errores:** 401 sin token, 403 para otros roles, 404 si el pedido no existe.
 
 ## `PUT /api/authorizations/{request_id}` — autorización nominada y corrección
@@ -20,15 +20,17 @@
   - `solicitudes`: una decisión `{solicitud_id, autorizada}` por **cada** solicitud activa del pedido, por persona y comida.
 - **Reglas de negocio:**
   - Se autorizan pedidos confirmados de la fecha actual o futura.
-  - **Corrección:** un pedido autorizado se puede volver a editar mientras sea de la fecha actual o futura y ninguna de sus comidas se haya entregado.
+  - **Corrección:** un pedido autorizado se puede volver a editar mientras sea de la fecha actual o futura y ninguna de sus comidas se haya entregado. Cada comida queda bloqueada durante su franja configurada, desde el inicio inclusive hasta el fin exclusivo, en la zona horaria del hospital.
+  - La corrección admite revocar todas las autorizaciones. El pedido conserva el estado de revisión `Autorizado` con cero comidas autorizadas y se puede volver a corregir si reúne las condiciones.
   - Solo se registran las decisiones que cambian, como autorizaciones nuevas con el usuario y la fecha y hora del servidor. La decisión anterior queda en el historial (estado anterior). Las solicitudes y las cantidades pedidas no se modifican; las autorizadas se recalculan.
   - Al guardar, el pedido pasa a `Autorizado` y recibe una nueva `fecha_modificacion`.
 - **Salida 200:** el detalle actualizado del pedido, con su versión nueva.
 - **Errores:**
   - 400 si falta `fecha_modificacion` o es inválida, si las decisiones están mal formadas, si falta la decisión de alguna solicitud o si se incluyen solicitudes ajenas al pedido.
-  - 400 con `errores.solicitudes` si ninguna decisión es `autorizada: true`, tanto al autorizar como al corregir: dejar todo sin autorizar equivaldría a un rechazo total sin el motivo obligatorio. Para no autorizar nada se usa `POST /api/authorizations/{id}/reject`; un pedido ya autorizado debe conservar al menos una comida autorizada.
+  - 400 con `errores.solicitudes` si ninguna decisión es `autorizada: true` en una primera autorización. Para rechazar un pedido confirmado se usa `POST /api/authorizations/{id}/reject` con motivo.
   - 401 sin token; 403 para otros roles; 404 si el pedido no existe.
   - 409 si el pedido fue rechazado, es de un día anterior o (al corregir) ya tiene comidas entregadas. El estado del pedido se evalúa antes que el cuerpo. El 409 de la Etapa 1 por pedido ya autorizado deja de aplicarse.
+  - 409 si se intenta cambiar una decisión de una comida que está en servicio. La corrección completa se descarta, incluidas las otras comidas que se hubieran enviado en la misma operación.
   - 409 si `fecha_modificacion` no coincide con la actual (otro usuario o el Jefe modificó el pedido después de abrirlo). La respuesta incluye la `fecha_modificacion` vigente y no se registra ninguna decisión.
 
 ## `POST /api/authorizations/{request_id}/reject` — rechazo con motivo

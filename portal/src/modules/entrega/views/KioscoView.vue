@@ -2,25 +2,23 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  BanIcon,
   CheckIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ChevronUpIcon,
   CircleCheckIcon,
   ClockIcon,
-  ListFilterIcon,
   LockIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
   UsersIcon,
-  XIcon,
 } from '@lucide/vue'
 import type { ApiError } from '@/api/http'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -40,13 +38,15 @@ import {
   calcularTurnoPorHora,
   fechaServicioISO,
   normalizarClaveComida,
+  sanearDni,
+  sanearNombre,
   validarDniKiosco,
   type Opcion,
   type SolicitudAutorizada,
   type TurnoClave,
 } from '../kiosco'
 import {
-  buscarComidasAutorizadas,
+  buscarComidasKiosco,
   listarSectores,
   listarTiposComida,
 } from '../services/entregaService'
@@ -62,6 +62,7 @@ interface TotalesComida {
   autorizadas: number
   entregadas: number
   pendientes: number
+  no_autorizadas: number
 }
 
 const configStore = useConfigStore()
@@ -82,7 +83,12 @@ const fechaVisible = computed(() => fechaServicio.value.split('-').reverse().joi
 const sectores = ref<Opcion[]>([])
 const tiposComida = ref<Opcion[]>([])
 const solicitudesPagina = ref<SolicitudAutorizada[]>([])
-const totalesTab = ref<TotalesComida>({ autorizadas: 0, entregadas: 0, pendientes: 0 })
+const totalesTab = ref<TotalesComida>({
+  autorizadas: 0,
+  entregadas: 0,
+  pendientes: 0,
+  no_autorizadas: 0,
+})
 const pagina = ref(1)
 const totalPaginas = ref(1)
 const totalRegistros = ref(0)
@@ -93,6 +99,7 @@ const cargandoListado = ref(false)
 const errorListado = ref('')
 
 const incluirEntregadas = ref(false)
+const incluirNoAutorizadas = ref(false)
 const modoBusqueda = ref<ModoBusqueda>('dni')
 const busquedaActiva = ref<BusquedaActiva>(null)
 
@@ -104,9 +111,9 @@ const sectorBusqueda = ref('')
 
 const personasSeleccionadas = computed(() => retiroStore.seleccionadas)
 const seleccionadasLista = computed(() => retiroStore.seleccionadasLista)
-const seleccionExpandida = ref(false)
 const seleccionandoTodas = ref(false)
 const confirmacionExito = ref('')
+const contenedorListaRef = ref<HTMLElement | null>(null)
 
 let consultaListadoId = 0
 let temporizadorReloj: ReturnType<typeof setInterval> | undefined
@@ -129,8 +136,14 @@ const nombresComidaPorId = computed(() => {
   return mapa
 })
 
+const soloPendientesActivo = computed(
+  () => !incluirEntregadas.value && !incluirNoAutorizadas.value,
+)
+
 const visiblesSeleccionables = computed(() =>
-  esTurnoOperable.value ? solicitudesPagina.value.filter((sol) => !sol.entregada) : [],
+  esTurnoOperable.value
+    ? solicitudesPagina.value.filter((sol) => sol.autorizada !== false && !sol.entregada)
+    : [],
 )
 
 const todasVisiblesSeleccionadas = computed(
@@ -141,11 +154,7 @@ const todasVisiblesSeleccionadas = computed(
 
 const todasPendientesSeleccionadas = computed(() => {
   if (totalesTab.value.pendientes === 0) return false
-  if (
-    totalPaginas.value <= 1 &&
-    (!busquedaActiva.value || busquedaActiva.value.tipo === 'sector') &&
-    !incluirEntregadas.value
-  ) {
+  if (totalPaginas.value <= 1 && soloPendientesActivo.value) {
     return todasVisiblesSeleccionadas.value
   }
   return (
@@ -154,10 +163,23 @@ const todasPendientesSeleccionadas = computed(() => {
   )
 })
 
+const etiquetaEstadoListado = computed(() => {
+  if (incluirEntregadas.value && incluirNoAutorizadas.value) {
+    return 'Todas las solicitudes'
+  }
+  if (incluirEntregadas.value) {
+    return 'Solicitudes pendientes y entregadas'
+  }
+  if (incluirNoAutorizadas.value) {
+    return 'Solicitudes pendientes y no autorizadas'
+  }
+  return 'Solicitudes pendientes'
+})
+
 const tituloListado = computed(() => {
   const nombreComida = ETIQUETA_TURNO[turnoSeleccionado.value]
   if (!busquedaActiva.value) {
-    return `${nombreComida} · ${esTurnoOperable.value && !incluirEntregadas.value ? 'Pendientes' : 'Solicitudes'}`
+    return `${nombreComida} · ${etiquetaEstadoListado.value}`
   }
   if (busquedaActiva.value.tipo === 'dni') {
     return `${nombreComida} · DNI ${busquedaActiva.value.valor}`
@@ -165,7 +187,7 @@ const tituloListado = computed(() => {
   if (busquedaActiva.value.tipo === 'nombre') {
     return `${nombreComida} · «${busquedaActiva.value.valor}»`
   }
-  return `${nombreComida} · ${esTurnoOperable.value && !incluirEntregadas.value ? 'Pendientes de' : 'Solicitudes de'} ${busquedaActiva.value.sectorNombre}`
+  return `${nombreComida} · ${etiquetaEstadoListado.value} de ${busquedaActiva.value.sectorNombre}`
 })
 
 const ayudaDni = computed(() => {
@@ -222,6 +244,13 @@ async function cargarCatalogos(): Promise<void> {
   }
 }
 
+function estadosConsulta(): string {
+  const lista = ['pendiente']
+  if (incluirEntregadas.value) lista.push('entregada')
+  if (incluirNoAutorizadas.value) lista.push('no_autorizada')
+  return lista.join(',')
+}
+
 async function cargarListado(nuevaPagina = 1): Promise<void> {
   const tipoComidaId = comidaIdPorTurno.value.get(turnoSeleccionado.value)
   if (!tipoComidaId) return
@@ -233,6 +262,7 @@ async function cargarListado(nuevaPagina = 1): Promise<void> {
   const params: Record<string, string | number | undefined> = {
     fecha: fechaServicio.value,
     tipo_comida_id: tipoComidaId,
+    estados: estadosConsulta(),
     page: nuevaPagina,
   }
 
@@ -242,15 +272,10 @@ async function cargarListado(nuevaPagina = 1): Promise<void> {
     params.nombre = busquedaActiva.value.valor
   } else if (busquedaActiva.value?.tipo === 'sector') {
     params.sector_id = busquedaActiva.value.sectorId
-    if (esTurnoOperable.value && !incluirEntregadas.value) {
-      params.solo_pendientes = 'true'
-    }
-  } else if (esTurnoOperable.value && !incluirEntregadas.value) {
-    params.solo_pendientes = 'true'
   }
 
   try {
-    const respuesta = await buscarComidasAutorizadas(params)
+    const respuesta = await buscarComidasKiosco(params)
     if (actual !== consultaListadoId) return
     const datos = respuesta.data
     const pag = datos.paginacion
@@ -259,10 +284,16 @@ async function cargarListado(nuevaPagina = 1): Promise<void> {
       return
     }
     solicitudesPagina.value = datos.comidas ?? []
-    totalesTab.value = datos.totales ?? { autorizadas: 0, entregadas: 0, pendientes: 0 }
+    totalesTab.value = datos.totales ?? {
+      autorizadas: 0,
+      entregadas: 0,
+      pendientes: 0,
+      no_autorizadas: 0,
+    }
     pagina.value = pag?.pagina ?? 1
     totalPaginas.value = pag?.total_paginas ?? 1
     totalRegistros.value = pag?.total ?? solicitudesPagina.value.length
+    contenedorListaRef.value?.scrollTo({ top: 0 })
   } catch (errorApi) {
     if (actual === consultaListadoId) {
       const api = errorApi as ApiError
@@ -289,9 +320,30 @@ function seleccionarTurno(turno: TurnoClave): void {
   void cargarListado(1)
 }
 
-function alternarIncluirEntregadas(): void {
-  incluirEntregadas.value = !incluirEntregadas.value
+function alternarIncluirEntregadas(valor: boolean): void {
+  if (incluirEntregadas.value === valor) return
+  incluirEntregadas.value = valor
   void cargarListado(1)
+}
+
+function alternarIncluirNoAutorizadas(valor: boolean): void {
+  if (incluirNoAutorizadas.value === valor) return
+  incluirNoAutorizadas.value = valor
+  void cargarListado(1)
+}
+
+function escribirDni(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearDni(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  dniBusqueda.value = limpio
+}
+
+function escribirNombre(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearNombre(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  nombreBusqueda.value = limpio
 }
 
 function ejecutarBusquedaDni(): void {
@@ -359,12 +411,8 @@ function limpiarNombre(): void {
 }
 
 function alternarSeleccion(solicitud: SolicitudAutorizada): void {
-  if (!esTurnoOperable.value || solicitud.entregada) return
+  if (!esTurnoOperable.value || solicitud.autorizada === false || solicitud.entregada) return
   retiroStore.alternarPersona(solicitud)
-}
-
-function quitarDeSeleccion(personaId: number): void {
-  retiroStore.quitarPersona(personaId)
 }
 
 function limpiarSeleccion(): void {
@@ -396,7 +444,7 @@ async function seleccionarTodasLasPendientes(): Promise<void> {
   const baseParams: Record<string, string | number | undefined> = {
     fecha: fechaServicio.value,
     tipo_comida_id: tipoComidaId,
-    solo_pendientes: 'true',
+    estados: 'pendiente',
   }
   if (busquedaActiva.value?.tipo === 'dni') {
     baseParams.dni = busquedaActiva.value.valor
@@ -406,9 +454,7 @@ async function seleccionarTodasLasPendientes(): Promise<void> {
     baseParams.sector_id = busquedaActiva.value.sectorId
   }
 
-  const vistaActualSoloPendientes =
-    (!busquedaActiva.value || busquedaActiva.value.tipo === 'sector') &&
-    !incluirEntregadas.value
+  const vistaActualSoloPendientes = soloPendientesActivo.value
 
   seleccionandoTodas.value = true
   errorListado.value = ''
@@ -416,7 +462,7 @@ async function seleccionarTodasLasPendientes(): Promise<void> {
     const copia = new Map(personasSeleccionadas.value)
     const agregarSolicitudes = (lista: SolicitudAutorizada[]) => {
       for (const sol of lista) {
-        if (!sol.entregada) {
+        if (sol.autorizada !== false && !sol.entregada) {
           copia.set(sol.persona.id, sol)
         }
       }
@@ -429,7 +475,7 @@ async function seleccionarTodasLasPendientes(): Promise<void> {
         if (p !== pagina.value) paginasPendientes.push(p)
       }
     } else {
-      const primera = await buscarComidasAutorizadas({ ...baseParams, page: 1 })
+      const primera = await buscarComidasKiosco({ ...baseParams, page: 1 })
       agregarSolicitudes(primera.data.comidas ?? [])
       const totalPags = primera.data.paginacion?.total_paginas ?? 1
       for (let p = 2; p <= totalPags; p++) {
@@ -440,7 +486,7 @@ async function seleccionarTodasLasPendientes(): Promise<void> {
     for (let i = 0; i < paginasPendientes.length; i += 5) {
       const lote = paginasPendientes.slice(i, i + 5)
       const respuestas = await Promise.all(
-        lote.map((p) => buscarComidasAutorizadas({ ...baseParams, page: p })),
+        lote.map((p) => buscarComidasKiosco({ ...baseParams, page: p })),
       )
       for (const resp of respuestas) {
         agregarSolicitudes(resp.data.comidas ?? [])
@@ -484,13 +530,6 @@ watch(nombreBusqueda, (nuevoValor) => {
 })
 
 watch(
-  () => seleccionadasLista.value.length,
-  (cantidad) => {
-    if (cantidad === 0) seleccionExpandida.value = false
-  },
-)
-
-watch(
   () => configStore.configuracion?.horarios_comida,
   () => {
     sincronizarTurnoConReloj()
@@ -526,12 +565,12 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="mx-auto grid w-full max-w-[1760px] gap-4 pt-2 max-[767px]:pt-14"
-    :class="esTurnoOperable && seleccionadasLista.length ? 'pb-28' : 'pb-6'"
+    class="mx-auto grid w-full max-w-[1760px] gap-4 pt-2 pb-6 max-[767px]:pt-14 min-[768px]:flex min-[768px]:h-[calc(100dvh-24px)] min-[768px]:flex-col min-[768px]:gap-3 min-[768px]:overflow-hidden min-[768px]:pt-0 min-[768px]:pb-0"
+    :class="esTurnoOperable && seleccionadasLista.length ? 'max-[767px]:pb-32' : ''"
     aria-labelledby="titulo-kiosco"
   >
-    <header class="grid gap-5">
-      <div class="flex flex-wrap items-end justify-between gap-3 min-[768px]:pr-[340px]">
+    <header class="grid shrink-0 gap-5 min-[768px]:gap-3">
+      <div class="kiosco__cabecera flex flex-wrap items-end justify-between gap-3 min-[768px]:min-h-12 min-[768px]:items-center min-[768px]:pr-[clamp(300px,30vw,520px)]">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <h1
             id="titulo-kiosco"
@@ -542,11 +581,7 @@ onBeforeUnmount(() => {
           <p class="m-0 text-[length:var(--text-body-sm)] font-medium text-[var(--color-musgo-gris)]">
             Turno del día {{ fechaVisible }}
           </p>
-        </div>
-        <p class="m-0 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-musgo-gris)] tabular-nums">
-          Turno en curso: <strong class="text-[var(--color-bosque)]">{{ ETIQUETA_TURNO[turnoCalculado] }}</strong>
-          ({{ horariosTurno[turnoCalculado].inicio }} – {{ horariosTurno[turnoCalculado].fin }})
-        </p>
+        </div>        
       </div>
 
       <nav
@@ -561,11 +596,11 @@ onBeforeUnmount(() => {
           role="tab"
           :variant="turnoSeleccionado === turno ? 'blue' : 'outline'"
           size="touch"
-          class="h-auto min-h-14 min-w-12 touch-manipulation flex-col items-start gap-0.5 rounded-[var(--radius-cards)] border-[1.5px] px-4 py-2.5 text-left whitespace-normal shadow-xs"
+          class="h-auto min-h-12 min-w-12 touch-manipulation flex-col items-start gap-0.5 rounded-[var(--radius-cards)] border-[1.5px] px-4 py-1.5 text-left whitespace-normal shadow-xs"
           :class="
             turnoSeleccionado === turno
-              ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-              : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+              ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+              : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
           "
           :aria-selected="turnoSeleccionado === turno"
           @click="seleccionarTurno(turno)"
@@ -577,7 +612,7 @@ onBeforeUnmount(() => {
               class="rounded-[var(--radius-pills)] px-2 py-0.5 text-[length:var(--text-caption)] font-bold"
               :class="
                 turnoSeleccionado === turno
-                  ? 'bg-[var(--color-ambar)] text-[#0a2e2c]'
+                  ? 'bg-[var(--color-ambar)] text-[var(--color-pino)]'
                   : 'border border-[var(--color-salvia)]/70 bg-[var(--color-niebla-menta)] text-[var(--color-bosque)]'
               "
             >
@@ -588,7 +623,7 @@ onBeforeUnmount(() => {
             class="text-[length:var(--text-caption)] tabular-nums"
             :class="
               turnoSeleccionado === turno
-                ? 'text-[var(--color-hueso)]/90 dark:text-[var(--color-pino)]/90'
+                ? 'text-[var(--color-hueso)]/90 '
                 : 'text-[var(--color-musgo-gris)]'
             "
           >
@@ -600,7 +635,7 @@ onBeforeUnmount(() => {
 
     <section
       v-if="confirmacionExito"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-cards)] border border-[var(--color-success)] bg-[var(--color-rocio)] px-[18px] py-3.5 text-[var(--color-tinta)]"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-[var(--radius-cards)] border border-[var(--color-success)] bg-[var(--color-rocio)] px-[18px] py-3.5 text-[var(--color-tinta)]"
       role="status"
       aria-live="polite"
     >
@@ -612,32 +647,33 @@ onBeforeUnmount(() => {
         type="button"
         variant="outline"
         size="touch"
-        class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+        class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
         @click="confirmacionExito = ''"
       >
         Aceptar
       </Button>
     </section>
 
-    <div class="grid grid-cols-[minmax(320px,420px)_minmax(0,1fr)] items-start gap-4 max-[767px]:grid-cols-1">
-      <section
-        class="grid min-w-0 gap-3 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)] min-[768px]:sticky min-[768px]:top-3 min-[768px]:max-h-[calc(100dvh-1.5rem)] min-[768px]:overflow-y-auto"
-        aria-labelledby="titulo-busqueda"
-      >
+    <div class="grid grid-cols-[minmax(0,1fr)_clamp(300px,40vw,420px)] items-start gap-4 max-[767px]:grid-cols-1 min-[768px]:min-h-0 min-[768px]:flex-1 min-[768px]:items-stretch min-[768px]:gap-3.5">
+      <div class="grid min-w-0 gap-3.5 min-[768px]:order-2 min-[768px]:flex min-[768px]:h-full min-[768px]:min-h-0 min-[768px]:flex-col min-[768px]:gap-2.5">
+        <section
+          class="grid min-w-0 gap-3 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-brote)] p-4 text-[var(--color-tinta)] min-[768px]:min-h-0 min-[768px]:content-start min-[768px]:gap-2.5 min-[768px]:overflow-y-auto min-[768px]:p-3"
+          aria-labelledby="titulo-busqueda"
+        >
         <h2 id="titulo-busqueda" class="m-0 text-[length:var(--text-subheading)] text-[var(--color-bosque)]">Buscar personas</h2>
 
-        <div class="grid grid-cols-[auto_1fr_auto] gap-2 max-[767px]:grid-cols-1" role="tablist" aria-label="Criterio de búsqueda">
+        <div class="flex gap-2 max-[767px]:flex-col" role="tablist" aria-label="Criterio de búsqueda">
           <Button
             id="tab-dni"
             type="button"
             role="tab"
             :variant="modoBusqueda === 'dni' ? 'blue' : 'outline'"
             size="touch"
-            class="h-auto min-h-12 min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-3.5 py-2 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
+            class="h-auto min-h-12 min-w-12 flex-auto touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-2.5 py-1.5 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-nowrap"
             :class="
               modoBusqueda === 'dni'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'dni'"
             aria-controls="panel-busqueda-dni"
@@ -651,11 +687,11 @@ onBeforeUnmount(() => {
             role="tab"
             :variant="modoBusqueda === 'nombre' ? 'blue' : 'outline'"
             size="touch"
-            class="h-auto min-h-12 min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-3.5 py-2 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
+            class="h-auto min-h-12 min-w-12 flex-auto touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-2.5 py-1.5 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
             :class="
               modoBusqueda === 'nombre'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'nombre'"
             aria-controls="panel-busqueda-nombre"
@@ -669,11 +705,11 @@ onBeforeUnmount(() => {
             role="tab"
             :variant="modoBusqueda === 'sector' ? 'blue' : 'outline'"
             size="touch"
-            class="h-auto min-h-12 min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-3.5 py-2 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
+            class="h-auto min-h-12 min-w-12 flex-auto touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-2.5 py-1.5 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-nowrap"
             :class="
               modoBusqueda === 'sector'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'sector'"
             aria-controls="panel-busqueda-sector"
@@ -700,9 +736,14 @@ onBeforeUnmount(() => {
               autocomplete="off"
               maxlength="12"
               placeholder="Ej: 30000001"
-              class="min-h-13 rounded-[var(--radius-inputs)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 py-1.5 text-[1.625rem] md:text-[1.625rem] font-semibold tracking-[0.04em] text-[var(--color-tinta)] tabular-nums dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+              class="min-h-13 rounded-[var(--radius-inputs)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 py-1.5 text-[1.625rem] md:text-[1.625rem] font-semibold tracking-[0.04em] text-[var(--color-tinta)] tabular-nums   "
               :aria-invalid="!!errorDni"
               :aria-describedby="errorDni ? 'error-dni' : 'ayuda-dni'"
+              @input="escribirDni"
+              @paste.prevent
+              @copy.prevent
+              @cut.prevent
+              @drop.prevent
               @keydown.enter.prevent="ejecutarBusquedaDni"
             />
             <p
@@ -744,9 +785,10 @@ onBeforeUnmount(() => {
               autocomplete="off"
               maxlength="101"
               placeholder="Ej: López o Mariana"
-              class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+              class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
               :aria-invalid="!!errorNombre"
               :aria-describedby="errorNombre ? 'error-nombre' : undefined"
+              @input="escribirNombre"
             />
             <p
               v-if="errorNombre"
@@ -762,7 +804,7 @@ onBeforeUnmount(() => {
               type="submit"
               variant="blue"
               size="touch"
-              class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+              class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
               :disabled="cargandoListado"
             >
               <SearchIcon aria-hidden="true" />
@@ -772,7 +814,7 @@ onBeforeUnmount(() => {
               type="button"
               variant="outline"
               size="touch"
-              class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+              class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
               :disabled="cargandoListado"
               @click="limpiarNombre"
             >
@@ -798,7 +840,7 @@ onBeforeUnmount(() => {
             >
               <SelectTrigger
                 id="busqueda-sector"
-                class="min-h-[52px] w-full border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-body)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] w-full border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-body)] text-[var(--color-tinta)]   "
               >
                 <SelectValue placeholder="Elegí un sector" />
               </SelectTrigger>
@@ -819,7 +861,7 @@ onBeforeUnmount(() => {
             type="button"
             variant="outline"
             size="touch"
-            class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+            class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
             :disabled="cargandoListado"
             @click="volverAlInicioDeBusqueda"
           >
@@ -827,23 +869,54 @@ onBeforeUnmount(() => {
             <span>Ver todo {{ ETIQUETA_TURNO[turnoSeleccionado].toLowerCase() }}</span>
           </Button>
         </div>
-      </section>
+        </section>
 
-      <div class="grid min-w-0 gap-3.5">
+        <aside
+          v-if="esTurnoOperable && seleccionadasLista.length"
+          class="grid gap-2.5 rounded-[var(--radius-cards)] border-2 border-[var(--color-ludovica)] bg-[var(--color-hueso)] px-4 py-3 text-[var(--color-tinta)] shadow-[var(--shadow-menu)] max-[767px]:fixed max-[767px]:inset-x-3 max-[767px]:bottom-3 max-[767px]:z-30 min-[768px]:mt-auto min-[768px]:shrink-0"
+          aria-label="Personas seleccionadas para retiro"
+        >
+          <p class="m-0 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-bosque)] tabular-nums">
+            {{ seleccionadasLista.length }} persona{{ seleccionadasLista.length === 1 ? '' : 's' }}
+            para retirar · {{ ETIQUETA_TURNO[turnoCalculado] }}
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="touch"
+              class="h-auto min-h-12 min-w-12 w-full touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 py-2 text-center leading-tight whitespace-normal text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]"
+              @click="limpiarSeleccion"
+            >
+              Limpiar selección
+            </Button>
+            <Button
+              type="button"
+              variant="blue"
+              size="touch"
+              class="h-auto min-h-12 min-w-12 w-full touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] px-3 py-2 text-center text-[length:var(--text-body)] leading-tight font-bold whitespace-normal text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+              @click="irAConfirmarRetiro"
+            >
+              Continuar al retiro
+            </Button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="grid min-w-0 gap-3.5 min-[768px]:order-1 min-[768px]:flex min-[768px]:h-full min-[768px]:min-h-0 min-[768px]:flex-col">
         <section
-          class="grid min-w-0 gap-3.5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)]"
+          class="grid min-w-0 gap-3.5 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-brote)] p-4 text-[var(--color-tinta)] min-[768px]:flex min-[768px]:h-full min-[768px]:min-h-0 min-[768px]:flex-1 min-[768px]:flex-col min-[768px]:gap-2.5 min-[768px]:p-3.5"
           aria-labelledby="titulo-resultados"
         >
-          <header class="grid gap-3">
+          <header class="grid shrink-0 gap-3 min-[768px]:gap-2">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <h2 id="titulo-resultados" class="m-0 text-[length:var(--text-subheading)] text-[var(--color-bosque)]">{{ tituloListado }}</h2>
                 <p class="mt-0.5 mb-0 text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)] tabular-nums">
                   Página {{ pagina }} de {{ totalPaginas }} · {{ totalRegistros }}
                   solicitud{{ totalRegistros === 1 ? '' : 'es' }}
-                  <template v-if="totalesTab.autorizadas > 0">
-                    ({{ totalesTab.pendientes }} pendiente{{ totalesTab.pendientes === 1 ? '' : 's' }},
-                    {{ totalesTab.entregadas }} entregada{{ totalesTab.entregadas === 1 ? '' : 's' }})
+                  <template v-if="totalRegistros > 0">
+                    ({{ totalesTab.pendientes }} pendiente{{ totalesTab.pendientes === 1 ? '' : 's' }}<template v-if="totalesTab.entregadas > 0">, {{ totalesTab.entregadas }} entregada{{ totalesTab.entregadas === 1 ? '' : 's' }}</template><template v-if="totalesTab.no_autorizadas > 0">, {{ totalesTab.no_autorizadas }} no autorizada{{ totalesTab.no_autorizadas === 1 ? '' : 's' }}</template>)
                   </template>
                 </p>
               </div>
@@ -854,7 +927,7 @@ onBeforeUnmount(() => {
                   type="button"
                   variant="outline"
                   size="touch"
-                  class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                  class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                   @click="volverAlInicioDeBusqueda"
                 >
                   Limpiar búsqueda
@@ -863,7 +936,7 @@ onBeforeUnmount(() => {
                   type="button"
                   variant="outline"
                   size="touch"
-                  class="min-w-12 shrink-0 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                  class="min-w-12 shrink-0 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                   :disabled="cargandoCatalogos || cargandoListado"
                   aria-label="Actualizar listado"
                   @click="reintentarTodo"
@@ -875,41 +948,51 @@ onBeforeUnmount(() => {
             </div>
 
             <div
-              v-if="
-                !esTurnoOperable ||
-                busquedaActiva === null ||
-                busquedaActiva.tipo === 'sector' ||
-                visiblesSeleccionables.length > 1 ||
-                totalesTab.pendientes > 0
-              "
-              class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-plata)]/70 pt-2.5 dark:border-[#2e4a47]"
+              class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-plata)]/70 pt-2.5"
             >
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filtros de estado de solicitudes">
                 <span
                   v-if="!esTurnoOperable"
                   role="note"
-                  class="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pills)] border border-[var(--color-salvia)]/60 bg-[var(--color-rocio)] px-3 py-1 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)] dark:border-[#4b7d77] dark:bg-[#1c3330]"
+                  class="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pills)] border border-[var(--color-salvia)]/60 bg-[var(--color-rocio)] px-3 py-1 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)]"
                 >
                   <LockIcon class="size-4 shrink-0 text-[var(--color-bosque)]" aria-hidden="true" />
                   <span>Solo lectura · Entregas solo en {{ ETIQUETA_TURNO[turnoCalculado] }}</span>
                 </span>
-                <Button
-                  v-else-if="busquedaActiva === null || busquedaActiva.tipo === 'sector'"
-                  type="button"
-                  variant="outline"
-                  size="touch"
-                  class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] border text-[length:var(--text-body-sm)] font-medium shadow-none"
+                <label
+                  for="filtro-entregadas"
+                  class="inline-flex min-h-12 cursor-pointer touch-manipulation select-none items-center gap-2 rounded-[var(--radius-pills)] border px-3.5 text-[length:var(--text-body-sm)] font-medium transition-colors"
                   :class="
                     incluirEntregadas
-                      ? 'border-[var(--color-salvia)] bg-[var(--color-niebla-menta)] text-[var(--color-bosque)] hover:bg-[var(--color-menta-palida)] dark:border-[#588f88] dark:bg-[#173b39] dark:text-[var(--color-menta)] dark:hover:bg-[#1f4b48]'
-                      : 'border-dashed border-[var(--color-piedra)]/80 bg-[var(--color-brote)]/80 text-[var(--color-musgo-gris)] hover:border-[var(--color-salvia)] hover:bg-[var(--color-niebla-menta)]/60 hover:text-[var(--color-tinta)] dark:border-[#4b7d77] dark:bg-[#192c2a] dark:text-[var(--color-musgo-gris)] dark:hover:border-[#588f88] dark:hover:bg-[#213835] dark:hover:text-[var(--color-tinta)]'
+                      ? 'border-[var(--color-salvia)] bg-[var(--color-niebla-menta)] text-[var(--color-bosque)]'
+                      : 'border-dashed border-[var(--color-piedra)]/80 bg-[var(--color-brote)]/80 text-[var(--color-musgo-gris)] hover:border-[var(--color-salvia)] hover:text-[var(--color-tinta)]'
                   "
-                  :aria-pressed="incluirEntregadas"
-                  @click="alternarIncluirEntregadas"
                 >
-                  <ListFilterIcon class="size-4 shrink-0" aria-hidden="true" />
-                  <span>{{ incluirEntregadas ? 'Ver solo pendientes' : 'Ver entregadas' }}</span>
-                </Button>
+                  <Checkbox
+                    id="filtro-entregadas"
+                    :model-value="incluirEntregadas"
+                    :disabled="cargandoListado || seleccionandoTodas"
+                    @update:model-value="(val) => alternarIncluirEntregadas(val === true)"
+                  />
+                  <span>Entregadas</span>
+                </label>
+                <label
+                  for="filtro-no-autorizadas"
+                  class="inline-flex min-h-12 cursor-pointer touch-manipulation select-none items-center gap-2 rounded-[var(--radius-pills)] border px-3.5 text-[length:var(--text-body-sm)] font-medium transition-colors"
+                  :class="
+                    incluirNoAutorizadas
+                      ? 'border-[color-mix(in_srgb,var(--color-error)_55%,transparent)] bg-[color-mix(in_srgb,var(--color-error)_12%,var(--color-hueso))] text-[var(--color-error)]'
+                      : 'border-dashed border-[var(--color-piedra)]/80 bg-[var(--color-brote)]/80 text-[var(--color-musgo-gris)] hover:border-[var(--color-salvia)] hover:text-[var(--color-tinta)]'
+                  "
+                >
+                  <Checkbox
+                    id="filtro-no-autorizadas"
+                    :model-value="incluirNoAutorizadas"
+                    :disabled="cargandoListado || seleccionandoTodas"
+                    @update:model-value="(val) => alternarIncluirNoAutorizadas(val === true)"
+                  />
+                  <span>No autorizadas</span>
+                </label>
               </div>
 
               <div class="ml-auto flex flex-wrap items-center gap-2">
@@ -918,7 +1001,7 @@ onBeforeUnmount(() => {
                   type="button"
                   variant="blue"
                   size="touch"
-                  class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+                  class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
                   @click="seleccionarTurno(turnoCalculado)"
                 >
                   Ir a {{ ETIQUETA_TURNO[turnoCalculado] }}
@@ -929,7 +1012,7 @@ onBeforeUnmount(() => {
                     type="button"
                     variant="outline"
                     size="touch"
-                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                     :disabled="cargandoListado || seleccionandoTodas"
                     @click="alternarSeleccionVisibles"
                   >
@@ -947,7 +1030,7 @@ onBeforeUnmount(() => {
                     type="button"
                     variant="outline"
                     size="touch"
-                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
                     :disabled="cargandoListado || seleccionandoTodas || todasPendientesSeleccionadas"
                     @click="seleccionarTodasLasPendientes"
                   >
@@ -965,10 +1048,14 @@ onBeforeUnmount(() => {
             </div>
           </header>
 
-          <CargandoIndicador
-            v-if="cargandoCatalogos || cargandoListado"
-            :texto="`Cargando solicitudes de ${ETIQUETA_TURNO[turnoSeleccionado]}…`"
-          />
+          <div
+            ref="contenedorListaRef"
+            class="min-w-0 min-[768px]:min-h-0 min-[768px]:flex-1 min-[768px]:overflow-y-auto min-[768px]:pr-1"
+          >
+            <CargandoIndicador
+              v-if="cargandoCatalogos || cargandoListado"
+              :texto="`Cargando solicitudes de ${ETIQUETA_TURNO[turnoSeleccionado]}…`"
+            />
 
           <div
             v-else-if="errorCatalogos || errorListado"
@@ -982,7 +1069,7 @@ onBeforeUnmount(() => {
               type="button"
               variant="outline"
               size="touch"
-              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
               @click="reintentarTodo"
             >
               Reintentar
@@ -1007,15 +1094,17 @@ onBeforeUnmount(() => {
               type="button"
               variant="outline"
               size="touch"
-              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
               @click="volverAlInicioDeBusqueda"
             >
               Limpiar búsqueda
             </Button>
           </EstadoVacio>
 
-          <template v-else>
-            <ul class="m-0 grid list-none gap-2.5 p-0 min-[1360px]:grid-cols-2">
+          <ul
+            v-else
+            class="m-0 grid list-none gap-2 p-0 min-[1360px]:grid-cols-2"
+          >
               <li
                 v-for="sol in solicitudesPagina"
                 :key="sol.solicitud_id"
@@ -1023,7 +1112,7 @@ onBeforeUnmount(() => {
                 :class="
                   esTurnoOperable && personasSeleccionadas.has(sol.persona.id)
                     ? 'border-[var(--color-ludovica)] bg-[var(--color-niebla-menta)]'
-                    : 'border-[var(--color-plata)] bg-[var(--color-brote)]'
+                    : 'border-[var(--color-plata)] bg-[var(--color-neblina)]/15'
                 "
               >
                 <div class="min-w-0 flex-1">
@@ -1045,7 +1134,15 @@ onBeforeUnmount(() => {
 
                 <div class="flex flex-wrap items-center gap-2">
                   <span
-                    v-if="sol.entregada"
+                    v-if="sol.autorizada === false"
+                    class="inline-flex items-center gap-1.5 rounded-[var(--radius-pills)] border border-[color-mix(in_srgb,var(--color-error)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-error)_14%,var(--color-hueso))] px-3 py-1.5 text-[length:var(--text-body-sm)] font-bold text-[var(--color-error)]"
+                  >
+                    <BanIcon class="size-[18px] shrink-0" aria-hidden="true" />
+                    No autorizada
+                  </span>
+
+                  <span
+                    v-else-if="sol.entregada"
                     class="inline-flex items-center gap-1.5 rounded-[var(--radius-pills)] border border-[color-mix(in_srgb,var(--color-success)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_14%,var(--color-hueso))] px-3 py-1.5 text-[length:var(--text-body-sm)] font-bold text-[var(--color-success)]"
                   >
                     <CircleCheckIcon class="size-[18px] shrink-0" aria-hidden="true" />
@@ -1060,8 +1157,8 @@ onBeforeUnmount(() => {
                     class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] border-[1.5px] font-bold"
                     :class="
                       personasSeleccionadas.has(sol.persona.id)
-                        ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                        : 'border-[color-mix(in_srgb,var(--color-ambar)_80%,#b47b00)] bg-[color-mix(in_srgb,var(--color-ambar)_22%,var(--color-hueso))] text-[#5c3d00] hover:bg-[color-mix(in_srgb,var(--color-ambar)_36%,var(--color-hueso))] dark:border-[var(--color-ambar)]/60 dark:bg-[color-mix(in_srgb,var(--color-ambar)_16%,var(--color-hueso))] dark:text-[var(--color-ambar)] dark:hover:bg-[color-mix(in_srgb,var(--color-ambar)_28%,var(--color-hueso))]'
+                        ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                        : 'border-[color-mix(in_srgb,var(--color-ambar)_80%,#b47b00)] bg-[color-mix(in_srgb,var(--color-ambar)_22%,var(--color-hueso))] text-[var(--color-pino)] hover:bg-[color-mix(in_srgb,var(--color-ambar)_36%,var(--color-hueso))]    '
                     "
                     :aria-pressed="personasSeleccionadas.has(sol.persona.id)"
                     @click="alternarSeleccion(sol)"
@@ -1075,7 +1172,7 @@ onBeforeUnmount(() => {
 
                   <span
                     v-else
-                    class="inline-flex items-center gap-1.5 rounded-[var(--radius-pills)] bg-[var(--color-ambar)] px-3 py-1.5 text-[length:var(--text-body-sm)] font-bold text-[#0a2e2c]"
+                    class="inline-flex items-center gap-1.5 rounded-[var(--radius-pills)] bg-[var(--color-ambar)] px-3 py-1.5 text-[length:var(--text-body-sm)] font-bold text-[var(--color-pino)]"
                   >
                     <ClockIcon class="size-[18px] shrink-0" aria-hidden="true" />
                     Pendiente
@@ -1083,117 +1180,42 @@ onBeforeUnmount(() => {
                 </div>
               </li>
             </ul>
+          </div>
 
-            <nav
-              v-if="totalPaginas > 1"
-              class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-plata)] pt-3"
-              aria-label="Paginación de solicitudes"
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="touch"
-                class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
-                :disabled="pagina <= 1 || cargandoListado"
-                @click="cargarListado(pagina - 1)"
-              >
-                <ChevronLeftIcon aria-hidden="true" />
-                <span>Anterior</span>
-              </Button>
-
-              <span class="text-[length:var(--text-body-sm)] font-semibold text-[var(--color-musgo-gris)] tabular-nums">
-                Página {{ pagina }} de {{ totalPaginas }}
-              </span>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="touch"
-                class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
-                :disabled="pagina >= totalPaginas || cargandoListado"
-                @click="cargarListado(pagina + 1)"
-              >
-                <span>Siguiente</span>
-                <ChevronRightIcon aria-hidden="true" />
-              </Button>
-            </nav>
-          </template>
-        </section>
-
-        <aside
-          v-if="esTurnoOperable && seleccionadasLista.length"
-          class="fixed inset-x-4 bottom-3 z-30 mx-auto grid max-w-[1760px] gap-2.5 rounded-[var(--radius-cards)] border-2 border-[var(--color-ludovica)] bg-[var(--color-hueso)] px-4 py-3 text-[var(--color-tinta)] shadow-[var(--shadow-menu)]"
-          aria-label="Personas seleccionadas para retiro"
-        >
-          <div
-            v-if="seleccionExpandida"
-            id="lista-seleccionadas-kiosco"
-            class="max-h-[36dvh] overflow-y-auto border-b border-[var(--color-plata)] pb-2.5"
+          <nav
+            v-if="totalPaginas > 1 && !errorCatalogos && !errorListado"
+            class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--color-plata)] pt-2.5"
+            aria-label="Paginación de solicitudes"
           >
-            <ul class="m-0 flex list-none flex-wrap gap-1.5 p-0">
-              <li
-                v-for="sol in seleccionadasLista"
-                :key="sol.persona.id"
-                class="inline-flex min-h-8 max-h-10 items-center gap-1 rounded-[var(--radius-pills)] border border-[var(--color-plata)] bg-[var(--color-brote)] py-0.5 pr-1 pl-3 text-[length:var(--text-body-sm)] font-semibold"
-              >
-                <span>{{ sol.persona.apellido }}, {{ sol.persona.nombre }}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  class="-mr-1 -my-0.5 size-12 rounded-full text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]"
-                  :aria-label="`Quitar a ${sol.persona.apellido}, ${sol.persona.nombre} del retiro`"
-                  @click="quitarDeSeleccion(sol.persona.id)"
-                >
-                  <XIcon class="size-[18px]" aria-hidden="true" />
-                </Button>
-              </li>
-            </ul>
-          </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="touch"
+              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
+              :disabled="pagina <= 1 || cargandoListado"
+              @click="cargarListado(pagina - 1)"
+            >
+              <ChevronLeftIcon aria-hidden="true" />
+              <span>Anterior</span>
+            </Button>
 
-          <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex flex-wrap items-center gap-2">
-              <strong class="text-[length:var(--text-body-sm)]">
-                {{ seleccionadasLista.length }} persona{{ seleccionadasLista.length === 1 ? '' : 's' }}
-                para retirar {{ ETIQUETA_TURNO[turnoCalculado] }}
-              </strong>
-              <Button
-                type="button"
-                variant="outline"
-                size="touch"
-                class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] px-3 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
-                :aria-expanded="seleccionExpandida"
-                aria-controls="lista-seleccionadas-kiosco"
-                @click="seleccionExpandida = !seleccionExpandida"
-              >
-                <ChevronDownIcon v-if="seleccionExpandida" class="size-4" aria-hidden="true" />
-                <ChevronUpIcon v-else class="size-4" aria-hidden="true" />
-                <span>{{ seleccionExpandida ? 'Ocultar lista' : 'Ver seleccionadas' }}</span>
-              </Button>
-            </div>
+            <span class="text-[length:var(--text-body-sm)] font-semibold text-[var(--color-musgo-gris)] tabular-nums">
+              Página {{ pagina }} de {{ totalPaginas }}
+            </span>
 
-            <div class="flex flex-wrap gap-2 max-[767px]:w-full max-[767px]:[&>button]:flex-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="touch"
-                class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
-                @click="limpiarSeleccion"
-              >
-                Limpiar selección
-              </Button>
-              <Button
-                type="button"
-                variant="blue"
-                size="touch"
-                class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] text-[length:var(--text-subheading)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
-                @click="irAConfirmarRetiro"
-              >
-                Continuar al retiro
-              </Button>
-            </div>
-          </div>
-        </aside>
+            <Button
+              type="button"
+              variant="outline"
+              size="touch"
+              class="min-w-12 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
+              :disabled="pagina >= totalPaginas || cargandoListado"
+              @click="cargarListado(pagina + 1)"
+            >
+              <span>Siguiente</span>
+              <ChevronRightIcon aria-hidden="true" />
+            </Button>
+          </nav>
+        </section>
       </div>
     </div>
   </section>

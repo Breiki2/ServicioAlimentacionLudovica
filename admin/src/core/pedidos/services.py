@@ -3,7 +3,6 @@
 import logging
 from calendar import monthrange
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -11,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from core.authorizations.services import _iso, _misma_version
 from core.authorizations.validators import validar_version_pedido
 from core.configuracion.services import obtener_configuracion, obtener_elementos_por_pagina
-from core.constants import TIPO_PERSONAL_RESIDENTE
+from core.constants import TIPO_PERSONAL_RESIDENTE, ZONA_HOSPITAL
 from core.database import db
 from core.models import Pedido, ProgramacionPedido, Solicitud
 from core.pedidos import queries
@@ -25,7 +24,6 @@ _LOGGER = logging.getLogger(__name__)
 MAX_FECHAS_PROGRAMACION = 366
 ESTADO_SOLICITUD_REGULAR = False
 ESTADO_SOLICITUD_EXCEPCION = True
-ZONA_HOSPITAL = ZoneInfo("America/Argentina/Buenos_Aires")
 
 
 def _respuesta_error(mensaje, estado, errores=None):

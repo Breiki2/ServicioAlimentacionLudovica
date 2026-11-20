@@ -1,7 +1,7 @@
 """Servicios para registrar retiros multi-comida de forma atomica."""
 
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from core.comidas_autorizadas.queries import bloquear_solicitudes_autorizadas
 from core.configuracion.services import (

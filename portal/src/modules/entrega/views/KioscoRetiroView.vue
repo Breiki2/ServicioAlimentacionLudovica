@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeftIcon, CheckIcon, Trash2Icon, UsersIcon } from '@lucide/vue'
+import { ArrowLeftIcon, CheckIcon, Trash2Icon, UserCheckIcon, UsersIcon } from '@lucide/vue'
 import type { ApiError } from '@/api/http'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,8 @@ import { useKioscoRetiroStore } from '@/stores/kioscoRetiro'
 import {
   ETIQUETA_TURNO,
   formatearErroresConflicto,
+  sanearDni,
+  sanearNombre,
   validarTerceroResponsable,
   type PersonaBasica,
 } from '../kiosco'
@@ -22,7 +24,7 @@ const tipoResponsable = ref<'grupo' | 'tercero'>('grupo')
 const responsableGrupoId = ref<number | null>(
   retiroStore.seleccionadasLista[0]?.persona.id ?? null,
 )
-const filtroResponsable = ref('')
+const filtroLista = ref('')
 
 const terceroDni = ref('')
 const terceroNombre = ref('')
@@ -55,14 +57,23 @@ const resumenSectores = computed(() => {
   return [...conteo.entries()].map(([nombre, cantidad]) => ({ nombre, cantidad }))
 })
 
-const responsablesFiltrados = computed(() => {
-  const termino = filtroResponsable.value.trim().toLowerCase()
+const solicitudesFiltradas = computed(() => {
+  const termino = filtroLista.value.trim().toLowerCase()
   if (!termino) return seleccionadas.value
   return seleccionadas.value.filter((sol) => {
     const nombreCompleto = `${sol.persona.apellido} ${sol.persona.nombre}`.toLowerCase()
-    return nombreCompleto.includes(termino) || String(sol.persona.dni).includes(termino)
+    const sector = sol.sector.nombre.toLowerCase()
+    return (
+      nombreCompleto.includes(termino) ||
+      String(sol.persona.dni).includes(termino) ||
+      sector.includes(termino)
+    )
   })
 })
+
+const responsableActual = computed(
+  () => seleccionadas.value.find((sol) => sol.persona.id === responsableGrupoId.value) ?? null,
+)
 
 watch(
   seleccionadas,
@@ -95,6 +106,33 @@ function volverASeleccion(): void {
 function quitarPersona(personaId: number): void {
   if (enviando.value) return
   retiroStore.quitarPersona(personaId)
+}
+
+function seleccionarResponsable(personaId: number): void {
+  if (enviando.value) return
+  tipoResponsable.value = 'grupo'
+  responsableGrupoId.value = personaId
+}
+
+function escribirTerceroDni(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearDni(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  terceroDni.value = limpio
+}
+
+function escribirTerceroNombre(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearNombre(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  terceroNombre.value = limpio
+}
+
+function escribirTerceroApellido(evento: Event): void {
+  const campo = evento.target as HTMLInputElement
+  const limpio = sanearNombre(campo.value)
+  if (campo.value !== limpio) campo.value = limpio
+  terceroApellido.value = limpio
 }
 
 async function confirmarEntrega(): Promise<void> {
@@ -207,7 +245,7 @@ async function confirmarEntrega(): Promise<void> {
           type="button"
           variant="outline"
           size="touch"
-          class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+          class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
           :disabled="enviando"
           @click="volverASeleccion"
         >
@@ -231,7 +269,7 @@ async function confirmarEntrega(): Promise<void> {
 
     <div class="grid items-start gap-4 min-[960px]:grid-cols-[minmax(0,1.15fr)_minmax(360px,1fr)]">
       <section
-        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)]"
+        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)]  p-4 text-[var(--color-tinta)]"
         aria-labelledby="subtitulo-resumen-retiro"
       >
         <div class="grid gap-2">
@@ -262,11 +300,32 @@ async function confirmarEntrega(): Promise<void> {
           </p>
         </div>
 
-        <ul class="m-0 grid max-h-[58dvh] list-none gap-2 overflow-y-auto pr-1 p-0">
+        <Input
+          v-if="seleccionadas.length > 1"
+          v-model="filtroLista"
+          type="search"
+          autocomplete="off"
+          placeholder="Buscar por apellido, nombre, DNI o sector…"
+          aria-label="Buscar persona en el retiro por apellido, nombre, DNI o sector"
+          class="min-h-12 border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)]"
+          :disabled="enviando"
+        />
+
+        <ul
+          v-if="solicitudesFiltradas.length"
+          class="m-0 grid max-h-[58dvh] list-none gap-2 overflow-y-auto pr-1 p-0"
+        >
           <li
-            v-for="sol in seleccionadas"
+            v-for="sol in solicitudesFiltradas"
             :key="sol.persona.id"
-            class="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--color-plata)] bg-[var(--color-brote)] px-3.5 py-2.5"
+            class="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 transition-colors"
+            :class="
+              seleccionadas.length > 1 &&
+              tipoResponsable === 'grupo' &&
+              responsableGrupoId === sol.persona.id
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-niebla-menta)]'
+                : 'border-[var(--color-plata)] bg-[var(--color-brote)]'
+            "
           >
             <div class="min-w-0 flex-1">
               <strong class="block text-[length:var(--text-body)] text-[var(--color-bosque)]">
@@ -276,15 +335,44 @@ async function confirmarEntrega(): Promise<void> {
                 <span>DNI {{ sol.persona.dni }}</span>
                 <span aria-hidden="true">·</span>
                 <span>{{ sol.sector.nombre }}</span>
+                <span aria-hidden="true">·</span>
+                <span
+                  class="rounded-[var(--radius-pills)] bg-[var(--color-niebla-menta)] px-2.5 py-0.5 text-[length:var(--text-caption)] font-bold text-[var(--color-bosque)]"
+                >
+                  {{ sol.tipo_menu.nombre }}
+                </span>
               </p>
             </div>
 
-            <div class="flex items-center gap-2">
-              <span
-                class="rounded-[var(--radius-pills)] bg-[var(--color-niebla-menta)] px-3 py-1 text-[length:var(--text-body-sm)] font-bold text-[var(--color-bosque)]"
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                v-if="seleccionadas.length > 1"
+                type="button"
+                :variant="
+                  tipoResponsable === 'grupo' && responsableGrupoId === sol.persona.id
+                    ? 'blue'
+                    : 'outline'
+                "
+                size="touch"
+                class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] font-semibold"
+                :class="
+                  tipoResponsable === 'grupo' && responsableGrupoId === sol.persona.id
+                    ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
+                    : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]'
+                "
+                :aria-pressed="tipoResponsable === 'grupo' && responsableGrupoId === sol.persona.id"
+                :disabled="enviando"
+                @click="seleccionarResponsable(sol.persona.id)"
               >
-                {{ sol.tipo_menu.nombre }}
-              </span>
+                <UserCheckIcon class="size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {{
+                    tipoResponsable === 'grupo' && responsableGrupoId === sol.persona.id
+                      ? 'Retira'
+                      : 'Elegir responsable'
+                  }}
+                </span>
+              </Button>
               <Button
                 type="button"
                 variant="ghost"
@@ -299,10 +387,16 @@ async function confirmarEntrega(): Promise<void> {
             </div>
           </li>
         </ul>
+        <p
+          v-else
+          class="m-0 rounded-lg border border-[var(--color-plata)] bg-[var(--color-brote)] px-3.5 py-3 text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)]"
+        >
+          No hay coincidencias con «{{ filtroLista }}».
+        </p>
       </section>
 
       <section
-        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)] dark:border-[#2e4a47] p-4 text-[var(--color-tinta)] min-[960px]:sticky min-[960px]:top-3"
+        class="grid gap-4 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-hueso)]  p-4 text-[var(--color-tinta)] min-[960px]:sticky min-[960px]:top-3"
         aria-labelledby="subtitulo-responsable-retiro"
       >
         <h2
@@ -336,8 +430,8 @@ async function confirmarEntrega(): Promise<void> {
               class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] font-semibold"
               :class="
                 tipoResponsable === 'grupo'
-                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   '
+                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     '
               "
               :aria-pressed="tipoResponsable === 'grupo'"
               :disabled="enviando"
@@ -352,8 +446,8 @@ async function confirmarEntrega(): Promise<void> {
               class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] font-semibold"
               :class="
                 tipoResponsable === 'tercero'
-                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
-                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
+                  ? 'bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   '
+                  : 'border-[var(--color-piedra)] bg-[var(--color-brote)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     '
               "
               :aria-pressed="tipoResponsable === 'tercero'"
               :disabled="enviando"
@@ -363,48 +457,23 @@ async function confirmarEntrega(): Promise<void> {
             </Button>
           </div>
 
-          <div v-if="tipoResponsable === 'grupo'" class="grid gap-2.5">
-            <Input
-              v-if="seleccionadas.length > 6"
-              v-model="filtroResponsable"
-              type="search"
-              autocomplete="off"
-              placeholder="Filtrar responsable por apellido, nombre o DNI…"
-              aria-label="Filtrar responsable por apellido, nombre o DNI"
-              class="min-h-12 border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
-              :disabled="enviando"
-            />
-            <ul
-              v-if="responsablesFiltrados.length"
-              class="m-0 grid max-h-[38dvh] list-none gap-2 overflow-y-auto pr-1 p-0"
-            >
-              <li v-for="sol in responsablesFiltrados" :key="sol.persona.id">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="touch"
-                  class="h-auto min-h-12 w-full justify-between gap-3 rounded-lg border-[1.5px] px-3.5 py-2.5 font-semibold whitespace-normal"
-                  :class="
-                    responsableGrupoId === sol.persona.id
-                      ? 'border-[var(--color-ludovica)] bg-[var(--color-niebla-menta)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[var(--color-ludovica)] dark:bg-[var(--color-niebla-menta)] dark:text-[var(--color-tinta)] dark:hover:bg-[var(--color-niebla-menta)]'
-                      : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]'
-                  "
-                  :aria-pressed="responsableGrupoId === sol.persona.id"
-                  :disabled="enviando"
-                  @click="responsableGrupoId = sol.persona.id"
-                >
-                  <span>{{ sol.persona.apellido }}, {{ sol.persona.nombre }}</span>
-                  <small class="text-[var(--color-musgo-gris)] tabular-nums">
-                    DNI {{ sol.persona.dni }}
-                  </small>
-                </Button>
-              </li>
-            </ul>
-            <p
-              v-else
-              class="m-0 rounded-lg border border-[var(--color-plata)] bg-[var(--color-brote)] px-3 py-2.5 text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)]"
-            >
-              No hay coincidencias con «{{ filtroResponsable }}».
+          <div
+            v-if="tipoResponsable === 'grupo'"
+            class="grid gap-1.5 rounded-lg border border-[var(--color-ludovica)] bg-[var(--color-niebla-menta)] p-3.5"
+          >
+            <template v-if="responsableActual">
+              <p class="m-0 text-[length:var(--text-caption)] font-semibold tracking-wide text-[var(--color-bosque)] uppercase">
+                Responsable seleccionado
+              </p>
+              <strong class="text-[length:var(--text-body)] text-[var(--color-bosque)]">
+                {{ responsableActual.persona.apellido }}, {{ responsableActual.persona.nombre }}
+              </strong>
+              <p class="m-0 text-[length:var(--text-body-sm)] text-[var(--color-musgo-gris)] tabular-nums">
+                DNI {{ responsableActual.persona.dni }} · {{ responsableActual.sector.nombre }}
+              </p>
+            </template>
+            <p class="mt-1 mb-0 text-[length:var(--text-caption)] text-[var(--color-musgo-gris)]">
+              Podés cambiar quién retira desde el listado de solicitudes.
             </p>
           </div>
 
@@ -418,10 +487,11 @@ async function confirmarEntrega(): Promise<void> {
                 inputmode="numeric"
                 maxlength="9"
                 placeholder="Entre 7 y 9 dígitos"
-                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.dni"
                 :aria-describedby="erroresTercero.dni ? 'error-tercero-dni' : undefined"
+                @input="escribirTerceroDni"
               />
               <p
                 v-if="erroresTercero.dni"
@@ -439,10 +509,11 @@ async function confirmarEntrega(): Promise<void> {
                 v-model="terceroNombre"
                 type="text"
                 maxlength="50"
-                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.nombre"
                 :aria-describedby="erroresTercero.nombre ? 'error-tercero-nombre' : undefined"
+                @input="escribirTerceroNombre"
               />
               <p
                 v-if="erroresTercero.nombre"
@@ -460,10 +531,11 @@ async function confirmarEntrega(): Promise<void> {
                 v-model="terceroApellido"
                 type="text"
                 maxlength="50"
-                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)]"
+                class="min-h-[52px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[length:var(--text-subheading)] md:text-[length:var(--text-subheading)] text-[var(--color-tinta)]   "
                 :disabled="enviando"
                 :aria-invalid="!!erroresTercero.apellido"
                 :aria-describedby="erroresTercero.apellido ? 'error-tercero-apellido' : undefined"
+                @input="escribirTerceroApellido"
               />
               <p
                 v-if="erroresTercero.apellido"
@@ -493,7 +565,7 @@ async function confirmarEntrega(): Promise<void> {
             type="button"
             variant="outline"
             size="touch"
-            class="min-w-12 flex-1 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)] dark:border-[#588f88] dark:bg-[#233f3b] dark:text-[var(--color-tinta)] dark:hover:border-[var(--color-menta)] dark:hover:bg-[#2d504b]"
+            class="min-w-12 flex-1 touch-manipulation border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:bg-[var(--color-niebla-menta)]     "
             :disabled="enviando"
             @click="volverASeleccion"
           >
@@ -503,7 +575,7 @@ async function confirmarEntrega(): Promise<void> {
             type="button"
             variant="blue"
             size="touch"
-            class="min-w-12 flex-[2] touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+            class="min-w-12 flex-[2] touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
             :disabled="enviando || !seleccionadas.length"
             @click="confirmarEntrega"
           >

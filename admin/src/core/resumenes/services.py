@@ -9,6 +9,20 @@ from core.pedidos.queries import obtener_sector_activo_de_jefe
 from core.resumenes.queries import consultar_cantidades_comidas, nombres_de_grupos
 
 
+COLUMNAS_RESUMEN = {
+    "pedidas": "Pedidas",
+    "regulares": "Pedidas regulares",
+    "excepciones": "Pedidas por excepción",
+    "sin_condicion": "Pedidas sin condición",
+    "autorizadas": "Autorizadas",
+    "entregadas": "Entregadas",
+    "diferencia": "Diferencia",
+    "diferencia_pedidas_autorizadas": "Pedidas − autorizadas",
+    "diferencia_autorizadas_entregadas": "Autorizadas − entregadas",
+}
+CRITERIOS_FECHA = {"dia", "semana", "mes"}
+
+
 def obtener_resumen_comidas(filtros, usuario, tipo):
     """Limita al Jefe a su sector y compara cantidades totales y agrupadas."""
     filtros = dict(filtros)
@@ -33,19 +47,13 @@ def obtener_resumen_comidas(filtros, usuario, tipo):
     totales = {campo: 0 for campo in campos}
     grupos = {}
     agrupamiento = filtros.get("agrupamiento")
+    criterios = agrupamiento.split(",") if agrupamiento else []
     for fila in consultar_cantidades_comidas(filtros):
         for campo in campos:
             totales[campo] += fila[campo]
-        if agrupamiento is None:
+        if not criterios:
             continue
-        grupo = fila["grupo"]
-        if agrupamiento in ("dia", "semana", "mes"):
-            grupo = date.fromisoformat(str(grupo))
-            if agrupamiento == "semana":
-                grupo -= timedelta(days=grupo.weekday())
-            elif agrupamiento == "mes":
-                grupo = grupo.replace(day=1)
-            grupo = grupo.isoformat()
+        grupo = tuple(_valor_grupo(criterio, fila[criterio]) for criterio in criterios)
         cantidades = grupos.setdefault(
             grupo, {campo: 0 for campo in campos}
         )
@@ -53,40 +61,36 @@ def obtener_resumen_comidas(filtros, usuario, tipo):
             cantidades[campo] += fila[campo]
 
     resultado = _comparar_cantidades(totales, campos)
-    if agrupamiento is not None:
+    if criterios:
         resultado["agrupamiento"] = agrupamiento
-        resultado["grupos"] = [
-            {"grupo": grupo, **_comparar_cantidades(grupos[grupo], campos)}
-            for grupo in sorted(grupos)
-        ]
+        nombres = []
         if tipo in {"reports", "indicators"}:
-            nombres = nombres_de_grupos(agrupamiento, list(grupos))
-            for fila in resultado["grupos"]:
-                grupo = fila["grupo"]
-                fila["etiqueta"] = (
-                    date.fromisoformat(grupo).strftime("%d/%m/%Y")
-                    if agrupamiento in {"dia", "semana", "mes"}
-                    else nombres.get(grupo, f"Grupo {grupo}")
+            nombres = [
+                nombres_de_grupos(criterio, {grupo[i] for grupo in grupos})
+                for i, criterio in enumerate(criterios)
+            ]
+        resultado["grupos"] = []
+        for grupo in sorted(grupos):
+            fila = {
+                "grupo": grupo[0] if len(grupo) == 1 else list(grupo),
+                **_comparar_cantidades(grupos[grupo], campos),
+            }
+            if nombres:
+                fila["etiqueta"] = " - ".join(
+                    date.fromisoformat(valor).strftime("%d/%m/%Y")
+                    if criterio in CRITERIOS_FECHA else catalogo.get(valor, f"Grupo {valor}")
+                    for criterio, valor, catalogo in zip(criterios, grupo, nombres)
                 )
+            resultado["grupos"].append(fila)
     return resultado, 200
 
 
 def generar_csv_resumen(resultado):
     """Exporta los mismos agregados del JSON, protegiendo etiquetas de texto."""
-    campos = [c for c in (
-        "pedidas", "regulares", "excepciones", "sin_condicion",
-        "autorizadas", "entregadas", "diferencia",
-        "diferencia_pedidas_autorizadas", "diferencia_autorizadas_entregadas",
-    ) if c in resultado]
-    titulos = {
-        "regulares": "Pedidas regulares", "excepciones": "Pedidas por excepción",
-        "sin_condicion": "Pedidas sin condición",
-        "diferencia_pedidas_autorizadas": "Pedidas − autorizadas",
-        "diferencia_autorizadas_entregadas": "Autorizadas − entregadas",
-    }
+    campos = [campo for campo in COLUMNAS_RESUMEN if campo in resultado]
     salida = StringIO(newline="")
     escritor = csv.writer(salida)
-    escritor.writerow(["Grupo", *[titulos.get(c, c.capitalize()) for c in campos]])
+    escritor.writerow(["Grupo", *[COLUMNAS_RESUMEN[c] for c in campos]])
     filas = resultado.get("grupos", [{"etiqueta": "Total del período", **resultado}])
     for fila in filas:
         etiqueta = str(fila.get("etiqueta", fila.get("grupo", "")))
@@ -94,6 +98,18 @@ def generar_csv_resumen(resultado):
             etiqueta = "'" + etiqueta
         escritor.writerow([etiqueta, *[fila[c] for c in campos]])
     return salida.getvalue()
+
+
+def _valor_grupo(criterio, valor):
+    """Devuelve el identificador o la fecha de inicio del período agrupado."""
+    if criterio not in CRITERIOS_FECHA:
+        return valor
+    fecha = date.fromisoformat(str(valor))
+    if criterio == "semana":
+        fecha -= timedelta(days=fecha.weekday())
+    elif criterio == "mes":
+        fecha = fecha.replace(day=1)
+    return fecha.isoformat()
 
 
 def _comparar_cantidades(cantidades, campos):

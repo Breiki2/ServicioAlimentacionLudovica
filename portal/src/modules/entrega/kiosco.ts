@@ -29,6 +29,7 @@ export interface SolicitudAutorizada {
   tipo_comida: Opcion
   tipo_menu: Opcion
   persona: PersonaBasica
+  autorizada?: boolean
   entregada: boolean
   fecha_entrega: string | null
 }
@@ -116,6 +117,21 @@ export function calcularTurnoPorHora(
     }
   }
   return anterior
+}
+
+/** Deja solo dígitos: el DNI del kiosco no admite espacios ni otros caracteres. */
+export function sanearDni(valor: string): string {
+  return valor.replace(/\D/g, '')
+}
+
+/** Deja letras (con acentos) y espacios simples: sin números, emojis ni símbolos. */
+export function sanearNombre(valor: string): string {
+  return valor.replace(/[^\p{L}\s]/gu, '').replace(/\s+/g, ' ')
+}
+
+/** Deja letras, dígitos y espacios simples: búsquedas por nombre o DNI. */
+export function sanearBusqueda(valor: string): string {
+  return valor.replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ')
 }
 
 /**

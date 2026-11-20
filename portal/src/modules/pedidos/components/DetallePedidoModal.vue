@@ -4,7 +4,10 @@ function fechaVisible(fecha: string) {
   return dia && mes && anio ? `${dia}/${mes}/${anio}` : fecha
 }
 
-import { ref } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
+import Chip from '@/components/Chip.vue'
+import EstadoPedido from '@/components/EstadoPedido.vue'
+import EtiquetaSolicitud from '@/components/EtiquetaSolicitud.vue'
 import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
@@ -17,7 +20,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 
-defineProps<{
+
+const props = defineProps<{
   abierto: boolean
   cargando: boolean
   error: string
@@ -32,6 +36,25 @@ const emit = defineEmits<{
   (e: 'eliminar', id: number): void
 }>()
 
+function cerrarConEscape(event: KeyboardEvent) {
+  if (event.key === 'Escape' && props.abierto) {
+    event.preventDefault()
+    emit('cerrar')
+  }
+}
+
+watch(() => props.abierto, (abierto) => {
+  if (abierto) {
+    document.addEventListener('keydown', cerrarConEscape, true)
+  } else {
+    document.removeEventListener('keydown', cerrarConEscape, true)
+  }
+}, { immediate: true })
+
+onUnmounted(() => {
+  document.removeEventListener('keydown', cerrarConEscape, true)
+})
+
 const confirmarEliminacion = ref(false)
 </script>
 
@@ -40,7 +63,7 @@ const confirmarEliminacion = ref(false)
     <div class="modal-contenido">
       <header class="modal-header">
         <h3 id="modal-titulo">Detalle del Pedido</h3>
-        <Button variant="outline" size="sm" type="button" @click="emit('cerrar')">Cerrar</Button>
+        <Button variant="red" size="sm" type="button" @click="emit('cerrar')">Cerrar</Button>
       </header>
 
       <div v-if="cargando" class="cargando">Cargando detalle del pedido…</div>
@@ -53,7 +76,7 @@ const confirmarEliminacion = ref(false)
             <div><strong>Período:</strong> {{ pedido.programacion.fecha_inicio }} al {{ pedido.programacion.fecha_fin }}</div>
             <div><strong>Días registrados:</strong> {{ pedido.programacion.total_dias }}</div>
           </template>
-          <div><strong>Estado:</strong> <span class="estado-badge">{{ pedido.estado.nombre }}</span></div>
+          <div class="meta-estado"><strong>Estado:</strong><EstadoPedido :estado="pedido.estado.nombre" /></div>
           <div v-if="pedido.sector"><strong>Sector:</strong> {{ pedido.sector.nombre }}</div>
         </div>
 
@@ -75,7 +98,7 @@ const confirmarEliminacion = ref(false)
 
         <div v-if="pedido.programacion?.periodicidad !== 'diaria' && pedido.programacion?.excluidos?.length" class="excluidos-detalle">
           <strong>Días excluidos:</strong>
-          <span v-for="fecha in pedido.programacion.excluidos" :key="fecha" class="chip chip--excluido">{{ fecha }}</span>
+          <Chip v-for="fecha in pedido.programacion.excluidos" :key="fecha" variant="excluida">{{ fecha }}</Chip>
         </div>
 
         <div v-if="pedido.motivo_rechazo" class="motivo-rechazo" role="alert">
@@ -88,9 +111,9 @@ const confirmarEliminacion = ref(false)
             <h4>Cantidades pedidas</h4>
             <p class="total-destacado">{{ pedido.cantidades_pedidas?.total ?? 0 }}</p>
             <div class="desglose" v-if="pedido.cantidades_pedidas?.por_comida?.length">
-              <span v-for="item in pedido.cantidades_pedidas.por_comida" :key="item.id" class="chip">
+              <Chip v-for="item in pedido.cantidades_pedidas.por_comida" :key="item.id" variant="neutral">
                 {{ item.nombre }}: {{ item.cantidad }}
-              </span>
+              </Chip>
             </div>
           </div>
 
@@ -99,9 +122,9 @@ const confirmarEliminacion = ref(false)
             <template v-if="pedido.cantidades_autorizadas">
               <p class="total-destacado autorizadas">{{ pedido.cantidades_autorizadas.total }}</p>
               <div class="desglose" v-if="pedido.cantidades_autorizadas?.por_comida?.length">
-                <span v-for="item in pedido.cantidades_autorizadas.por_comida" :key="item.id" class="chip chip--aut">
+                <Chip v-for="item in pedido.cantidades_autorizadas.por_comida" :key="item.id" variant="autorizada">
                   {{ item.nombre }}: {{ item.cantidad }}
-                </span>
+                </Chip>
               </div>
             </template>
             <p v-else class="sin-revisar">Aún no revisado por Servicio de Alimentación</p>
@@ -109,35 +132,28 @@ const confirmarEliminacion = ref(false)
         </div>
 
         <div class="solicitudes-listado">
-          <h4>Personas y viandas solicitadas</h4>
+          <h4>Personas y viandas solicitadas <span>({{ (pedido.personas ?? []).length }} solicitudes)</span></h4>
           <div class="tabla-contenedor">
             <table class="tabla">
               <thead>
                 <tr>
-                  <th>Persona</th>
-                  <th>DNI</th>
-                  <th>Comida</th>
-                  <th>Menú</th>
-                  <th>Condición</th>
-                  <th>Autorización</th>
+                  <th scope="col">Persona</th>
+                  <th scope="col">DNI</th>
+                  <th scope="col">Comida</th>
+                  <th scope="col">Menú</th>
+                  <th scope="col">Condición</th>
+                  <th scope="col">Autorización</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="sol in pedido.personas" :key="sol.solicitud_id">
-                  <td>{{ sol.persona.apellido }}, {{ sol.persona.nombre }}</td>
-                  <td>{{ sol.persona.dni }}</td>
-                  <td>{{ sol.comida.nombre }}</td>
-                  <td><span class="chip-menu">{{ sol.tipo_menu.nombre }}</span></td>
-                  <td>
-                    <span class="condicion" :class="sol.clasificacion === 'excepcion' ? 'condicion--excepcion' : 'condicion--regular'">
-                      {{ sol.clasificacion ?? 'Regular' }}
-                    </span>
-                  </td>
-                  <td>
-                    <span v-if="sol.autorizacion" class="badge-aut" :class="sol.autorizacion.autorizada ? 'badge-aut--ok' : 'badge-aut--no'">
-                      {{ sol.autorizacion.autorizada ? 'Autorizada' : 'Rechazada' }}
-                    </span>
-                    <span v-else class="badge-aut badge-aut--pend">Pendiente</span>
+                <tr v-for="sol in pedido.personas ?? []" :key="sol.solicitud_id">
+                  <td data-label="Persona">{{ sol.persona.apellido }}, {{ sol.persona.nombre }}</td>
+                  <td data-label="DNI">{{ sol.persona.dni }}</td>
+                  <td data-label="Comida">{{ sol.comida.nombre }}</td>
+                  <td data-label="Menú"><EtiquetaSolicitud tipo="menu" :texto="sol.tipo_menu.nombre" /></td>
+                  <td data-label="Condición"><EtiquetaSolicitud tipo="condicion" :texto="sol.clasificacion === 'excepcion' ? 'Excepción' : 'Regular'" :estado="sol.clasificacion ?? 'regular'" /></td>
+                  <td data-label="Autorización">
+                    <EtiquetaSolicitud tipo="autorizacion" :texto="sol.autorizacion ? (sol.autorizacion.autorizada ? 'Autorizada' : 'No autorizada') : 'Pendiente'" :estado="sol.autorizacion ? (sol.autorizacion.autorizada ? 'autorizada' : 'rechazada') : 'pendiente'" />
                   </td>
                 </tr>
               </tbody>
@@ -161,18 +177,18 @@ const confirmarEliminacion = ref(false)
       </footer>
 
       <AlertDialog v-model:open="confirmarEliminacion">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar el pedido del {{ pedido ? fechaVisible(pedido.fecha_pedido) : '' }}?</AlertDialogTitle>
-            <AlertDialogDescription>
+        <AlertDialogContent class="text-center">
+          <AlertDialogHeader class="items-center text-center">
+            <AlertDialogTitle class="w-full text-center">¿Eliminar el pedido del {{ pedido ? fechaVisible(pedido.fecha_pedido) : '' }}?</AlertDialogTitle>
+            <AlertDialogDescription class="w-full text-center">
               Se retiran todas sus solicitudes.
               <template v-if="pedido?.programacion_id"> Los demás días de la serie se conservan.</template>
               Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel class="min-h-12">Volver</AlertDialogCancel>
-            <AlertDialogAction class="min-h-12" :disabled="procesando" @click="emit('eliminar', pedido.id)">Eliminar</AlertDialogAction>
+          <AlertDialogFooter class="flex-row flex-wrap justify-center sm:justify-center">
+            <AlertDialogCancel variant="blue" size="touch" class="min-h-12">Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="red" size="touch" class="min-h-12" :disabled="procesando" @click="emit('eliminar', pedido.id)">Eliminar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -190,6 +206,7 @@ const confirmarEliminacion = ref(false)
   place-items: center;
   z-index: 50;
   padding: 16px;
+  overscroll-behavior: contain;
 }
 .modal-contenido {
   background: var(--color-hueso);
@@ -216,6 +233,8 @@ const confirmarEliminacion = ref(false)
   color: var(--color-tinta);
 }
 .cuerpo {
+  flex: 1;
+  min-height: 0;
   padding: 24px;
   overflow-y: auto;
   display: grid;
@@ -231,14 +250,11 @@ const confirmarEliminacion = ref(false)
   border: 1px solid var(--color-plata);
   font-size: var(--text-body-sm);
 }
-.estado-badge {
-  text-transform: capitalize;
-  font-weight: 600;
-}
+.meta-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .motivo-rechazo {
   padding: 14px 18px;
   border-left: 4px solid var(--color-error);
-  background: #fdf2f2;
+  background: var(--color-rocio);
   border-radius: 4px;
   color: var(--color-tinta);
 }
@@ -277,17 +293,6 @@ const confirmarEliminacion = ref(false)
   flex-wrap: wrap;
   gap: 6px;
 }
-.chip {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  background: var(--color-niebla-menta);
-  font-size: 12px;
-  color: var(--color-bosque);
-}
-.chip--aut {
-  background: var(--color-menta-palida);
-  color: var(--color-success);
-}
 .sin-revisar {
   margin: 8px 0 0;
   font-size: var(--text-body-sm);
@@ -301,16 +306,18 @@ const confirmarEliminacion = ref(false)
   gap: 8px;
   color: var(--color-tinta);
 }
-.chip--excluido { background: color-mix(in srgb, var(--color-error) 14%, transparent); color: var(--color-error); }
 .solicitudes-listado h4 {
   margin: 0 0 10px;
   font-size: var(--text-body-sm);
   color: var(--color-tinta);
 }
+.solicitudes-listado h4 span { color: var(--color-musgo-gris); font-weight: 400; }
 .tabla-contenedor {
   border: 1px solid var(--color-plata);
   border-radius: var(--radius-cards);
-  overflow-x: auto;
+  max-height: min(52vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .tabla {
   width: 100%;
@@ -327,36 +334,7 @@ const confirmarEliminacion = ref(false)
   font-weight: 600;
   color: var(--color-tinta);
 }
-.chip-menu {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  background: var(--color-menta-palida);
-  font-size: 11px;
-}
-.condicion {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-.condicion--regular {
-  background: var(--color-rocio);
-  color: var(--color-bosque);
-}
-.condicion--excepcion {
-  background: var(--color-ambar);
-  color: var(--color-pino);
-}
-.badge-aut {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  font-size: 11px;
-  font-weight: 600;
-}
-.badge-aut--ok { background: #dcfce7; color: #166534; }
-.badge-aut--no { background: #fee2e2; color: #991b1b; }
-.badge-aut--pend { background: #f3f4f6; color: #4b5563; }
+.tabla thead { position: sticky; top: 0; z-index: 1; }
 .modal-footer {
   padding: 14px 24px;
   border-top: 1px solid var(--color-plata);
@@ -367,6 +345,10 @@ const confirmarEliminacion = ref(false)
   .resumen-cantidades {
     grid-template-columns: 1fr;
   }
+  .tabla thead { display: none; }
+  .tabla tr { display: grid; gap: 6px; padding: 12px; border-bottom: 1px solid var(--color-plata); }
+  .tabla td { display: flex; gap: 8px; align-items: flex-start; padding: 0; border-bottom: 0; }
+  .tabla td::before { content: attr(data-label) ':'; min-width: 92px; color: var(--color-musgo-gris); font-weight: 600; }
 }
 /* HU-18/19: acciones por día del pedido. */
 .modal-footer { flex-wrap: wrap; align-items: center; gap: 12px; }

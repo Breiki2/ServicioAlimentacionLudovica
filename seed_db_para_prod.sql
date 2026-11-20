@@ -648,9 +648,9 @@ BEGIN
         WHERE NOT EXISTS (SELECT 1 FROM _seed_pedidos_previos pp WHERE pp.sector_id = v_sector_id AND pp.fecha_pedido = d)
     ) THEN
         INSERT INTO public.programaciones_pedidos (
-            periodicidad, fecha_inicio, fecha_fin, sector_id, usuario_id
+            periodicidad, fecha_inicio, fecha_fin, sector_id, usuario_id, fecha_creacion
         ) VALUES (
-            p_periodicidad, p_dias[1], p_dias[array_length(p_dias, 1)], v_sector_id, v_jefe_id
+            p_periodicidad, p_dias[1], p_dias[array_length(p_dias, 1)], v_sector_id, v_jefe_id, clock_timestamp()
         ) RETURNING id INTO v_prog_id;
         v_created := v_created + 1;
     END IF;
@@ -792,6 +792,7 @@ DECLARE
     v_ahora_tz timestamp with time zone := clock_timestamp();
     v_hoy date := CURRENT_DATE;
     v_pedido_id integer;
+    v_sol_hist_id integer;
     v_hora time := localtimestamp::time;
     v_created integer := 0;
 
@@ -1757,10 +1758,10 @@ BEGIN
             v_created := v_created + 1;
             INSERT INTO public.solicitudes (estado, fecha_eliminacion, pedido_id, personal_id, tipo_comida_id, tipo_menu_id)
             VALUES (false, NULL, v_pedido_id, v_p_idx, v_comida_id, v_menu_gen_id)
-            RETURNING id INTO v_aut_ids[1];
+            RETURNING id INTO v_sol_hist_id;
             v_created := v_created + 1;
             INSERT INTO public.autorizaciones (solicitud_id, autorizada, fecha_autorizacion, user_id)
-            VALUES (v_aut_ids[1], true, v_dia_hist + time '06:00:00', (SELECT id FROM public.users WHERE lower(email) = 'alimentacion@hospital.gob.ar' LIMIT 1));
+            VALUES (v_sol_hist_id, true, v_dia_hist + time '06:00:00', (SELECT id FROM public.users WHERE lower(email) = 'alimentacion@hospital.gob.ar' LIMIT 1));
             v_created := v_created + 1;
         END IF;
     END IF;

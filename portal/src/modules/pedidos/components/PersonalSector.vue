@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/http'
+import Chip from '@/components/Chip.vue'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { buscarPersonal, crearPersonal, eliminarPersonal, listarTiposMenu, listarTiposPersonal, modificarPersonal } from '../services/pedidosService'
-import './PersonalSector.css'
+import { sanearBusqueda, sanearDni, sanearNombre } from '@/modules/entrega/kiosco'
 
 interface Opcion { id: number; nombre: string }
 interface Persona {
@@ -278,17 +279,17 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
       <form class="formulario" novalidate @submit.prevent="guardarFicha">
         <div class="campo">
           <Label for="personal-dni">DNI</Label>
-          <Input id="personal-dni" v-model="ficha.dni" class="control" inputmode="numeric" autocomplete="off" maxlength="8" :aria-invalid="!!errores.dni" :aria-describedby="errores.dni ? 'error-dni' : undefined" />
+          <Input id="personal-dni" v-model="ficha.dni" :sanitize="sanearDni" class="control" inputmode="numeric" autocomplete="off" maxlength="8" :aria-invalid="!!errores.dni" :aria-describedby="errores.dni ? 'error-dni' : undefined" />
           <p v-if="errores.dni" id="error-dni" class="error-campo">{{ errores.dni }}</p>
         </div>
         <div class="campo">
           <Label for="personal-nombre">Nombre</Label>
-          <Input id="personal-nombre" v-model="ficha.nombre" class="control" autocomplete="given-name" maxlength="50" :aria-invalid="!!errores.nombre" :aria-describedby="errores.nombre ? 'error-nombre' : undefined" />
+          <Input id="personal-nombre" v-model="ficha.nombre" :sanitize="sanearNombre" class="control" autocomplete="given-name" maxlength="50" :aria-invalid="!!errores.nombre" :aria-describedby="errores.nombre ? 'error-nombre' : undefined" />
           <p v-if="errores.nombre" id="error-nombre" class="error-campo">{{ errores.nombre }}</p>
         </div>
         <div class="campo">
           <Label for="personal-apellido">Apellido</Label>
-          <Input id="personal-apellido" v-model="ficha.apellido" class="control" autocomplete="family-name" maxlength="50" :aria-invalid="!!errores.apellido" :aria-describedby="errores.apellido ? 'error-apellido' : undefined" />
+          <Input id="personal-apellido" v-model="ficha.apellido" :sanitize="sanearNombre" class="control" autocomplete="family-name" maxlength="50" :aria-invalid="!!errores.apellido" :aria-describedby="errores.apellido ? 'error-apellido' : undefined" />
           <p v-if="errores.apellido" id="error-apellido" class="error-campo">{{ errores.apellido }}</p>
         </div>
         <div class="campo">
@@ -316,7 +317,7 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
         <div class="campo busqueda-personal" role="search">
           <Label for="buscar-personal">Buscar por nombre o DNI</Label>
           <div class="busqueda-controles">
-            <Input id="buscar-personal" v-model="busqueda" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" @update:model-value="programarBusqueda" />
+            <Input id="buscar-personal" v-model="busqueda" :sanitize="sanearBusqueda" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" @update:model-value="programarBusqueda" />
             <Button variant="blue" size="touch" class="boton-limpiar" type="button" :disabled="!busqueda" @click="limpiarBusqueda">Limpiar</Button>
           </div>
         </div>
@@ -351,16 +352,16 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
             <div>
               <h4>{{ persona.apellido }}, {{ persona.nombre }}</h4>
               <p>DNI {{ persona.dni }}</p>
-              <span class="tipo-personal" :class="persona.tipo_personal.nombre === 'Residente' ? 'tipo-personal--residente' : 'tipo-personal--fijo'">{{ persona.tipo_personal.nombre }}</span>
+              <div class="chips-persona"><Chip :variant="persona.tipo_personal.nombre === 'Residente' ? 'residente' : 'personal-fijo'">{{ persona.tipo_personal.nombre }}</Chip><Chip class="menu-movil" variant="menu">{{ persona.tipo_menu.nombre }}</Chip></div>
             </div>
           </div>
-          <div class="menu-persona"><span class="etiqueta">Tipo de menú</span><span class="menu">{{ persona.tipo_menu.nombre }}</span></div>
+          <div class="menu-persona"><span class="etiqueta">Tipo de menú</span><Chip variant="menu">{{ persona.tipo_menu.nombre }}</Chip></div>
           <div v-if="persona.tipo_personal.nombre === 'Personal Fijo'" class="acciones-registro" :class="{ 'acciones-registro--confirmando': confirmarRetiroId === persona.id }">
             <div v-if="confirmarRetiroId === persona.id" class="confirmacion" role="group" :aria-label="`Confirmar retiro de ${persona.nombre} ${persona.apellido}`">
               <p>¿Retirar? Se conserva el historial.</p>
               <div class="confirmacion-acciones">
                 <Button variant="red" size="touch" class="boton-confirmar-retiro" type="button" :disabled="retirandoId === persona.id" @click="retirar(persona)">{{ retirandoId === persona.id ? 'Retirando…' : 'Confirmar' }}</Button>
-                <Button variant="red" size="touch" class="boton-cancelar-retiro" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
+                <Button variant="blue" size="touch" class="boton-cancelar-retiro" type="button" :disabled="retirandoId === persona.id" @click="confirmarRetiroId = null">Cancelar</Button>
               </div>
             </div>
             <div v-else class="acciones-persona">
@@ -379,3 +380,117 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
     </section>
   </div>
 </template>
+
+<style scoped>
+.gestion-personal {
+  display: grid;
+  gap: 20px;
+}
+
+.personal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.listado-titulo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(150px, .9fr);
+  align-items: end;
+  gap: 20px;
+}
+
+.personal-header h2 { margin: 0; font-size: var(--text-heading-md); }
+.ayuda { margin: 6px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.ceja { margin: 0 0 6px; color: var(--color-musgo-gris); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+
+.panel {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+  border: 1px solid var(--color-plata);
+  border-radius: var(--radius-cards);
+  background: var(--color-hueso);
+}
+
+.listado h3, .formulario-panel h3 { margin: 0; font-size: var(--text-heading-sm); }
+.control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
+.formulario { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.campo { display: grid; align-content: start; gap: 8px; min-width: 0; }
+.busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.boton-limpiar { padding-inline: 10px; }
+.error-campo, .error-general { margin: 0; color: var(--color-error); font-size: var(--text-body-sm); }
+.error-general { grid-column: 1 / -1; }
+.acciones-formulario { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
+.personas { display: grid; gap: 10px; }
+
+.persona {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-plata);
+  border-radius: var(--radius-cards);
+  background: var(--color-brote);
+}
+
+.identidad { display: flex; align-items: center; justify-self: start; gap: 14px; min-width: 0; }
+.iniciales { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: #b2d9d1; color: #123e38; font-weight: 700; text-transform: uppercase; }
+.identidad h4 { margin: 0; color: var(--color-tinta); font-size: 16px; letter-spacing: 0; }
+.identidad p { margin: 4px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+:global(:root[data-theme='dark']) .iniciales, :global(.dark) .iniciales { background: #28554e; color: #d0f0e8; }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .iniciales { background: #28554e; color: #d0f0e8; }
+}
+.solo-consulta { display: inline-block; justify-self: center; color: var(--color-musgo-gris); font-size: var(--text-body-sm); text-align: center; }
+.menu-persona { display: grid; justify-items: center; gap: 5px; text-align: center; }
+.etiqueta { color: var(--color-musgo-gris); font-size: var(--text-caption); }
+.acciones-persona { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.acciones-registro { min-width: 0; justify-self: stretch; }
+.acciones-persona button, .confirmacion button, .paginacion button { min-height: 44px; }
+
+.confirmacion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-cards);
+  background: var(--color-brote);
+  text-align: right;
+}
+
+.confirmacion p { margin: 0; }
+.confirmacion-acciones { display: flex; flex-wrap: nowrap; gap: 4px; }
+.boton-confirmar-retiro, .boton-cancelar-retiro { padding-inline: 8px; font-size: var(--text-caption); }
+.actualizando { margin: 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
+.paginacion { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding-top: 12px; }
+.aviso { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.error { color: var(--color-error); }
+.mensaje-exito { margin: 0; color: var(--color-success); }
+.error-operacion { margin: 0; color: var(--color-error); }
+.filtro-tipo { width: 100%; max-width: 180px; justify-self: end; }
+.listado-titulo > div:first-child { min-width: 0; }
+.chips-persona { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; }
+.menu-movil { display: none; }
+
+@media (max-width: 767px) {
+  .personal-header { align-items: stretch; flex-direction: column; }
+  .personal-header > button { width: 100%; }
+  .listado-titulo { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .filtro-tipo { max-width: none; }
+  .panel { padding: 18px; }
+  .formulario { grid-template-columns: 1fr; }
+  .acciones-formulario { display: grid; grid-template-columns: 1fr 1fr; }
+  .acciones-formulario button { min-height: 48px; }
+  .persona { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .confirmacion { grid-template-columns: minmax(0, 1fr) auto; }
+  .confirmacion p { font-size: var(--text-caption); }
+  .boton-confirmar-retiro, .boton-cancelar-retiro { padding-inline: 6px; font-size: 11px; }
+  .menu-persona { display: none; }
+  .menu-movil { display: inline-flex; }
+  .acciones-persona > button { flex: 1; min-height: 48px; }
+}
+</style>

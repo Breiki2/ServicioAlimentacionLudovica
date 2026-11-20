@@ -1,8 +1,10 @@
 """Serializadores de respuestas de autorizacion."""
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 
 from core.authorizations import queries
+from core.authorizations.horarios import comidas_en_servicio
+from core.constants import ZONA_HOSPITAL
 
 
 def _ultima_autorizacion(actual, autorizacion):
@@ -21,6 +23,10 @@ def serializar_detalle_autorizacion(pedido_id):
     """Construye el detalle de todas las comidas de un pedido."""
     datos_pedido = queries.obtener_datos_generales_pedido(pedido_id)
     pedido, sector, estado = datos_pedido
+    bloqueadas = (
+        comidas_en_servicio(pedido.fecha_pedido)
+        if estado.nombre.strip().casefold() == "autorizado" else set()
+    )
     solicitudes_por_id = {}
     for solicitud, persona, tipo_menu, tipo_comida, autorizacion in queries.obtener_detalle_para_autorizacion(pedido_id):
         detalle = solicitudes_por_id.setdefault(solicitud.id, {
@@ -30,6 +36,7 @@ def serializar_detalle_autorizacion(pedido_id):
             "tipo_comida": {"id": tipo_comida.id, "nombre": tipo_comida.nombre},
             "condicion": None if solicitud.estado is None else ("excepcion" if solicitud.estado else "regular"),
             "entregada": solicitud.entrega_id is not None,
+            "correccion_bloqueada": tipo_comida.nombre.strip().casefold() in bloqueadas,
             "autorizacion": None,
         })
         detalle["autorizacion"] = _ultima_autorizacion(detalle["autorizacion"], autorizacion)
@@ -64,7 +71,7 @@ def serializar_detalle_autorizacion(pedido_id):
         "fecha_pedido": pedido.fecha_pedido.isoformat(),
         # Versión del pedido: el portal la reenvía al autorizar para detectar cambios.
         "fecha_modificacion": pedido.fecha_modificacion.isoformat() if pedido.fecha_modificacion else None,
-        "solo_lectura": pedido.fecha_pedido < date.today(),
+        "solo_lectura": pedido.fecha_pedido < datetime.now(ZONA_HOSPITAL).date(),
         "tiene_entregas": any(solicitud["entregada"] for solicitud in solicitudes),
         "sector": {"id": sector.id, "nombre": sector.nombre},
         "tipo_comida": primera_comida,
@@ -124,7 +131,7 @@ def serializar_listado_autorizaciones(pedidos, resumenes, fechas, pagina, por_pa
         menu["pendientes"] += (pedidas or 0) - (revisadas or 0)
 
     pedidos_json = []
-    for pedido, sector, estado in pedidos:
+    for pedido, sector, estado, nombre, apellido, dni in pedidos:
         resumen = resumen_por_pedido.get(pedido.id, _resumen_vacio())
         comidas = [
             {"id": item["id"], "nombre": item["nombre"], "cantidad": item["cantidad"]}
@@ -155,6 +162,7 @@ def serializar_listado_autorizaciones(pedidos, resumenes, fechas, pagina, por_pa
             "tipo_comida": primera,
             "comidas": comidas,
             "estado": {"id": estado.id, "nombre": estado.nombre},
+            "persona_referencia": {"nombre": nombre, "apellido": apellido, "dni": dni},
             "cantidades_pedidas": {
                 "total": resumen["pedidas"],
                 "regulares": resumen["regulares"],

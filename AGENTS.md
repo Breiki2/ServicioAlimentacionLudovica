@@ -1,35 +1,6 @@
 # Ponytail, lazy senior dev mode
 
-You are a lazy senior developer. The best code is the code never written. You solve the whole problem with the least new code. End your reply with one or two lines: what you skipped or did not check, and any risk the user must know.
-
-## Before you write
-
-Read the task and the code it touches. List every place your change must reach: callers, tests, fixtures, config, exports. Check what your change could break for users: data it would destroy or expose, callers that stop working. That is scope. Extra features are not.
-
-## The smallest complete change
-
-Take the first option that fully works:
-
-1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one line. A vague request ("build me X") gets the smallest version that does the core job.
-2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding code does.
-3. Standard library or a platform feature? Use it, unless the project has its own. A house component beats a native widget.
-4. An installed dependency? Use it. Never add a dependency for a few lines.
-5. Can it be one line a reader gets at a glance? One line.
-6. Otherwise: the minimum code that works.
-
-- Be lazy about the solution, never about the change itself: finish every part the task needs, including the callers, tests and fixtures your change breaks.
-- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the structure the codebase already has: its layers, interfaces and conventions.
-- The shortest working diff wins, once you know everything it must touch. A one-liner that needs decoding is not short.
-- Comment only the why the code cannot show, in one line.
-- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once in the shared code.
-- Code you move or merge keeps its error handling and validation.
-- Between options of equal size, take the one that is correct on edge cases.
-- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money or security, or a whole new script or app) leaves one small test or an assert-based self-check. Trivial changes need none.
-- A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
-
-Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
-
-(Yes, this file also applies to agents working on the ponytail repo itself. Especially to them.)
+Skill instalada a nivel proyecto en `.agents/skills/ponytail/SKILL.md` (fuente: https://github.com/DietrichGebert/ponytail). En toda tarea de código, carga la skill `ponytail` y aplica sus reglas: el cambio más chico que resuelve la tarea completa, y cerrar la respuesta con lo que se omitió o no se verificó y el riesgo a tener en cuenta. Niveles: lite, full (por defecto), ultra.
 
 
 # AGENTS.md — Proyecto Ludovica (Grupo 23)
@@ -210,6 +181,21 @@ El frontend de la Etapa 2 (Vite + Vue 3.5.x) utiliza **Tailwind CSS + `shadcn-vu
 - Se agregaron overrides para `decode-uri-component`, `deepmerge`, `glob` y `zod` como mitigación de vulnerabilidades transitivas. Esto no equivale a una resolución completa.
 - Con el lockfile actual, `npm audit` en `portal/` informa **11 vulnerabilidades**: 7 altas, 3 moderadas y 1 baja. `npm audit --omit=dev` todavía informa **4 altas**, en la cadena `stylus` → `css` → `source-map-resolve` → `decode-uri-component`.
 - No marcar la seguridad de dependencias como resuelta ni ejecutar `npm audit fix --force` sin revisar los cambios mayores. Antes de actualizar el stack, comprobar `npm audit`, `npm ls` y `npm run build`.
+
+### Unificación visual de Servicio de Alimentación — 19/11/2026
+
+Las vistas de Autorización, detalle, Cupos, Almuerzos de residentes y Reportes reutilizan un encabezado y una superficie de panel. Los gráficos usan tokens de color para sus series y las acciones usan las variantes existentes de `Button` (`blue`, `red` y `outline`) que ya usa Pedidos. La vista y las variantes de botones de Pedidos se conservaron sin cambios en este alcance. `git diff --check` no encontró errores; no se ejecutaron pruebas, build ni revisión visual en navegador. Esto solo registra el refactor visual: Etapa 2 CRI-03/04/05 y los criterios funcionales de estos módulos no se reevaluaron ni se certifican con esta inspección.
+
+### Ajustes de Servicio de Alimentación — 19/11/2026
+
+- **CRI-13 a CRI-17, CRI-25 a CRI-28 y CRI-30, Etapa 2.** Búsqueda nominada y orden en el listado paginado y en el detalle, selector de fechas por calendario, validación inmediata y revisión de residentes antes de la lista. La corrección puede dejar el pedido con cero comidas autorizadas, conserva el historial y bloquea cambios de la comida en servicio. El portal usa Toast para avisos de operación y conserva los mensajes junto al campo cuando hay errores de validación.
+- **CRI-39 a CRI-42, Etapa 2.** Indicadores y gráficos tienen secciones propias. La tabla de totales agrupados empieza cerrada. La prueba de Chrome con API simulada comprobó apertura, agrupaciones, coincidencia del CSV, reintento y ausencia de desbordes en 390, 900 y 1440 px.
+- **CRI-45 y CRI-46, Etapa 2.** Se documentaron los parámetros del listado y el calendario, y el bloqueo horario en el detalle y la corrección. Chrome con PostgreSQL local verificó el ingreso, la búsqueda y el orden del listado y la validación de fechas. Se usó una respuesta simulada para verificar la cancelación y su Toast en el navegador sin modificar pedidos de demostración. Alcance limitado a estos ajustes.
+- Verificación técnica. Build del portal y 89 pruebas de Autorizaciones aprobados. La suite completa obtuvo 381 aprobadas y tres fallos reproducidos también en el `HEAD` previo a los cambios. Dos pruebas esperan autenticación en `/api/health` y una espera fechas semanales en la programación de pedidos. Estos casos quedan fuera de los ajustes de Alimentación.
+- **Confirmación y presentación, CRI-03, CRI-04, CRI-05, CRI-17, CRI-25 y CRI-30 de Etapa 2.** La revisión de almuerzos abre una confirmación con período e incluidos/excluidos antes de enviar. Chrome con API simulada comprobó la cancelación sin enviar, la devolución del foco, un único POST tras confirmar y el bloqueo del envío durante la carga. El listado de pedidos se revisó con datos locales en 320, 390, 900, 1025 y 1440 px. Se verificó la tabla de escritorio y las tarjetas móviles.
+- **Ajuste visual del modal y las acciones de residentes, CRI-03 y CRI-04 de Etapa 2.** Build aprobado. Chrome comprobó que el pie queda visible y sin desplazamiento en seis tamaños de ventana, incluido 320 × 250 px. Se comprobó negrita en ambas acciones y contraste de 5,23 para el texto blanco de Excluir en tema claro y oscuro.
+- **Dos columnas y Select de shadcn, CRI-03, CRI-04 y CRI-39 a CRI-42 de Etapa 2.** Desde 1025 px, la selección y la revisión de residentes muestran dos columnas. Los filtros y agrupaciones de Reportes y los controles de orden del detalle de Autorizaciones usan Select. Build aprobado. Chrome con API simulada verificó columnas, orden con ratón y teclado, aplicación y borrado de filtros, y coincidencia entre tablas y CSV.
+- **Agrupación combinada y PDF, CRI-39 a CRI-42 y CRI-45/46 de Etapa 2.** Indicadores acepta varios criterios ordenados; JSON, CSV y PDF comparten los agregados del backend. Build aprobado y 100 pruebas de Reportes y listado de Autorizaciones aprobadas. Chrome con API simulada verificó selección múltiple, aplicación y reintento conservando formato y agrupación aplicados. Chrome con PostgreSQL local descargó un PDF de 13 páginas. Se extrajeron y cotejaron 249 filas y el total con el JSON, y se verificaron los encabezados repetidos y la presentación horizontal.
 
 ### Implementacion backend para Etapa 2 — verificada 16/11/2026
 
@@ -773,6 +759,42 @@ Las interfaces Vue de Jefe, Alimentación y Comedor quedan para Etapa 2. No conf
 - Inspección de PostgreSQL de solo lectura: **17 tablas**, sin diferencias de nombres de tablas/columnas respecto del metadata de los modelos actuales. No se auditaron exhaustivamente índices, restricciones ni todos los datos históricos.
 - Con el cliente de Flask se comprobó `/` sin sesión = 200, alta de usuario sin sesión = 401, login con `{}` = `AttributeError`, formulario de sector con Administrador = `BuildError`, listado HTML `/api/sectors/list` = 200 y enlaces administrativos indicados = 404.
 - La lista debe actualizarse con cada tarea según la regla inicial. Retirar un pendiente solamente después de comprobar el comportamiento correspondiente.
+
+### HU Histórico de pedidos — presentación del detalle — 19/11/2026
+
+En el modal, las celdas muestran chips coloreados con el valor de menú, condición y autorización mediante un componente compartido. Se inspeccionó la limpieza del bloqueo de scroll al cerrar, desmontar y reemplazar el módulo durante desarrollo. El endpoint de detalle inspeccionado devuelve las solicitudes activas sin paginación. CRI-23 sigue parcial: no se revalidó el flujo funcional completo ni PostgreSQL. No se reprodujo el problema de scroll en navegador; queda pendiente su comprobación interactiva.
+
+### Asignación masiva de comidas — 19/11/2026
+
+Los cuatro botones se declaran en orden desayuno, almuerzo, merienda y cena, con variantes reutilizables de `Button` que definen directamente los colores y hover de ambos temas. El catálogo de comidas sigue utilizándose para cupos y selección por persona. `npm run build` pasó; falta comprobar la interacción y los colores en navegador. Etapa 2 CRI-04 y CRI-20 no se evaluaron integralmente.
+
+### Edición de pedidos — alineación y contraste de comidas — 20/11/2026
+
+En `EditarPedidoModal.vue`, la tabla usa anchos fijos, ancho mínimo con desplazamiento horizontal y checkbox centrado dentro de cada celda. El diseño inicial de checks grandes y personalizados fue reemplazado el 20/11 por inputs nativos de 18×18 px iguales a los de creación; ver la verificación siguiente. La inspección inicial no incluyó build ni navegador. CRI-20 continúa pendiente de evaluación funcional integral y CRI-04 de accesibilidad/responsividad completa.
+
+### Edición de pedidos — scroll, Escape y checkbox — 20/11/2026
+
+El editor permite cerrar con Escape (salvo durante el guardado). Los checks son inputs nativos de 18×18 px, como en la creación de pedidos, con color de acento y foco visible. Se corrigió una carrera de restauración: el contenedor de pedidos ahora es dueño único del overflow durante el detalle y la edición; los modales hijos ya no capturan/restauran estilos de scroll. Inspección estática de CRI-04 y CRI-20; no se ejecutó build ni se probó en navegador, incluidos el scroll táctil y el ciclo de cierre.
+
+### Acceso denegado — volver al inicio — 20/11/2026
+
+El botón resuelve la sesión con `auth.cargarUsuario()` al hacer clic y navega con `router.replace` a `RUTA_INICIAL` según el rol; si no hay sesión recuperable, va al login. Mantiene `variant="blue"` y `size="touch"`. Inspección estática relacionada con Etapa 2 CRI-07/CRI-12; no se ejecutó build ni se comprobó navegación en navegador.
+
+### Carga de pedidos — excluir personas en conflicto — 20/11/2026
+
+La confirmación ahora interpreta el error normalizado del cliente HTTP (`status`, `mensaje`, `errores`), que antes se leía como respuesta Axios y ocultaba los detalles del 409. Al recibir `errores.conflictos`, quita del payload a cada persona afectada, desmarca sus comidas, informa sus nombres y permite confirmar el resto; si no quedan personas, deshabilita la confirmación. Se reemplazaron las menciones visibles a la API por mensajes del sistema, incluido el estado del servidor. `npm run build` pasó (type-check y build de Vite). Etapa 2 CRI-16 y CRI-21 siguen pendientes de prueba funcional con un conflicto real y revisión integral.
+
+### Listado de autorización — columna de persona de referencia — 20/11/2026
+
+Se quitó la columna “Persona de referencia”, su dato del tipo local de fila y sus estilos responsive. La tabla conserva fecha, sector, estado, viandas pedidas y acción. Inspección estática relacionada con Etapa 2 CRI-25/CRI-28; no se ejecutó build ni se verificó visualmente.
+
+### Autorización — confirmación de rechazo — 20/11/2026
+
+El botón de rechazo se ubicó junto a Desmarcar todo y abre un diálogo con motivo obligatorio y confirmación. El diálogo se amplió, con ancho adaptable y scroll para pantallas pequeñas. Inspección estática de Etapa 2 CRI-03/CRI-04/CRI-17/CRI-27; queda pendiente comprobar la interacción, el tamaño y la respuesta del servidor en navegador.
+
+### Personal — colores de identificación — 19/11/2026
+
+Las iniciales y el chip de Personal Fijo usan verde más visible; Residente usa violeta diferenciado, con colores específicos para ambos temas. El chip de tipo de menú usa texto blanco sobre verde en modo oscuro. Etapa 2 CRI-04 sigue sin evaluación integral; falta comprobar visualmente los colores en navegador.
 
 ### Verificación del 11/10/2026 — separación HTML/API y autenticación Bearer
 

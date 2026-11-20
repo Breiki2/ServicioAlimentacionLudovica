@@ -1,11 +1,12 @@
 """Servicios de autorización y rechazo de pedidos."""
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import func
 
 from core.authorizations import queries
+from core.authorizations.horarios import comidas_en_servicio
 from core.authorizations.serializers import (
     serializar_detalle_autorizacion,
     serializar_listado_autorizaciones,
@@ -16,6 +17,7 @@ from core.authorizations.validators import (
     validar_version_pedido,
 )
 from core.configuracion.services import obtener_elementos_por_pagina
+from core.constants import ZONA_HOSPITAL
 from core.database import db
 from core.models import Autorizacion
 
@@ -31,7 +33,7 @@ def listar_pedidos_autorizacion(filtros, pagina):
         pagina,
         por_pagina,
     )
-    pedido_ids = [pedido.id for pedido, _, _ in pedidos]
+    pedido_ids = [fila[0].id for fila in pedidos]
     resumenes = queries.resumir_solicitudes_por_pedido(pedido_ids)
     fechas = queries.listar_fechas_con_pedidos(filtros)
     resultado = serializar_listado_autorizaciones(
@@ -41,7 +43,7 @@ def listar_pedidos_autorizacion(filtros, pagina):
         pagina,
         por_pagina,
         total,
-        date.today(),
+        datetime.now(ZONA_HOSPITAL).date(),
     )
     return resultado, 200
 
@@ -63,7 +65,7 @@ def listar_fechas_autorizacion(filtros):
         )
         dia[claves[estado]] += cantidad
     return {
-        "hoy": date.today().isoformat(),
+        "hoy": datetime.now(ZONA_HOSPITAL).date().isoformat(),
         "fechas": [
             {"fecha": fecha.isoformat(), **cantidades}
             for fecha, cantidades in sorted(dias.items())
@@ -92,7 +94,7 @@ def rechazar_pedido(request_id, datos, usuario):
         return {"error": "El pedido ya fue rechazado."}, 409
     if estado_actual != "confirmado":
         return {"error": "Solo se pueden rechazar pedidos confirmados."}, 409
-    if pedido.fecha_pedido < date.today():
+    if pedido.fecha_pedido < datetime.now(ZONA_HOSPITAL).date():
         return {
             "error": "No se pueden rechazar pedidos de días anteriores."
         }, 409
@@ -175,7 +177,8 @@ def autorizar_pedido(request_id, datos, usuario):
     """Autoriza un pedido confirmado o corrige uno ya autorizado.
 
     La corrección se permite para la fecha actual o futura mientras ninguna
-    comida se haya entregado. Solo se registran las decisiones que cambian:
+    comida se haya entregado ni esté en servicio la comida que se modifica.
+    Solo se registran las decisiones que cambian:
     las anteriores quedan como historial (estado anterior, usuario y fecha).
     """
     pedido = queries.obtener_pedido_activo(request_id, bloquear=True)
@@ -187,7 +190,7 @@ def autorizar_pedido(request_id, datos, usuario):
         return {"error": "Un pedido rechazado no puede autorizarse."}, 409
     if estado_actual not in {"confirmado", "autorizado"}:
         return {"error": "Solo se pueden autorizar pedidos confirmados."}, 409
-    if pedido.fecha_pedido < date.today():
+    if pedido.fecha_pedido < datetime.now(ZONA_HOSPITAL).date():
         return {
             "error": "No se pueden autorizar ni corregir pedidos de días anteriores."
         }, 409
@@ -200,7 +203,9 @@ def autorizar_pedido(request_id, datos, usuario):
             "error": "No se puede corregir: el pedido ya tiene comidas entregadas."
         }, 409
 
-    decisiones, errores = validar_decisiones_autorizacion(datos)
+    decisiones, errores = validar_decisiones_autorizacion(
+        datos, permitir_sin_autorizadas=corrigiendo
+    )
     version, errores_version = validar_version_pedido(datos)
     errores.update(errores_version)
     if errores:
@@ -248,13 +253,25 @@ def autorizar_pedido(request_id, datos, usuario):
             for decision in decisiones
         }
         anteriores = queries.ultimas_decisiones(pedido.id)
+        bloqueadas = comidas_en_servicio(pedido.fecha_pedido) if corrigiendo else set()
+        cambios = []
         for solicitud in solicitudes:
-            if anteriores.get(solicitud.id) == decisiones_por_id[solicitud.id]:
-                continue  # Sin cambios: no se duplica la decisión vigente.
+            nueva = decisiones_por_id[solicitud.id]
+            anterior = anteriores.get(solicitud.id)
+            if anterior == nueva:
+                continue
+            if bloqueadas and solicitud.tipo_comida.nombre.strip().casefold() in bloqueadas:
+                if anterior is None and not nueva:
+                    continue
+                return {
+                    "error": "No se puede corregir una comida cuya franja horaria está en curso.",
+                }, 409
+            cambios.append((solicitud.id, nueva))
+        for solicitud_id, autorizada in cambios:
             db.session.add(
                 Autorizacion(
-                    solicitud_id=solicitud.id,
-                    autorizada=decisiones_por_id[solicitud.id],
+                    solicitud_id=solicitud_id,
+                    autorizada=autorizada,
                     fecha_autorizacion=fecha_autorizacion,
                     user_id=usuario.id,
                 )

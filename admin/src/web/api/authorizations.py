@@ -10,7 +10,7 @@ from core.authorizations.services import (
     rechazar_pedido,
 )
 from core.authorizations.validators import (
-    validar_filtros_listado_autorizacion,
+    validar_filtros_pedidos_autorizacion,
     validar_filtros_fechas_autorizacion,
 )
 from core.constants import ROL_SERVICIO_ALIMENTACION
@@ -29,7 +29,7 @@ authorization_dates_bp = Blueprint(
 @roles_required(ROL_SERVICIO_ALIMENTACION)
 def list_authorizations():
     """Lista pedidos visibles para el Servicio de Alimentación."""
-    filtros, errores = validar_filtros_listado_autorizacion(request.args)
+    filtros, errores = validar_filtros_pedidos_autorizacion(request.args)
     if errores:
         return (
             jsonify({"error": "Filtros inválidos.", "errores": errores}),

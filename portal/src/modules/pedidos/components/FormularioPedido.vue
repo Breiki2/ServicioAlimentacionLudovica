@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import Chip from '@/components/Chip.vue'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
+import type { ApiError } from '@/api/http'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { buscarPersonal, crearPedido, listarCupos, listarTiposComida } from '../services/pedidosService'
+import { buscarPersonal, crearPedido, listarCupos, listarTiposComida, listarTiposPersonal } from '../services/pedidosService'
+import { sanearBusqueda } from '@/modules/entrega/kiosco'
 import { useConfigStore } from '@/stores/config'
 import { useToast } from '@/composables/useToast'
 
@@ -24,6 +27,11 @@ interface CupoInfo {
   tipo_comida: Opcion
   cantidad: number
 }
+interface ConflictoPersona {
+  person_id: number
+  fecha?: string
+  comida?: string
+}
 
 const emit = defineEmits<{
   (e: 'cancelar'): void
@@ -36,11 +44,16 @@ const toast = useToast()
 // Catálogos y datos
 const personas = ref<Persona[]>([])
 const comidas = ref<Opcion[]>([])
+const tipoPersonalFijoId = ref<number | null>(null)
+const tipoResidenteId = ref<number | null>(null)
+const filtroTipoPersonal = ref('todos')
+const ordenComidas = ['desayuno', 'almuerzo', 'merienda', 'cena']
 const cupos = ref<Record<number, number>>({})
 const cargando = ref(true)
 const guardando = ref(false)
 const errorGeneral = ref('')
 const fechasEnConflicto = ref<string[]>([])
+const personasExcluidas = ref<Array<{ id: number; nombre: string }>>([])
 const paso = ref<'edicion' | 'revision' | 'resultado'>('edicion')
 const payloadPendiente = ref<any | null>(null)
 const resultadoCreacion = ref<any | null>(null)
@@ -57,8 +70,9 @@ const excluidos = ref<string[]>([])
 // Selección de comensales y viandas: Map<person_id, Set<comida_nombre_lower>>
 const seleccion = ref<Record<number, Record<string, boolean>>>({})
 const busquedaPersonal = ref('')
-const mostrarResidentes = ref(false)
-const personasDelTipo = computed(() => personas.value.filter((p) => (p.tipo_personal.nombre.trim().toLocaleLowerCase() === 'residente') === mostrarResidentes.value))
+const personasDelTipo = computed(() => filtroTipoPersonal.value === 'todos'
+  ? personas.value
+  : personas.value.filter((p) => String(p.tipo_personal.id) === filtroTipoPersonal.value))
 const comidaAsignadaATodos = (nombre: string) => personasDelTipo.value.length > 0 && personasDelTipo.value.every((p) => seleccion.value[p.id]?.[nombre.toLowerCase()])
 
 const personasFiltradas = computed(() => {
@@ -107,14 +121,20 @@ async function cargarDatos() {
   cargando.value = true
   errorGeneral.value = ''
   try {
-    const [persResp, comidasResp, cuposResp] = await Promise.all([
+    const [persResp, comidasResp, cuposResp, tiposPersonalResp] = await Promise.all([
       buscarPersonal({ estado: 'activo', page: 1 }),
       listarTiposComida(),
       listarCupos(),
+      listarTiposPersonal(),
     ])
+    const tipos = tiposPersonalResp.data ?? []
+    tipoPersonalFijoId.value = tipos.find((tipo: Opcion) => tipo.nombre.trim().toLocaleLowerCase('es') === 'personal fijo')?.id ?? null
+    tipoResidenteId.value = tipos.find((tipo: Opcion) => tipo.nombre.trim().toLocaleLowerCase('es') === 'residente')?.id ?? null
     const restantes = await Promise.all(Array.from({ length: Math.max(0, persResp.data.paginacion.total_paginas - 1) }, (_, i) => buscarPersonal({ estado: 'activo', page: i + 2 })))
     personas.value = [...(persResp.data.personnel ?? []), ...restantes.flatMap((respuesta) => respuesta.data.personnel ?? [])]
-    comidas.value = comidasResp.data ?? []
+    comidas.value = [...(comidasResp.data ?? [])].sort((a, b) =>
+      ordenComidas.indexOf(a.nombre.trim().toLocaleLowerCase('es')) - ordenComidas.indexOf(b.nombre.trim().toLocaleLowerCase('es')),
+    )
 
     // Inicializar mapa de cupos
     const cuposData = cuposResp.data.cupos ?? []
@@ -249,6 +269,7 @@ function fechaSuperaCorte(fechaStr: string): boolean {
 async function enviarPedido() {
   errorGeneral.value = ''
   fechasEnConflicto.value = []
+  personasExcluidas.value = []
 
   // Validar fechas
   if (periodicidad.value === 'diaria') {
@@ -324,17 +345,38 @@ async function confirmarPedido() {
     resultadoCreacion.value = respuesta.data
     paso.value = 'resultado'
     toast.exito('Pedido registrado correctamente.')
-  } catch (error: any) {
-    const data = error.response?.data
-    if (error.response?.status === 409 && data?.errores?.fechas) {
-      fechasEnConflicto.value = data.errores.fechas
+  } catch (error) {
+    const resultado = error as ApiError
+    if (resultado.status === 409 && Array.isArray(resultado.errores?.fechas)) {
+      fechasEnConflicto.value = resultado.errores.fechas as string[]
       errorGeneral.value = 'Ya existen pedidos registrados para las fechas indicadas.'
       toast.error('Conflicto: ya existen pedidos registrados para algunas de las fechas seleccionadas.')
-    } else if (error.response?.status === 409 && data?.errores?.conflictos) {
-      errorGeneral.value = 'Hay personas con la misma comida asignada desde otro sector.'
-      toast.error('No se puede confirmar: hay residentes asignados desde otro sector.')
+    } else if (resultado.status === 409 && Array.isArray(resultado.errores?.conflictos)) {
+      const conflictos = resultado.errores.conflictos as ConflictoPersona[]
+      const idsExcluidos = new Set(conflictos.map((conflicto) => Number(conflicto.person_id)))
+      const personasPayload = (payloadPendiente.value.personas ?? []) as Array<{ person_id: number; comidas: string[] }>
+      const nuevasExcluidas = personasPayload
+        .filter((persona) => idsExcluidos.has(persona.person_id))
+        .map((persona) => {
+          const ficha = personas.value.find((item) => item.id === persona.person_id)
+          const comidasPersona = seleccion.value[persona.person_id]
+          if (comidasPersona) {
+            for (const comida of Object.keys(comidasPersona)) comidasPersona[comida] = false
+          }
+          return { id: persona.person_id, nombre: ficha ? `${ficha.apellido}, ${ficha.nombre}` : `Persona ${persona.person_id}` }
+        })
+      const excluidasIds = new Set(personasExcluidas.value.map((persona) => persona.id))
+      personasExcluidas.value = [...personasExcluidas.value, ...nuevasExcluidas.filter((persona) => !excluidasIds.has(persona.id))]
+      payloadPendiente.value = {
+        ...payloadPendiente.value,
+        personas: personasPayload.filter((persona) => !idsExcluidos.has(persona.person_id)),
+      }
+      errorGeneral.value = nuevasExcluidas.length
+        ? 'Se excluyeron las personas en conflicto. Revisá la lista y confirmá el resto.'
+        : 'No se pudo completar el pedido por un conflicto. Revisá la selección e intentá nuevamente.'
+      toast.toast(errorGeneral.value, 'advertencia')
     } else {
-      const msg = data?.error || 'La API no confirmó el registro. Revisá el Histórico de Pedidos antes de volver a enviarlo.'
+      const msg = resultado.mensaje || 'No se pudo confirmar el pedido. Revisá el Histórico antes de volver a intentarlo.'
       errorGeneral.value = msg
       toast.error(msg)
     }
@@ -368,9 +410,11 @@ watch(periodicidad, () => {
           Configurá la periodicidad, revisá los cupos de tu sector y asigná las comidas a tu personal.
         </p>
       </div>
-      <div class="corte-info">
-        <span class="corte-etiqueta">Horario de corte:</span>
-        <span class="corte-valor">{{ horaCorte }} (día anterior)</span>
+      <div class="acciones-finales">
+        <Button variant="red" size="touch" type="button" :disabled="guardando" @click="emit('cancelar')">Cancelar</Button>
+        <Button variant="create" size="touch" type="button" :disabled="guardando || cargando" @click="enviarPedido">
+          {{ guardando ? 'Registrando…' : 'Crear pedido' }}
+        </Button>
       </div>
     </div>
 
@@ -432,10 +476,10 @@ watch(periodicidad, () => {
           <Button variant="outline" type="button" @click="agregarExcluido">Excluir fecha</Button>
         </div>
         <div v-if="excluidos.length" class="excluidos-chips">
-          <span v-for="f in excluidos" :key="f" class="chip-excluido">
+          <Chip v-for="f in excluidos" :key="f" variant="excluida" class="chip-excluido">
             {{ fechaVisible(f) }}
             <button type="button" aria-label="Quitar" @click="quitarExcluido(f)">&times;</button>
-          </span>
+          </Chip>
         </div>
       </div>
     </section>
@@ -472,34 +516,32 @@ watch(periodicidad, () => {
     <!-- Selección de Comensales y Comidas -->
     <div class="asignacion-encabezado">
       <h3 id="personas-titulo" class="titulo-personas">Asignación de viandas</h3>
-      <div class="acciones-finales">
-        <Button variant="red" size="touch" type="button" :disabled="guardando" @click="emit('cancelar')">Cancelar</Button>
-        <Button variant="create" size="touch" type="button" :disabled="guardando || cargando" @click="enviarPedido">
-          {{ guardando ? 'Registrando…' : 'Crear pedido' }}
-        </Button>
-      </div>
     </div>
     <section class="panel seccion-personas" aria-labelledby="personas-titulo">
       <div class="personas-header">
         <div class="personas-herramientas">
           <div class="campo busqueda-pedido" role="search">
             <Label for="buscar-personal-pedido">Buscar personal</Label>
-            <div class="busqueda-controles"><Input id="buscar-personal-pedido" v-model="busquedaPersonal" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" /><Button variant="blue" size="touch" class="boton-limpiar" type="button" :disabled="!busquedaPersonal" @click="busquedaPersonal = ''">Limpiar</Button></div>
+            <div class="busqueda-controles"><Input id="buscar-personal-pedido" v-model="busquedaPersonal" :sanitize="sanearBusqueda" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" /><Button variant="blue" size="touch" class="boton-limpiar" type="button" :disabled="!busquedaPersonal" @click="busquedaPersonal = ''">Limpiar</Button></div>
           </div>
-          <Button variant="blue" size="touch" type="button" :aria-pressed="mostrarResidentes" @click="mostrarResidentes = !mostrarResidentes">{{ mostrarResidentes ? 'Ver personal fijo' : 'Ver residentes' }}</Button>
+          <div class="campo filtro-tipo">
+            <Label for="filtro-tipo-pedido">Tipo de personal</Label>
+            <Select v-model="filtroTipoPersonal">
+              <SelectTrigger id="filtro-tipo-pedido" class="control"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem v-if="tipoPersonalFijoId" :value="String(tipoPersonalFijoId)">Personal Fijo</SelectItem>
+                <SelectItem v-if="tipoResidenteId" :value="String(tipoResidenteId)">Residente</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div class="acciones-masivas-global">
             <span class="ayuda">Asignar comida a todos:</span>
             <div class="botones-masivos">
-              <Button
-                v-for="com in comidas"
-                :key="com.id"
-                :class="`comida-${com.nombre.toLowerCase()}`"
-                size="touch"
-                type="button"
-                @click="seleccionarComidaParaTodos(com.nombre, !comidaAsignadaATodos(com.nombre))"
-              >
-                {{ comidaAsignadaATodos(com.nombre) ? '−' : '+' }} {{ com.nombre }}
-              </Button>
+              <Button variant="desayuno" size="touch" type="button" @click="seleccionarComidaParaTodos('desayuno', !comidaAsignadaATodos('desayuno'))">{{ comidaAsignadaATodos('desayuno') ? '−' : '+' }} Desayuno</Button>
+              <Button variant="almuerzo" size="touch" type="button" @click="seleccionarComidaParaTodos('almuerzo', !comidaAsignadaATodos('almuerzo'))">{{ comidaAsignadaATodos('almuerzo') ? '−' : '+' }} Almuerzo</Button>
+              <Button variant="merienda" size="touch" type="button" @click="seleccionarComidaParaTodos('merienda', !comidaAsignadaATodos('merienda'))">{{ comidaAsignadaATodos('merienda') ? '−' : '+' }} Merienda</Button>
+              <Button variant="cena" size="touch" type="button" @click="seleccionarComidaParaTodos('cena', !comidaAsignadaATodos('cena'))">{{ comidaAsignadaATodos('cena') ? '−' : '+' }} Cena</Button>
             </div>
           </div>
         </div>
@@ -514,7 +556,7 @@ watch(periodicidad, () => {
       <EstadoVacio
         v-else-if="!personasFiltradas.length"
         titulo="Sin coincidencias"
-        descripcion="No hay personas que coincidan con el nombre, apellido o DNI ingresado."
+        descripcion="No hay personas que coincidan con el tipo de personal seleccionado o con la búsqueda ingresada."
       />
       <div v-else class="tabla-personas-wrapper">
         <table class="tabla-asignacion">
@@ -530,16 +572,16 @@ watch(periodicidad, () => {
           </thead>
           <tbody>
             <tr v-for="p in personasFiltradas" :key="p.id" :class="{ 'fila-excepcion': comidas.some((com) => personaEsExcepcion(p, com)) }">
-              <td>
+              <td data-label="Personal">
                 <div class="persona-col">
                   <strong>{{ p.apellido }}, {{ p.nombre }}</strong>
                   <span class="persona-sub">DNI {{ p.dni }} · {{ p.tipo_personal.nombre }}</span>
                 </div>
               </td>
-              <td>
-                <span class="menu-tag">{{ p.tipo_menu.nombre }}</span>
+              <td data-label="Menú">
+                <Chip variant="menu">{{ p.tipo_menu.nombre }}</Chip>
               </td>
-              <td v-for="com in comidas" :key="com.id" class="td-check">
+              <td v-for="com in comidas" :key="com.id" class="td-check" :data-label="com.nombre">
                 <input
                   v-if="seleccion[p.id]"
                   v-model="(seleccion[p.id] as Record<string, boolean>)[com.nombre.toLowerCase()]"
@@ -549,7 +591,7 @@ watch(periodicidad, () => {
                 />
                 <span v-if="personaEsExcepcion(p, com)" class="marca-excepcion">Excepción prevista</span>
               </td>
-              <td>
+              <td data-label="Acción">
                 <Button variant="blue" size="sm" type="button" @click="seleccionarTodasParaPersona(p.id)">
                   Todas
                 </Button>
@@ -578,11 +620,20 @@ watch(periodicidad, () => {
       <h2>Revisá tu pedido antes de confirmarlo</h2>
       <p class="ayuda">Se registrará un pedido por cada fecha incluida. Las fechas excluidas no se cargarán.</p>
       <dl class="revision-meta"><div><dt>Periodicidad</dt><dd>{{ payloadPendiente?.periodicidad }}</dd></div><div><dt>Período</dt><dd>{{ fechaVisible(payloadPendiente?.fecha ?? payloadPendiente?.fecha_inicio) }}<template v-if="payloadPendiente?.fecha_fin"> al {{ fechaVisible(payloadPendiente.fecha_fin) }}</template></dd></div><div v-if="excluidos.length"><dt>Fechas excluidas</dt><dd>{{ excluidos.map(fechaVisible).join(', ') }}</dd></div></dl>
-      <div v-if="fechasEnConflicto.length || errorGeneral" class="alerta-conflicto"><strong>{{ errorGeneral || 'Hay fechas que ya tienen pedidos.' }}</strong><ul v-if="fechasEnConflicto.length"><li v-for="fecha in fechasEnConflicto" :key="fecha">{{ fechaVisible(fecha) }}</li></ul><p>Volvé a editar la programación para quitar o revisar los conflictos.</p><Button variant="outline" size="touch" type="button" @click="emit('creado')">Abrir histórico</Button></div>
+      <div v-if="fechasEnConflicto.length || errorGeneral" class="alerta-conflicto" role="alert">
+        <strong>{{ errorGeneral || 'Hay fechas que ya tienen pedidos.' }}</strong>
+        <ul v-if="fechasEnConflicto.length"><li v-for="fecha in fechasEnConflicto" :key="fecha">{{ fechaVisible(fecha) }}</li></ul>
+        <ul v-if="personasExcluidas.length" aria-label="Personas excluidas del pedido">
+          <li v-for="persona in personasExcluidas" :key="persona.id">{{ persona.nombre }}</li>
+        </ul>
+        <p v-if="fechasEnConflicto.length">Volvé a editar la programación para quitar o revisar las fechas en conflicto.</p>
+        <p v-else-if="!payloadPendiente?.personas?.length">No quedan personas para confirmar. Volvé a editar el pedido para realizar cambios.</p>
+        <Button v-if="fechasEnConflicto.length" variant="outline" size="touch" type="button" @click="emit('creado')">Abrir histórico</Button>
+      </div>
       <div class="revision-resumen"><div v-for="persona in personas.filter((p) => payloadPendiente?.personas?.some((item: any) => item.person_id === p.id))" :key="persona.id" class="revision-persona"><strong>{{ persona.apellido }}, {{ persona.nombre }}</strong><span>{{ payloadPendiente.personas.find((item: any) => item.person_id === persona.id)?.comidas.join(', ') }}</span></div></div>
-      <div class="acciones-finales"><Button variant="red" size="touch" type="button" @click="volverAEditar">Volver a editar</Button><Button variant="create" size="touch" type="button" :disabled="guardando" @click="confirmarPedido">{{ guardando ? 'Confirmando…' : 'Confirmar pedido' }}</Button></div>
+      <div class="acciones-finales"><Button variant="red" size="touch" type="button" @click="volverAEditar">Volver a editar</Button><Button variant="create" size="touch" type="button" :disabled="guardando || !payloadPendiente?.personas?.length" @click="confirmarPedido">{{ guardando ? 'Confirmando…' : 'Confirmar pedido' }}</Button></div>
     </section>
-    <section v-else class="panel resultado-pedido"><h2>Pedido registrado correctamente</h2><p class="ayuda">Condición asignada por comida</p><div v-for="pedido in resultadoCreacion?.pedidos ?? []" :key="pedido.id" class="resultado-fecha"><strong>{{ fechaVisible(pedido.fecha) }}</strong><span v-for="solicitud in pedido.solicitudes ?? []" :key="solicitud.id" class="chip-condicion" :class="solicitud.clasificacion">{{ solicitud.tipo_comida?.nombre }}: {{ solicitud.clasificacion }}</span></div><div class="acciones-finales"><Button variant="create" size="touch" type="button" @click="irAlHistorico">Ir al histórico</Button></div></section>
+    <section v-else class="panel resultado-pedido"><h2>Pedido registrado correctamente</h2><p class="ayuda">Condición asignada por comida</p><div v-for="pedido in resultadoCreacion?.pedidos ?? []" :key="pedido.id" class="resultado-fecha"><strong>{{ fechaVisible(pedido.fecha) }}</strong><Chip v-for="solicitud in pedido.solicitudes ?? []" :key="solicitud.id" :variant="solicitud.clasificacion === 'regular' ? 'regular' : 'excepcion'">{{ solicitud.tipo_comida?.nombre }}: {{ solicitud.clasificacion }}</Chip></div><div class="acciones-finales"><Button variant="create" size="touch" type="button" @click="irAlHistorico">Ir al histórico</Button></div></section>
   </div>
 </template>
 
@@ -591,16 +642,6 @@ watch(periodicidad, () => {
 .encabezado { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .encabezado h2 { font-size: var(--text-heading-md); margin: 0; }
 .ayuda { margin: 6px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
-.corte-info {
-  display: grid;
-  text-align: right;
-  padding: 8px 14px;
-  background: var(--color-brote);
-  border: 1px solid var(--color-plata);
-  border-radius: var(--radius-cards);
-}
-.corte-etiqueta { font-size: 11px; text-transform: uppercase; color: var(--color-tinta); font-weight: 700; }
-.corte-valor { font-size: var(--text-body-sm); font-weight: 700; color: var(--color-tinta); }
 
 .panel {
   display: grid;
@@ -622,22 +663,12 @@ watch(periodicidad, () => {
 .fechas-campos { display: flex; flex-wrap: wrap; gap: 16px; }
 .campo { display: grid; gap: 6px; flex: 1; min-width: 200px; }
 .control { min-height: 44px; border-color: var(--color-piedra); }
+.control[type='date']:not([readonly]) { cursor: pointer; }
 
 .exclusiones-bloque { display: grid; gap: 8px; margin-top: 8px; }
 .exclusiones-input { display: flex; gap: 10px; max-width: 380px; }
 .excluidos-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.chip-excluido {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  background: color-mix(in srgb, var(--color-error) 14%, var(--color-hueso));
-  color: var(--color-error);
-  border-radius: var(--radius-pills);
-  font-size: 12px;
-  font-weight: 600;
-}
-.chip-excluido button {
+.chip-excluido :deep(button) {
   background: none;
   border: none;
   cursor: pointer;
@@ -681,11 +712,11 @@ watch(periodicidad, () => {
 .personas-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
 .personas-herramientas { display: flex; align-items: end; justify-content: flex-start; flex: 1; gap: 16px; flex-wrap: wrap; }
 .titulo-personas { margin: 0 0 -8px; font-size: var(--text-body); }
-.asignacion-encabezado { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+.asignacion-encabezado { display: flex; align-items: center; }
 .titulo-personas { justify-self: start; }
-.asignacion-encabezado { margin-top: 17px; }
-.asignacion-encabezado .acciones-finales { position: absolute; top: 0; right: 200px; grid-column: 2; grid-row: 1; }
+.asignacion-encabezado { margin-top: 17px; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .busqueda-pedido { flex: 1 1 280px; max-width: 460px; }
+.filtro-tipo { flex: none; width: min(100%, 200px); }
 .seccion-personas { margin-top: 25px; }
 .busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .boton-limpiar { padding-inline: 10px; }
@@ -694,7 +725,7 @@ watch(periodicidad, () => {
 .botones-masivos { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 
 .tabla-personas-wrapper { border: 1px solid var(--color-plata); border-radius: var(--radius-cards); overflow-x: auto; }
-.tabla-asignacion { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-body-sm); }
+.tabla-asignacion { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: var(--text-body-sm); }
 .tabla-asignacion th, .tabla-asignacion td { padding: 10px 14px; border-bottom: 1px solid var(--color-plata); }
 .tabla-asignacion th { background: var(--color-brote); font-weight: 600; }
 .th-comida, .td-check { text-align: center; }
@@ -703,7 +734,6 @@ watch(periodicidad, () => {
 .marca-excepcion { display: block; margin-top: 3px; color: var(--color-warning); font-size: 10px; font-weight: 700; }
 .persona-col { display: grid; }
 .persona-sub { font-size: 11px; color: var(--color-musgo-gris); }
-.menu-tag { padding: 5px 12px; border-radius: var(--radius-pills); background: color-mix(in srgb, var(--color-salvia) 50%, transparent); color: #0a2e2c; font-size: var(--text-body-sm); font-weight: 600; }
 
 .alerta-conflicto {
   padding: 16px;
@@ -728,23 +758,62 @@ watch(periodicidad, () => {
 .revision-persona span { color: var(--color-musgo-gris); }
 .resultado-pedido { display: grid; gap: 14px; }
 .resultado-fecha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--color-tinta); }
-.chip-condicion { padding: 4px 8px; border-radius: var(--radius-pills); font-size: var(--text-caption); font-weight: 700; }
-.chip-condicion.regular { background: var(--color-rocio); color: var(--color-success); }
-.chip-condicion.excepcion { background: color-mix(in srgb, var(--color-warning) 18%, var(--color-hueso)); color: var(--color-warning); }
 
 @media (max-width: 767px) {
-  .asignacion-encabezado { grid-template-columns: 1fr; justify-items: center; }
-  .asignacion-encabezado .acciones-finales { position: static; grid-column: 1; grid-row: 2; flex-wrap: wrap; }
+  .encabezado { align-items: stretch; }
+  .encabezado .acciones-finales { flex-wrap: wrap; }
+  .asignacion-encabezado { align-items: center; }
+  .asignacion-encabezado .acciones-finales { flex-wrap: wrap; }
   .titulo-personas { justify-self: start; }
 }
 
 @media (max-width: 767px) {
   .configuracion-pedido { grid-template-columns: minmax(0, 1fr); }
   .encabezado { flex-direction: column; align-items: stretch; }
-  .corte-info { text-align: left; }
   .personas-header, .personas-herramientas { flex-direction: column; align-items: stretch; }
   .busqueda-pedido { max-width: none; }
   .revision-meta { grid-template-columns: 1fr; }
   .revision-persona { flex-direction: column; gap: 4px; }
+  .tabla-personas-wrapper { overflow: visible; border: 0; }
+  .tabla-asignacion { display: block; }
+  .tabla-asignacion thead { display: none; }
+  .tabla-asignacion tbody { display: grid; gap: 10px; }
+  .tabla-asignacion tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--color-plata);
+    border-radius: var(--radius-cards);
+    background: var(--color-brote);
+  }
+  .tabla-asignacion td {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .tabla-asignacion td::before {
+    content: attr(data-label);
+    color: var(--color-musgo-gris);
+    font-size: var(--text-caption);
+    font-weight: 700;
+  }
+  .tabla-asignacion td:last-child { grid-column: 1 / -1; }
+  .tabla-asignacion td:first-child { grid-column: 1; grid-row: 1; justify-content: flex-start; text-align: left; }
+  .tabla-asignacion td:nth-child(2) { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .tabla-asignacion td:first-child::before,
+  .tabla-asignacion td:nth-child(2)::before { display: none; }
+  .tabla-asignacion td:nth-child(2) :deep(.chip) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .tabla-asignacion .persona-col { min-width: 0; }
+  .tabla-asignacion td:last-child { justify-content: center; }
+  .tabla-asignacion td:last-child::before { display: none; }
+  .tabla-asignacion td:last-child button { min-height: 48px; width: min(100%, 240px); }
+  .tabla-asignacion .td-check { flex-wrap: wrap; }
+  .tabla-asignacion .checkbox-comida { flex: 0 0 auto; width: 22px; height: 22px; }
 }
 </style>

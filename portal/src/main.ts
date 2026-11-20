@@ -1,5 +1,4 @@
 import './assets/styles/base.css'
-import './modules/pedidos/pedidos.css'
 
 import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
@@ -10,8 +9,8 @@ import router from './router'
 import { configurarHttp } from './api/http'
 import { useAuthStore } from './stores/auth'
 import { useConfigStore } from './stores/config'
-import { useMensajesStore } from './stores/mensajes'
 import { useTemaStore } from './stores/tema'
+import { useToast } from './composables/useToast'
 
 const app = createApp(App)
 
@@ -20,7 +19,7 @@ app.use(router)
 
 const auth = useAuthStore()
 const config = useConfigStore()
-const mensajes = useMensajesStore()
+const toast = useToast()
 useTemaStore()
 
 // Durante la navegación inicial no se redirige desde acá: el guard conoce la ruta
@@ -44,7 +43,7 @@ configurarHttp({
       router.push({ name: 'mantenimiento', query: { redirect: actual.fullPath } })
     }
   },
-  avisar: (error) => mensajes.mostrar('error', error.mensaje),
+  avisar: (error) => toast.error(error.mensaje),
 })
 
 // Sincroniza el cierre de sesión desde otra pestaña (evento storage).

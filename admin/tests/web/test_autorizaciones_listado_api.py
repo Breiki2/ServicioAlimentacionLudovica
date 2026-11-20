@@ -1,6 +1,6 @@
 """Pruebas del calendario de autorizaciones y del modo solo lectura."""
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -10,6 +10,7 @@ from core.constants import (
     ROL_JEFE_SERVICIO,
     ROL_SECTOR_COMEDOR,
     ROL_SERVICIO_ALIMENTACION,
+    ZONA_HOSPITAL,
 )
 from core.database import db
 from core.models import (
@@ -19,7 +20,7 @@ from core.models import (
 
 RUTA_FECHAS = "/api/authorization-dates"
 RUTA_LISTADO = "/api/authorizations"
-HOY = date.today()
+HOY = datetime.now(ZONA_HOSPITAL).date()
 
 
 @pytest.fixture
@@ -316,6 +317,34 @@ def test_listado_combina_filtros(
     ) == esperados
 
 
+def test_busqueda_nominada_combinada_en_listado_y_calendario(
+    app, usuarios_api, bearer_headers, datos_filtros,
+):
+    """DNI, nombre y apellido deben coincidir sobre una misma solicitud."""
+    filtros = {"dni": "222001", "nombre": " aNA ", "apellido": "1"}
+    assert _ids_listados(app, usuarios_api, bearer_headers, datos_filtros, filtros) == [0]
+    assert _ids_listados(
+        app, usuarios_api, bearer_headers, datos_filtros, {**filtros, "apellido": "0"}
+    ) == []
+    respuesta = _get(app, usuarios_api, bearer_headers, RUTA_FECHAS, {**_rango(), **filtros})
+    assert respuesta.json["fechas"] == [{
+        "fecha": HOY.isoformat(), "pendientes": 1, "autorizados": 0, "rechazados": 0,
+    }]
+
+
+@pytest.mark.parametrize(
+    "parametros,campo",
+    [({"dni": "12x"}, "dni"), ({"orden": "otro"}, "orden"), ({"direccion": "otra"}, "direccion")],
+)
+def test_listado_rechaza_busqueda_u_orden_invalidos(
+    app, usuarios_api, bearer_headers, parametros, campo,
+):
+    """La API valida los filtros y las columnas de orden permitidas."""
+    respuesta = _get(app, usuarios_api, bearer_headers, RUTA_LISTADO, parametros)
+    assert respuesta.status_code == 400
+    assert campo in respuesta.json["errores"]
+
+
 def test_listado_informa_regulares_y_excepciones(
     app, usuarios_api, bearer_headers, datos_filtros,
 ):
@@ -360,6 +389,24 @@ def test_listado_respeta_paginacion_configurada(
     assert respuesta.json["paginacion"] == {
         "total": 2, "pagina": 2, "por_pagina": 1, "total_paginas": 2,
     }
+
+
+def test_ordena_por_persona_antes_de_paginar(
+    app, usuarios_api, bearer_headers, datos_filtros,
+):
+    """La referencia de un pedido se elige entre sus solicitudes coincidentes."""
+    from core.configuracion.services import actualizar_configuracion
+
+    actualizar_configuracion(1, False, "")
+    filtros = {"fecha": HOY.isoformat(), "condicion": "excepcion", "orden": "dni"}
+    asc = _get(app, usuarios_api, bearer_headers, RUTA_LISTADO, filtros)
+    desc = _get(
+        app, usuarios_api, bearer_headers, RUTA_LISTADO, {**filtros, "direccion": "desc"}
+    )
+    assert asc.json["pedidos"][0]["id"] == datos_filtros["pedidos"][1]
+    primero = desc.json["pedidos"][0]
+    assert primero["id"] == datos_filtros["pedidos"][0]
+    assert primero["persona_referencia"] == {"nombre": "Ana", "apellido": "1", "dni": 30222001}
 
 
 @pytest.mark.parametrize("ruta", [RUTA_LISTADO, RUTA_FECHAS])
