@@ -4,7 +4,7 @@ import SurfacePanel from '@/components/SurfacePanel.vue'
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { ResumenIndicadores } from '../datosGraficos'
 
-defineProps<{ datos: ResumenIndicadores | null; agrupamiento: string; exportando: boolean }>()
+defineProps<{ datos: ResumenIndicadores | null; agrupamiento: string; exportando: boolean; seccion: 'resumen' | 'agrupaciones' }>()
 defineEmits<{ exportar: [] }>()
 const campos = [
   ['pedidas', 'Pedidas'], ['regulares', 'Pedidas regulares'],
@@ -16,9 +16,8 @@ const campos = [
 </script>
 
 <template>
-  <SurfacePanel as="div" class="min-w-0">
+  <SurfacePanel v-if="seccion === 'resumen'" as="div" class="min-w-0">
     <h2 id="titulo-indicadores">Indicadores del período</h2>
-    <slot />
     <p v-if="datos" class="nota">Cantidades de comidas. Los almuerzos de residentes generados por Alimentación no tienen condición Regular o Excepción.</p>
     <dl v-if="datos" class="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4">
       <div v-for="[campo, etiqueta] in campos" :key="campo" class="indicador">
@@ -27,8 +26,9 @@ const campos = [
       </div>
     </dl>
   </SurfacePanel>
-  <SurfacePanel v-if="datos?.grupos.length" class="min-w-0" aria-labelledby="titulo-agrupaciones">
-    <details>
+  <SurfacePanel v-if="seccion === 'agrupaciones'" class="min-w-0" aria-labelledby="titulo-agrupaciones">
+    <slot />
+    <details v-if="datos?.grupos.length">
       <summary class="cursor-pointer py-3">
         <h3 id="titulo-agrupaciones" class="inline">Totales por {{ agrupamiento.toLocaleLowerCase('es') }}</h3>
       </summary>

@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { ArrowDownIcon, ArrowUpIcon, XIcon } from '@lucide/vue'
+import { ArrowLeftIcon, ArrowRightIcon, XIcon } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/http'
 import EstadoVacio from '@/components/EstadoVacio.vue'
@@ -189,8 +189,10 @@ onMounted(consultar)
       <template #title>Reportes y <em class="destacado">estadísticas</em></template>
     </ModuleHeader>
     <SurfacePanel id="filtros-reportes" as="form" novalidate @submit.prevent="consultar">
+      <details class="filtros-desplegables">
+        <summary>Filtros de reportes</summary>
       <fieldset :disabled="cargando || exportando" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <legend class="mb-4 font-semibold">Filtros de reportes</legend>
+        <legend class="visualmente-oculto">Filtros de reportes</legend>
         <div class="campo"><Label for="desde">Desde</Label><Input id="desde" v-model="desde" class="control" type="date" required :aria-invalid="!!errores.fecha_desde" aria-describedby="error-desde" /><p id="error-desde" class="error-campo">{{ errores.fecha_desde }}</p></div>
         <div class="campo"><Label for="hasta">Hasta</Label><Input id="hasta" v-model="hasta" class="control" type="date" required :aria-invalid="!!errores.fecha_hasta" aria-describedby="error-hasta" /><p id="error-hasta" class="error-campo">{{ errores.fecha_hasta }}</p></div>
         <div class="campo">
@@ -253,6 +255,7 @@ onMounted(consultar)
           <Button type="button" size="touch" variant="outline" @click="borrarFiltros">Borrar filtros</Button>
         </div>
       </fieldset>
+      </details>
     </SurfacePanel>
     <p v-if="hayCambios" role="status">Hay cambios sin aplicar. Los indicadores, gráficos y exportaciones muestran la última consulta.</p>
     <p v-if="datos && aplicados" class="muted">Período aplicado: {{ formatearFecha(aplicados.desde) }} al {{ formatearFecha(aplicados.hasta) }}.</p>
@@ -263,45 +266,7 @@ onMounted(consultar)
     </SurfacePanel>
     <p v-if="exportando" role="status">Generando archivo CSV…</p>
     <CargandoIndicador v-if="cargando" texto="Cargando reportes…" />
-    <section class="grid min-w-0 gap-4" aria-labelledby="titulo-indicadores">
-      <IndicadoresReporte :datos="datos?.indicadores ?? null" :agrupamiento="nombreAgrupamiento" :exportando="exportando || cargando" @exportar="descargar(aplicados?.agrupamiento, true)">
-        <fieldset class="agrupacion" :disabled="cargando || exportando">
-          <legend>Agrupar indicadores por</legend>
-          <p id="ayuda-agrupamiento" class="muted">El primer criterio se usa como agrupación principal. Podés cambiar el orden con las flechas.</p>
-          <ol v-if="criteriosElegidos.length" class="lista-criterios" role="list" aria-label="Criterios elegidos">
-            <li v-for="(criterio, indice) in criteriosElegidos" :key="criterio.valor">
-              <span class="criterio-nombre"><span class="criterio-posicion" aria-hidden="true">{{ indice + 1 }}</span>{{ criterio.etiqueta }}</span>
-              <div class="acciones-criterio">
-                <Button type="button" variant="ghost" size="icon-lg" :aria-label="`Subir ${criterio.etiqueta}`" :title="`Subir ${criterio.etiqueta}`" :aria-disabled="indice === 0" @click="moverCriterio(criterio.valor, -1, $event)">
-                  <ArrowUpIcon aria-hidden="true" />
-                </Button>
-                <Button type="button" variant="ghost" size="icon-lg" :aria-label="`Bajar ${criterio.etiqueta}`" :title="`Bajar ${criterio.etiqueta}`" :aria-disabled="indice === criteriosElegidos.length - 1" @click="moverCriterio(criterio.valor, 1, $event)">
-                  <ArrowDownIcon aria-hidden="true" />
-                </Button>
-                <Button type="button" variant="destructive" size="icon-lg" :aria-label="`Quitar ${criterio.etiqueta}`" :title="`Quitar ${criterio.etiqueta}`" @click="quitarCriterio(criterio.valor)">
-                  <XIcon aria-hidden="true" />
-                </Button>
-              </div>
-            </li>
-          </ol>
-          <div class="opciones-reporte">
-            <div class="campo">
-              <Label for="agregar-criterio" class="visualmente-oculto">Agregar criterio</Label>
-              <Select model-value="" :disabled="cargando || exportando || !criteriosDisponibles.length" @update:model-value="agregarCriterio">
-                <SelectTrigger id="agregar-criterio" class="control" :aria-invalid="!!errores.agrupamiento" :aria-describedby="errores.agrupamiento ? 'ayuda-agrupamiento error-agrupamiento' : 'ayuda-agrupamiento'">
-                  <SelectValue :placeholder="criteriosDisponibles.length ? 'Agregar criterio' : 'Todos los criterios elegidos'" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem v-for="opcion in criteriosDisponibles" :key="opcion.valor" :value="opcion.valor">{{ opcion.etiqueta }}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <Button type="submit" form="filtros-reportes" variant="outline" size="touch" :disabled="cargando || exportando || !hayCambios">Aplicar cambios</Button>
-          </div>
-          <p id="error-agrupamiento" v-if="errores.agrupamiento" class="error-campo">{{ errores.agrupamiento }}</p>
-        </fieldset>
-      </IndicadoresReporte>
-    </section>
+    <IndicadoresReporte seccion="resumen" :datos="datos?.indicadores ?? null" :agrupamiento="nombreAgrupamiento" :exportando="exportando || cargando" />
     <section class="grid min-w-0 gap-4" aria-labelledby="titulo-graficos">
       <SurfacePanel as="div">
         <h2 id="titulo-graficos">Gráficos del período</h2>
@@ -328,11 +293,53 @@ onMounted(consultar)
       </div>
       <EstadoVacio v-else-if="datos" titulo="No hay comidas para estos filtros" descripcion="Probá otro período o modificá los filtros para consultar los gráficos." />
     </section>
+    <section class="grid min-w-0 gap-4" aria-label="Agrupación de indicadores">
+      <IndicadoresReporte seccion="agrupaciones" :datos="datos?.indicadores ?? null" :agrupamiento="nombreAgrupamiento" :exportando="exportando || cargando" @exportar="descargar(aplicados?.agrupamiento, true)">
+        <fieldset class="agrupacion" :disabled="cargando || exportando">
+          <legend>Agrupar indicadores por</legend>
+          <p id="ayuda-agrupamiento" class="muted">El primer criterio se usa como agrupación principal. Podés cambiar el orden con las flechas.</p>
+          <div class="opciones-reporte">
+            <div class="campo">
+              <Label for="agregar-criterio" class="visualmente-oculto">Agregar criterio</Label>
+              <Select model-value="" :disabled="cargando || exportando || !criteriosDisponibles.length" @update:model-value="agregarCriterio">
+                <SelectTrigger id="agregar-criterio" class="control" :aria-invalid="!!errores.agrupamiento" :aria-describedby="errores.agrupamiento ? 'ayuda-agrupamiento error-agrupamiento' : 'ayuda-agrupamiento'">
+                  <SelectValue :placeholder="criteriosDisponibles.length ? 'Agregar criterio' : 'Todos los criterios elegidos'" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="opcion in criteriosDisponibles" :key="opcion.valor" :value="opcion.valor">{{ opcion.etiqueta }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="submit" form="filtros-reportes" variant="outline" size="touch" :disabled="cargando || exportando || !hayCambios">Aplicar cambios</Button>
+          </div>
+          <ol v-if="criteriosElegidos.length" class="lista-criterios" role="list" aria-label="Criterios elegidos">
+            <li v-for="(criterio, indice) in criteriosElegidos" :key="criterio.valor">
+              <span class="criterio-nombre"><span class="criterio-posicion" aria-hidden="true">{{ indice + 1 }}</span>{{ criterio.etiqueta }}</span>
+              <div class="acciones-criterio">
+                <Button type="button" variant="ghost" size="icon-lg" :aria-label="`Mover ${criterio.etiqueta} a la izquierda`" :title="`Mover ${criterio.etiqueta} a la izquierda`" :aria-disabled="indice === 0" @click="moverCriterio(criterio.valor, -1, $event)">
+                  <ArrowLeftIcon aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon-lg" :aria-label="`Mover ${criterio.etiqueta} a la derecha`" :title="`Mover ${criterio.etiqueta} a la derecha`" :aria-disabled="indice === criteriosElegidos.length - 1" @click="moverCriterio(criterio.valor, 1, $event)">
+                  <ArrowRightIcon aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="destructive" size="icon-lg" :aria-label="`Quitar ${criterio.etiqueta}`" :title="`Quitar ${criterio.etiqueta}`" @click="quitarCriterio(criterio.valor)">
+                  <XIcon aria-hidden="true" />
+                </Button>
+              </div>
+            </li>
+          </ol>
+          <p id="error-agrupamiento" v-if="errores.agrupamiento" class="error-campo">{{ errores.agrupamiento }}</p>
+        </fieldset>
+      </IndicadoresReporte>
+    </section>
     <p v-if="!datos && !error && !cargando" role="status">Seleccioná los filtros y pulsá Aplicar filtros.</p>
   </section>
 </template>
 
 <style scoped>
+:deep(.surface-panel) { background: var(--color-input); }
+.filtros-desplegables > summary { color: var(--color-bosque); font-size: var(--text-heading-sm); font-weight: 700; cursor: pointer; }
+.filtros-desplegables[open] > summary { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--color-plata); }
 .muted { color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
 .error { color: var(--color-error); }
 .campo { display: grid; align-content: start; gap: 8px; min-width: 0; }
@@ -341,7 +348,7 @@ onMounted(consultar)
 .agrupacion { display: grid; gap: 10px; min-width: 0; margin: 0; }
 .agrupacion legend { margin-bottom: 6px; }
 .agrupacion .muted { margin: 0; }
-.lista-criterios { display: grid; gap: 6px; max-width: 480px; padding: 0; margin: 0; list-style: none; }
+.lista-criterios { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .lista-criterios li {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
   padding: 4px 8px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote);
