@@ -1,5 +1,4 @@
 import './assets/styles/base.css'
-import './modules/pedidos/pedidos.css'
 
 import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'

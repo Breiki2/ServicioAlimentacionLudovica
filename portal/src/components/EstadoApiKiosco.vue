@@ -53,7 +53,7 @@ onBeforeUnmount(() => {
         <section id="healthcheck-detalle" class="healthcheck__modal" role="dialog" aria-modal="true" aria-labelledby="healthcheck-titulo">
           <button type="button" class="healthcheck__cerrar" aria-label="Cerrar información del estado" @click="abierto = false"><X aria-hidden="true" /></button>
           <h2 id="healthcheck-titulo">Estado del servidor</h2>
-          <p><strong>Activo:</strong> El servidor del sistema (API) se encuentra activo, responde correctamente y se puede operar con normalidad.</p>
+          <p><strong>Activo:</strong> El servidor del sistema está activo y responde correctamente. Podés operar con normalidad.</p>
           <p><strong>En mantenimiento:</strong> El servidor del sistema se encuentra temporalmente pausado por tareas administrativas.</p>
           <p><strong>Fuera de servicio:</strong> No se pudo establecer conexión con el servidor del sistema; las operaciones no se encuentran disponibles. Por favor revise su conexión de internet o contacte a soporte.</p>
         </section>

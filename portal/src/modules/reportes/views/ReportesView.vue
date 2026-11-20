@@ -248,7 +248,7 @@ onMounted(consultar)
           </Select>
           <p id="error-condicion" class="error-campo">{{ errores.condicion }}</p>
         </div>
-        <div class="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-3">
+        <div class="acciones-filtros flex flex-wrap gap-3 sm:col-span-2 lg:col-span-3">
           <Button variant="blue" size="touch" type="submit">{{ cargando ? 'Aplicando…' : 'Aplicar filtros' }}</Button>
           <Button type="button" size="touch" variant="outline" @click="borrarFiltros">Borrar filtros</Button>
         </div>
@@ -364,4 +364,8 @@ onMounted(consultar)
 .alerta--error { border-color: var(--color-error); }
 fieldset { border: 0; padding: 0; }
 legend { font-weight: 700; }
+@media (max-width: 767px) {
+  .opciones-reporte .campo { max-width: none; flex-basis: 100%; }
+  .acciones-filtros > button { width: 100%; }
+}
 </style>

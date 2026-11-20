@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import type { ApiError } from '@/api/http'
-import { Button, buttonVariants } from '@/components/ui/button'
+import Chip from '@/components/Chip.vue'
+import { Button } from '@/components/ui/button'
 import { useToast } from '@/composables/useToast'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -171,12 +171,11 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
   <section class="cupos" aria-labelledby="titulo-cupos">
     <ModuleHeader title-id="titulo-cupos" eyebrow="Módulo Servicio de Alimentación" description="Consultá la capacidad asignada a cada sector y comida.">
       <template #title>Cupos de <em class="destacado">comidas</em></template>
-      <template #actions><Button as-child variant="red" size="touch"><RouterLink to="/autorizacion" aria-label="Volver a Autorizaciones">Volver</RouterLink></Button></template>
     </ModuleHeader>
     <p v-if="catalogosCargando" role="status">Cargando sectores y comidas…</p>
     <div v-if="catalogosError" role="alert">No se pudieron cargar los sectores y comidas. <Button variant="blue" size="touch" type="button" @click="cargarCatalogos">Reintentar</Button></div>
     <SurfacePanel aria-labelledby="nuevo-cupo">
-      <h2 id="nuevo-cupo">Asignar un cupo</h2>
+      <details class="crear-cupo"><summary id="nuevo-cupo">Asignar un cupo</summary>
       <form class="formulario" novalidate @submit.prevent="guardar">
         <div class="campo"><Label for="sector">Sector activo</Label><Select v-model="sector" :disabled="catalogosCargando || catalogosError"><SelectTrigger id="sector" class="control" :aria-invalid="!!errores.sector" :aria-describedby="errores.sector ? 'error-sector' : undefined"><SelectValue placeholder="Seleccioná un sector" /></SelectTrigger><SelectContent><SelectItem v-for="s in sectoresActivos" :key="s.id" :value="String(s.id)">{{ s.nombre }}</SelectItem></SelectContent></Select><p v-if="errores.sector" id="error-sector" class="error">{{ errores.sector }}</p></div>
         <div class="campo"><Label for="comida">Comida</Label><Select v-model="comida" :disabled="catalogosCargando || catalogosError"><SelectTrigger id="comida" class="control" :aria-invalid="!!errores.comida" :aria-describedby="errores.comida ? 'error-comida' : undefined"><SelectValue placeholder="Seleccioná una comida" /></SelectTrigger><SelectContent><SelectItem v-for="c in comidas" :key="c.id" :value="String(c.id)">{{ c.nombre }}</SelectItem></SelectContent></Select><p v-if="errores.comida" id="error-comida" class="error">{{ errores.comida }}</p></div>
@@ -184,6 +183,7 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
         <Button variant="create" size="touch" type="submit" :disabled="guardando || catalogosCargando || catalogosError">{{ guardando ? 'Guardando…' : 'Crear cupo' }}</Button>
       </form>
       <p v-if="errores.general" class="error" role="alert">{{ errores.general }}</p>
+      </details>
     </SurfacePanel>
     <SurfacePanel aria-labelledby="listado-cupos">
       <h2 id="listado-cupos">Cupos asignados</h2>
@@ -194,7 +194,7 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
       <p v-if="cargando" role="status">Cargando cupos…</p>
       <div v-else-if="listadoError" role="alert">No se pudo cargar el listado. <Button variant="blue" size="touch" type="button" @click="cargarCupos(pagina)">Reintentar</Button></div>
       <p v-else-if="!cupos.length">No hay cupos para los filtros seleccionados.</p>
-      <template v-else><Table class="tabla-cupos"><TableHeader><TableRow><TableHead>Sector</TableHead><TableHead>Comida</TableHead><TableHead>Cantidad de comensales</TableHead><TableHead class="accion">Acciones</TableHead></TableRow></TableHeader><TableBody><TableRow v-for="cupo in cupos" :key="cupo.id"><TableCell><span class="chip-sector">{{ cupo.sector.nombre }}{{ cupo.sector.activo ? '' : ' (inactivo)' }}</span></TableCell><TableCell><span class="chip-comida" :class="colorComida(cupo.comida.nombre) ? buttonVariants({ variant: colorComida(cupo.comida.nombre) }) : undefined">{{ cupo.comida.nombre }}</span></TableCell><TableCell>{{ cupo.cantidad }}</TableCell><TableCell class="accion"><Button variant="blue" size="touch" type="button" :disabled="guardandoEdicion" :aria-label="`Modificar cupo de ${cupo.sector.nombre}, ${cupo.comida.nombre}`" @click="editar(cupo)">Modificar</Button></TableCell></TableRow></TableBody></Table><nav class="paginacion" aria-label="Páginas de cupos"><Button variant="outline" size="touch" type="button" :disabled="pagina <= 1" @click="cargarCupos(pagina - 1)">Anterior</Button><span>Página {{ pagina }} de {{ totalPaginas }} · {{ total }} cupos</span><Button variant="outline" size="touch" type="button" :disabled="pagina >= totalPaginas" @click="cargarCupos(pagina + 1)">Siguiente</Button></nav></template>
+      <template v-else><Table class="tabla-cupos"><TableHeader><TableRow><TableHead>Sector</TableHead><TableHead>Comida</TableHead><TableHead>Cantidad de comensales</TableHead><TableHead class="accion">Acciones</TableHead></TableRow></TableHeader><TableBody><TableRow v-for="cupo in cupos" :key="cupo.id"><TableCell data-label="Sector"><Chip variant="sector">{{ cupo.sector.nombre }}{{ cupo.sector.activo ? '' : ' (inactivo)' }}</Chip></TableCell><TableCell data-label="Comida"><Chip :variant="colorComida(cupo.comida.nombre) ?? 'neutral'">{{ cupo.comida.nombre }}</Chip></TableCell><TableCell data-label="Cantidad de comensales">{{ cupo.cantidad }}</TableCell><TableCell data-label="Acciones" class="accion"><Button variant="blue" size="touch" type="button" :disabled="guardandoEdicion" :aria-label="`Modificar cupo de ${cupo.sector.nombre}, ${cupo.comida.nombre}`" @click="editar(cupo)">Modificar</Button></TableCell></TableRow></TableBody></Table><nav class="paginacion" aria-label="Páginas de cupos"><Button variant="outline" size="touch" type="button" :disabled="pagina <= 1" @click="cargarCupos(pagina - 1)">Anterior</Button><span>Página {{ pagina }} de {{ totalPaginas }} · {{ total }} cupos</span><Button variant="outline" size="touch" type="button" :disabled="pagina >= totalPaginas" @click="cargarCupos(pagina + 1)">Siguiente</Button></nav></template>
       <section v-if="editando" class="edicion" aria-labelledby="titulo-edicion">
         <h3 id="titulo-edicion">Modificar cupo</h3>
         <p>{{ editando.sector.nombre }}{{ editando.sector.activo ? '' : ' (inactivo)' }} · {{ editando.comida.nombre }}</p>
@@ -211,7 +211,10 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
 
 <style scoped>
 .control { background-color: var(--color-input); }
-.surface-panel { background: var(--color-brote); }
+.surface-panel { background: var(--color-input); }
+.crear-cupo > summary { color: var(--color-bosque); font-size: var(--text-heading-sm); font-weight: 700; cursor: pointer; }
+.crear-cupo[open] > summary { padding-bottom: 16px; border-bottom: 1px solid var(--color-plata); }
+.crear-cupo .formulario { margin-top: 16px; }
 .cupos { display: grid; gap: 24px; }
 .formulario, .filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
 .campo { display: grid; gap: 8px; flex: 1 1 180px; min-width: 0; }
@@ -221,13 +224,43 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
 :deep(.tabla-cupos th) { width: 25%; }
 :deep(.tabla-cupos th:not(:last-child)), :deep(.tabla-cupos td:not(:last-child)) { text-align: center; }
 .accion { text-align: right; }
-.chip-sector { display: inline-block; padding: 4px 12px; border-radius: var(--radius-pills); background: var(--color-rocio); color: var(--color-bosque); font-weight: 600; }
-:global(:root:not(.dark)) .chip-sector { background: #b2d9d1; color: #123e38; }
-.chip-comida { height: auto; padding: 4px 12px; border-radius: var(--radius-pills); }
 .paginacion { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; }
 .paginacion button { min-height: 48px; }
 .edicion { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--color-piedra); }
 .edicion p { margin: 0; }
 .edicion button, td button { min-height: 48px; }
-@media (max-width: 767px) { .formulario > button { width: 100%; } }
+@media (max-width: 767px) {
+  .formulario > button { width: 100%; }
+  :deep(table.tabla-cupos) { display: block; min-width: 0; }
+  :deep(.tabla-cupos thead) { display: none; }
+  :deep(.tabla-cupos tbody) { display: grid; gap: 10px; }
+  :deep(.tabla-cupos tbody tr) {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--color-plata);
+    border-radius: var(--radius-cards);
+    background: var(--color-hueso);
+  }
+  :deep(.tabla-cupos tbody td) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0;
+    text-align: right;
+    white-space: normal;
+  }
+  :deep(.tabla-cupos tbody td::before) {
+    content: attr(data-label);
+    color: var(--color-musgo-gris);
+    font-size: var(--text-body-sm);
+    font-weight: 600;
+    text-align: left;
+  }
+  :deep(.tabla-cupos .chip) { max-width: 65%; white-space: normal; overflow-wrap: anywhere; }
+  :deep(.tabla-cupos .accion button) { width: 100%; }
+  .paginacion { display: grid; grid-template-columns: 1fr 1fr; text-align: center; }
+  .paginacion span { grid-column: 1 / -1; grid-row: 1; }
+}
 </style>

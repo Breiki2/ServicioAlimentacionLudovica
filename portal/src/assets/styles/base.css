@@ -254,3 +254,36 @@ button:disabled { cursor: not-allowed; }
     @apply font-sans;
   }
 }
+
+/* Estado de autorización: global para que el tema oscuro gane a estilos locales del componente. */
+:root:is(.dark, [data-theme='dark']) .chip.chip--autorizada {
+  background: #166534 !important;
+  color: #dcfce7 !important;
+}
+
+:root:is(.dark, [data-theme='dark']) .chip.chip--rechazada {
+  background: #991b1b !important;
+  color: #fee2e2 !important;
+}
+
+:root:is(.dark, [data-theme='dark']) .chip.chip--pendiente {
+  background: #854d0e !important;
+  color: #fef3c7 !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .chip.chip--autorizada {
+    background: #166534 !important;
+    color: #dcfce7 !important;
+  }
+
+  :root:not([data-theme]) .chip.chip--rechazada {
+    background: #991b1b !important;
+    color: #fee2e2 !important;
+  }
+
+  :root:not([data-theme]) .chip.chip--pendiente {
+    background: #854d0e !important;
+    color: #fef3c7 !important;
+  }
+}

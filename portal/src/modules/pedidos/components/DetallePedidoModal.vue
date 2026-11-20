@@ -5,6 +5,9 @@ function fechaVisible(fecha: string) {
 }
 
 import { onUnmounted, ref, watch } from 'vue'
+import Chip from '@/components/Chip.vue'
+import EstadoPedido from '@/components/EstadoPedido.vue'
+import EtiquetaSolicitud from '@/components/EtiquetaSolicitud.vue'
 import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
@@ -16,7 +19,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import EtiquetaSolicitud from './EtiquetaSolicitud.vue'
 
 
 const props = defineProps<{
@@ -34,8 +36,6 @@ const emit = defineEmits<{
   (e: 'eliminar', id: number): void
 }>()
 
-let estilosScrollAnteriores = { body: '', root: '' }
-let scrollBloqueado = false
 function cerrarConEscape(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.abierto) {
     event.preventDefault()
@@ -45,37 +45,16 @@ function cerrarConEscape(event: KeyboardEvent) {
 
 watch(() => props.abierto, (abierto) => {
   if (abierto) {
-    estilosScrollAnteriores = {
-      body: document.body.style.overflow,
-      root: document.documentElement.style.overflow,
-    }
-    document.body.style.overflow = 'hidden'
-    document.documentElement.style.overflow = 'hidden'
-    scrollBloqueado = true
     document.addEventListener('keydown', cerrarConEscape, true)
-  } else if (scrollBloqueado) {
-    document.body.style.overflow = estilosScrollAnteriores.body
-    document.documentElement.style.overflow = estilosScrollAnteriores.root
-    scrollBloqueado = false
+  } else {
     document.removeEventListener('keydown', cerrarConEscape, true)
   }
 }, { immediate: true })
 
 onUnmounted(() => {
-  if (scrollBloqueado) {
-    document.body.style.overflow = estilosScrollAnteriores.body
-    document.documentElement.style.overflow = estilosScrollAnteriores.root
-  }
   document.removeEventListener('keydown', cerrarConEscape, true)
 })
 
-if (import.meta.hot) import.meta.hot.dispose(() => {
-  if (scrollBloqueado) {
-    document.body.style.overflow = estilosScrollAnteriores.body
-    document.documentElement.style.overflow = estilosScrollAnteriores.root
-  }
-  document.removeEventListener('keydown', cerrarConEscape, true)
-})
 const confirmarEliminacion = ref(false)
 </script>
 
@@ -97,7 +76,7 @@ const confirmarEliminacion = ref(false)
             <div><strong>Período:</strong> {{ pedido.programacion.fecha_inicio }} al {{ pedido.programacion.fecha_fin }}</div>
             <div><strong>Días registrados:</strong> {{ pedido.programacion.total_dias }}</div>
           </template>
-          <div><strong>Estado:</strong> <span class="estado-badge">{{ pedido.estado.nombre }}</span></div>
+          <div class="meta-estado"><strong>Estado:</strong><EstadoPedido :estado="pedido.estado.nombre" /></div>
           <div v-if="pedido.sector"><strong>Sector:</strong> {{ pedido.sector.nombre }}</div>
         </div>
 
@@ -119,7 +98,7 @@ const confirmarEliminacion = ref(false)
 
         <div v-if="pedido.programacion?.periodicidad !== 'diaria' && pedido.programacion?.excluidos?.length" class="excluidos-detalle">
           <strong>Días excluidos:</strong>
-          <span v-for="fecha in pedido.programacion.excluidos" :key="fecha" class="chip chip--excluido">{{ fecha }}</span>
+          <Chip v-for="fecha in pedido.programacion.excluidos" :key="fecha" variant="excluida">{{ fecha }}</Chip>
         </div>
 
         <div v-if="pedido.motivo_rechazo" class="motivo-rechazo" role="alert">
@@ -132,9 +111,9 @@ const confirmarEliminacion = ref(false)
             <h4>Cantidades pedidas</h4>
             <p class="total-destacado">{{ pedido.cantidades_pedidas?.total ?? 0 }}</p>
             <div class="desglose" v-if="pedido.cantidades_pedidas?.por_comida?.length">
-              <span v-for="item in pedido.cantidades_pedidas.por_comida" :key="item.id" class="chip">
+              <Chip v-for="item in pedido.cantidades_pedidas.por_comida" :key="item.id" variant="neutral">
                 {{ item.nombre }}: {{ item.cantidad }}
-              </span>
+              </Chip>
             </div>
           </div>
 
@@ -143,9 +122,9 @@ const confirmarEliminacion = ref(false)
             <template v-if="pedido.cantidades_autorizadas">
               <p class="total-destacado autorizadas">{{ pedido.cantidades_autorizadas.total }}</p>
               <div class="desglose" v-if="pedido.cantidades_autorizadas?.por_comida?.length">
-                <span v-for="item in pedido.cantidades_autorizadas.por_comida" :key="item.id" class="chip chip--aut">
+                <Chip v-for="item in pedido.cantidades_autorizadas.por_comida" :key="item.id" variant="autorizada">
                   {{ item.nombre }}: {{ item.cantidad }}
-                </span>
+                </Chip>
               </div>
             </template>
             <p v-else class="sin-revisar">Aún no revisado por Servicio de Alimentación</p>
@@ -198,18 +177,18 @@ const confirmarEliminacion = ref(false)
       </footer>
 
       <AlertDialog v-model:open="confirmarEliminacion">
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar el pedido del {{ pedido ? fechaVisible(pedido.fecha_pedido) : '' }}?</AlertDialogTitle>
-            <AlertDialogDescription>
+        <AlertDialogContent class="text-center">
+          <AlertDialogHeader class="items-center text-center">
+            <AlertDialogTitle class="w-full text-center">¿Eliminar el pedido del {{ pedido ? fechaVisible(pedido.fecha_pedido) : '' }}?</AlertDialogTitle>
+            <AlertDialogDescription class="w-full text-center">
               Se retiran todas sus solicitudes.
               <template v-if="pedido?.programacion_id"> Los demás días de la serie se conservan.</template>
               Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel class="min-h-12">Volver</AlertDialogCancel>
-            <AlertDialogAction class="min-h-12" :disabled="procesando" @click="emit('eliminar', pedido.id)">Eliminar</AlertDialogAction>
+          <AlertDialogFooter class="flex-row flex-wrap justify-center sm:justify-center">
+            <AlertDialogCancel variant="blue" size="touch" class="min-h-12">Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="red" size="touch" class="min-h-12" :disabled="procesando" @click="emit('eliminar', pedido.id)">Eliminar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -271,10 +250,7 @@ const confirmarEliminacion = ref(false)
   border: 1px solid var(--color-plata);
   font-size: var(--text-body-sm);
 }
-.estado-badge {
-  text-transform: capitalize;
-  font-weight: 600;
-}
+.meta-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .motivo-rechazo {
   padding: 14px 18px;
   border-left: 4px solid var(--color-error);
@@ -317,17 +293,6 @@ const confirmarEliminacion = ref(false)
   flex-wrap: wrap;
   gap: 6px;
 }
-.chip {
-  padding: 2px 8px;
-  border-radius: var(--radius-pills);
-  background: var(--color-niebla-menta);
-  font-size: 12px;
-  color: var(--color-bosque);
-}
-.chip--aut {
-  background: var(--color-menta-palida);
-  color: var(--color-success);
-}
 .sin-revisar {
   margin: 8px 0 0;
   font-size: var(--text-body-sm);
@@ -341,7 +306,6 @@ const confirmarEliminacion = ref(false)
   gap: 8px;
   color: var(--color-tinta);
 }
-.chip--excluido { background: color-mix(in srgb, var(--color-error) 14%, transparent); color: var(--color-error); }
 .solicitudes-listado h4 {
   margin: 0 0 10px;
   font-size: var(--text-body-sm);

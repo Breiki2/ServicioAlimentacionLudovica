@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import EstadoPedido from '@/components/EstadoPedido.vue'
 import { parseDate, type DateValue } from '@internationalized/date'
 import { CalendarRoot } from 'reka-ui'
 import { ChevronLeftIcon, ChevronRightIcon, LockIcon } from '@lucide/vue'
@@ -7,8 +8,6 @@ import { RouterLink } from 'vue-router'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import SurfacePanel from '@/components/SurfacePanel.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
-import BusquedaPersonas from './BusquedaPersonas.vue'
-import EstadoPedido from './EstadoPedido.vue'
 import TotalesPeriodo from './TotalesPeriodo.vue'
 import { Button } from '@/components/ui/button'
 import {
@@ -51,7 +50,6 @@ interface PedidoListado {
   sector: Opcion
   comidas: (Opcion & { cantidad: number })[]
   estado: Opcion
-  persona_referencia: { nombre: string; apellido: string; dni: number }
   cantidades_pedidas: { total: number }
   cantidades_autorizadas: { total: number; pendientes: number } | null
 }
@@ -82,18 +80,13 @@ const catalogosCargando = ref(false)
 const catalogosError = ref(false)
 const FILTROS_INICIALES = { sector: 'todos', comida: 'todos', menu: 'todos', condicion: 'todas', estado: 'todos' }
 const filtros = ref({ ...FILTROS_INICIALES })
-const PERSONA_INICIAL = { dni: '', nombre: '', apellido: '' }
-const busqueda = ref({ ...PERSONA_INICIAL })
-const personaBuscada = ref({ ...PERSONA_INICIAL })
-const orden = ref('nombre')
-const direccion = ref('asc')
 let consultaFechas = 0
 let consultaPedidos = 0
 
 const filtrosActivos = computed(() =>
   (Object.keys(FILTROS_INICIALES) as (keyof typeof FILTROS_INICIALES)[]).some(
     (campo) => filtros.value[campo] !== FILTROS_INICIALES[campo],
-  ) || Object.values(personaBuscada.value).some(Boolean),
+  ),
 )
 const parametrosFiltros = computed(() => {
   const { sector, comida, menu, condicion, estado } = filtros.value
@@ -103,9 +96,6 @@ const parametrosFiltros = computed(() => {
     tipo_menu_id: menu === 'todos' ? undefined : Number(menu),
     condicion: condicion === 'todas' ? undefined : condicion,
     estado: estado === 'todos' ? undefined : estado,
-    dni: personaBuscada.value.dni || undefined,
-    nombre: personaBuscada.value.nombre || undefined,
-    apellido: personaBuscada.value.apellido || undefined,
   }
 })
 
@@ -193,10 +183,10 @@ async function cargarPedidos(nuevaPagina = 1) {
     : { fecha_desde: rango.value.desde, fecha_hasta: rango.value.hasta }
   try {
     const respuesta = await listarPedidos({
-      ...parametrosFiltros.value, ...periodo, orden: orden.value, direccion: direccion.value, page: nuevaPagina,
+      ...parametrosFiltros.value, ...periodo, orden: 'estado', direccion: 'desc', page: nuevaPagina,
     })
     if (actual !== consultaPedidos) return
-    pedidos.value = respuesta.data.pedidos
+    pedidos.value = [...respuesta.data.pedidos].sort((a, b) => Number(esPendiente(b)) - Number(esPendiente(a)))
     pagina.value = respuesta.data.paginacion.pagina
     totalPaginas.value = respuesta.data.paginacion.total_paginas
     total.value = respuesta.data.paginacion.total
@@ -234,17 +224,6 @@ function aplicarFiltros() {
 
 function limpiarFiltros() {
   filtros.value = { ...FILTROS_INICIALES }
-  busqueda.value = { ...PERSONA_INICIAL }
-  personaBuscada.value = { ...PERSONA_INICIAL }
-  aplicarFiltros()
-}
-
-function buscarPersonas() {
-  personaBuscada.value = {
-    dni: busqueda.value.dni.trim(),
-    nombre: busqueda.value.nombre.trim(),
-    apellido: busqueda.value.apellido.trim(),
-  }
   aplicarFiltros()
 }
 
@@ -319,6 +298,8 @@ onMounted(async () => {
       </div>
     </header>
 
+    <details class="seccion-desplegable">
+      <summary>Filtrar pedidos <span v-if="filtrosActivos">· Filtros activos</span></summary>
     <fieldset class="filtros" :disabled="catalogosCargando">
       <legend class="visualmente-oculto">Filtros de pedidos</legend>
       <div class="campo">
@@ -378,10 +359,7 @@ onMounted(async () => {
       </div>
       <Button v-if="filtrosActivos" variant="outline" class="control-tactil filtros__limpiar" type="button" @click="limpiarFiltros">Limpiar filtros</Button>
     </fieldset>
-    <form class="filtros" aria-label="Buscar pedidos por persona" @submit.prevent="buscarPersonas">
-      <BusquedaPersonas v-model:dni="busqueda.dni" v-model:nombre="busqueda.nombre" v-model:apellido="busqueda.apellido" />
-      <Button variant="blue" type="submit" size="touch">Buscar pedidos</Button>
-    </form>
+    </details>
     <p v-if="catalogosError" class="aviso aviso--error" role="alert">
       No se pudieron cargar los sectores, comidas y menús para filtrar.
       <Button variant="blue" class="control-tactil" type="button" @click="cargarCatalogos">Reintentar</Button>
@@ -469,33 +447,9 @@ onMounted(async () => {
 
         <dl class="resumen">
           <div class="resumen__item resumen__item--pendiente"><dt>Pendientes</dt><dd>{{ resumenPeriodo.pendientes }}</dd></div>
-          <div class="resumen__item"><dt>Autorizados</dt><dd>{{ resumenPeriodo.autorizados }}</dd></div>
-          <div class="resumen__item"><dt>Rechazados</dt><dd>{{ resumenPeriodo.rechazados }}</dd></div>
+          <div class="resumen__item resumen__item--autorizado"><dt>Autorizados</dt><dd>{{ resumenPeriodo.autorizados }}</dd></div>
+          <div class="resumen__item resumen__item--rechazado"><dt>Rechazados</dt><dd>{{ resumenPeriodo.rechazados }}</dd></div>
         </dl>
-
-        <div class="orden">
-            <div class="campo">
-              <Label for="orden-pedidos">Ordenar pedidos por</Label>
-              <Select v-model="orden" @update:model-value="cargarPedidos(1)">
-                <SelectTrigger id="orden-pedidos" class="control"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="nombre">Nombre y apellido</SelectItem>
-                  <SelectItem value="apellido">Apellido y nombre</SelectItem>
-                  <SelectItem value="dni">DNI</SelectItem>
-                  <SelectItem value="fecha">Fecha de entrega</SelectItem>
-                  <SelectItem value="sector">Sector</SelectItem>
-                  <SelectItem value="estado">Estado</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div class="campo">
-              <Label for="direccion-pedidos">Dirección</Label>
-              <Select v-model="direccion" @update:model-value="cargarPedidos(1)">
-                <SelectTrigger id="direccion-pedidos" class="control"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="asc">Ascendente</SelectItem><SelectItem value="desc">Descendente</SelectItem></SelectContent>
-              </Select>
-            </div>
-        </div>
 
         <CargandoIndicador v-if="pedidosCargando" texto="Cargando pedidos…" />
         <p v-else-if="pedidosError" class="aviso aviso--error" role="alert">
@@ -523,18 +477,14 @@ onMounted(async () => {
             <table class="tabla-pedidos" role="table">
               <caption class="visualmente-oculto">Cada pedido puede incluir a más de una persona.</caption>
               <thead role="rowgroup">
-                <tr role="row"><th scope="col">Fecha de entrega</th><th scope="col">Sector</th><th scope="col">Persona de referencia</th><th scope="col">Estado</th><th scope="col" class="columna-viandas">Viandas pedidas</th><th scope="col"><span class="visualmente-oculto">Acción</span></th></tr>
+                <tr role="row"><th scope="col">Fecha de entrega</th><th scope="col">Sector</th><th scope="col">Estado</th><th scope="col" class="columna-viandas">Viandas pedidas</th><th scope="col"><span class="visualmente-oculto">Acción</span></th></tr>
               </thead>
               <tbody role="rowgroup">
-                <tr v-for="pedido in pedidos" :key="pedido.id" role="row" :class="{ 'pedido-pendiente': esPendiente(pedido) }">
+                <tr v-for="pedido in pedidos" :key="pedido.id" role="row" :class="{ 'pedido-pendiente': esPendiente(pedido), 'pedido-autorizado': pedido.estado.nombre.trim().toLowerCase() === 'autorizado' && !(pedido.cantidades_autorizadas?.total === 0 && pedido.cantidades_autorizadas.pendientes === 0), 'pedido-rechazado': pedido.estado.nombre.trim().toLowerCase() === 'rechazado' || (pedido.estado.nombre.trim().toLowerCase() === 'autorizado' && pedido.cantidades_autorizadas?.total === 0 && pedido.cantidades_autorizadas.pendientes === 0) }">
                   <td class="fecha-pedido" role="cell">
                     <time :datetime="pedido.fecha_pedido">{{ formatearFecha(pedido.fecha_pedido) }}</time>
                   </td>
                   <th scope="row" class="sector-pedido" role="rowheader">{{ pedido.sector.nombre }}</th>
-                  <td class="persona-pedido" role="cell">
-                    <strong>{{ pedido.persona_referencia.nombre }} {{ pedido.persona_referencia.apellido }}</strong>
-                    <span>DNI {{ pedido.persona_referencia.dni }}</span>
-                  </td>
                   <td class="estado-pedido" role="cell"><EstadoPedido :estado="pedido.estado.nombre" :solo-lectura="pedido.solo_lectura" :sin-autorizadas="pedido.cantidades_autorizadas?.total === 0 && pedido.cantidades_autorizadas.pendientes === 0" /></td>
                   <td class="columna-viandas" role="cell">
                     <strong class="cantidad-viandas">{{ pedido.cantidades_pedidas.total }}</strong>
@@ -561,6 +511,8 @@ onMounted(async () => {
       </div>
     </div>
 
+    <details class="seccion-desplegable">
+      <summary>Ver totales del período</summary>
     <TotalesPeriodo
       :desde="rango.desde"
       :hasta="rango.hasta"
@@ -571,15 +523,23 @@ onMounted(async () => {
       :comidas="comidas"
       :menus="menus"
     />
+    </details>
   </SurfacePanel>
 </template>
 
 <style scoped>
 .filtros .control { background-color: var(--color-input); }
 .panel { background: var(--color-brote); }
+.seccion-desplegable { min-width: 0; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-input); }
+.seccion-desplegable > summary { padding: 14px 16px; color: var(--color-bosque); font-weight: 700; cursor: pointer; }
+.seccion-desplegable > summary span { color: var(--color-ludovica); font-size: var(--text-body-sm); }
+.seccion-desplegable[open] > summary { border-bottom: 1px solid var(--color-plata); }
+.seccion-desplegable > .filtros { margin: 12px; }
+.seccion-desplegable > :deep(.totales-periodo) { margin: 16px; }
 .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .cabecera h2 { margin: 0; }
 .vistas { display: flex; gap: 8px; }
+.vistas > button { min-width: 130px; min-height: 52px; }
 .control-tactil { min-height: 48px; min-width: 48px; }
 .filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin: 0; padding: 20px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote); min-width: 0; }
 .campo { display: grid; gap: 8px; flex: 1 1 170px; min-width: 0; }
@@ -589,7 +549,7 @@ onMounted(async () => {
 .filtros__limpiar { flex: 0 0 auto; align-self: flex-end; }
 .cuerpo { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 24px; align-items: start; }
 
-.calendario { display: grid; gap: 12px; width: 100%; max-width: 420px; padding: 20px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote); }
+.calendario { display: grid; gap: 12px; width: 100%; max-width: 420px; padding: 20px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-input); }
 .calendario h3 { margin: 0; font-size: var(--text-subheading); }
 /* Ajustes sobre las primitivas de shadcn-vue: estados por los data-* de reka-ui y celdas táctiles de 48 px. */
 .calendario__raiz { display: grid; gap: 8px; }
@@ -629,13 +589,13 @@ onMounted(async () => {
 .aviso--error { color: var(--color-error); }
 
 .resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
-.resumen__item { background: var(--color-brote); padding: 12px; border: 1px solid var(--color-plata); border-radius: 10px; }
+.resumen__item { background: var(--color-input); padding: 12px; border: 1px solid var(--color-plata); border-radius: 10px; }
 .resumen__item dt { font-size: var(--text-body-sm); color: var(--color-musgo-gris); }
 .resumen__item dd { margin: 0; font-size: var(--text-heading-sm); font-weight: 700; }
 .resumen__item--pendiente { border-color: var(--color-warning); }
+.resumen__item--autorizado { border-color: var(--color-success); }
+.resumen__item--rechazado { border-color: var(--color-error); }
 
-.orden { display: flex; flex-wrap: wrap; gap: 12px; }
-.orden .campo { max-width: 260px; }
 .pedidos-lista { min-width: 0; overflow-x: auto; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-input); }
 .cabecera-listado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; }
 .cabecera-listado h3 { margin: 0; font-size: var(--text-subheading); }
@@ -648,15 +608,17 @@ onMounted(async () => {
 .tabla-pedidos tbody tr:hover,
 .tabla-pedidos tbody tr:focus-within { background: var(--color-brote); }
 .tabla-pedidos .pedido-pendiente > :first-child { box-shadow: inset 3px 0 var(--color-warning); }
+.tabla-pedidos .pedido-autorizado > :first-child { box-shadow: inset 3px 0 var(--color-success); }
+.tabla-pedidos .pedido-rechazado > :first-child { box-shadow: inset 3px 0 var(--color-error); }
 .fecha-pedido { white-space: nowrap; font-size: var(--text-body-sm); font-variant-numeric: tabular-nums; }
-.sector-pedido, .persona-pedido strong { font-weight: 650; }
-.persona-pedido span, .viandas-movil { color: var(--color-musgo-gris); font-size: var(--text-caption); }
-.persona-pedido span { display: block; }
+.sector-pedido { font-weight: 650; }
+.viandas-movil { color: var(--color-musgo-gris); font-size: var(--text-caption); }
 .columna-viandas { text-align: center; }
 .cantidad-viandas { display: inline-grid; min-width: 32px; padding: 5px 8px; border-radius: var(--radius-pills); background: var(--color-rocio); font-variant-numeric: tabular-nums; }
 .viandas-movil { display: none; }
 .accion-pedido { text-align: right; }
-.paginacion { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.accion-pedido a { width: 130px; }
+.paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
 
 @media (max-width: 1024px) {
   .cuerpo { grid-template-columns: 1fr; }
@@ -680,11 +642,13 @@ onMounted(async () => {
     padding: 12px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-input);
   }
   .tabla-pedidos tbody tr.pedido-pendiente { border-inline-start: 3px solid var(--color-warning); }
-  .tabla-pedidos tbody tr.pedido-pendiente > :first-child { box-shadow: none; }
+  .tabla-pedidos tbody tr.pedido-autorizado { border-inline-start: 3px solid var(--color-success); }
+  .tabla-pedidos tbody tr.pedido-rechazado { border-inline-start: 3px solid var(--color-error); }
+  .tabla-pedidos tbody tr:is(.pedido-pendiente, .pedido-autorizado, .pedido-rechazado) > :first-child { box-shadow: none; }
   .tabla-pedidos td, .tabla-pedidos th { padding: 0; }
   .sector-pedido { grid-area: 1 / 1; }
   .fecha-pedido { grid-area: 1 / 2; text-align: right; }
-  .persona-pedido, .estado-pedido { grid-column: 1 / -1; }
+  .estado-pedido { grid-column: 1 / -1; }
   .tabla-pedidos .columna-viandas { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; text-align: left; }
   .viandas-movil { display: inline; }
 }

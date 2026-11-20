@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
 import ListadoAutorizaciones from '../components/ListadoAutorizaciones.vue'
 import FechaCalendario from '../components/FechaCalendario.vue'
 import { Button } from '@/components/ui/button'
@@ -88,14 +87,11 @@ onMounted(cargarCatalogos)
   <section class="modulo" aria-labelledby="titulo-modulo">
     <ModuleHeader title-id="titulo-modulo" eyebrow="Módulo Servicio de Alimentación">
       <template #title>Autorización de <em class="destacado">pedidos</em></template>
-      <template #actions>
-        <Button as-child variant="merienda" size="touch"><RouterLink to="/autorizacion/cupos">Gestionar cupos</RouterLink></Button>
-        <Button as-child variant="cena" size="touch"><RouterLink to="/autorizacion/residentes">Almuerzos de residentes</RouterLink></Button>
-      </template>
     </ModuleHeader>
     <ListadoAutorizaciones />
     <SurfacePanel aria-labelledby="exportar-titulo">
-      <h2 id="exportar-titulo">Exportar autorizaciones</h2>
+      <details class="exportacion">
+      <summary id="exportar-titulo">Exportar autorizaciones</summary>
       <p>Elegí un período y aplicá los filtros a ambos archivos.</p>
       <p v-if="catalogosError" role="alert">No se pudieron cargar los filtros. <Button variant="blue" size="touch" type="button" @click="cargarCatalogos">Reintentar</Button></p>
       <div class="filtros">
@@ -111,13 +107,14 @@ onMounted(cargarCatalogos)
         {{ rangoInvertido ? 'La fecha hasta no puede ser anterior a la fecha desde.' : error }}
       </p>
       <div class="acciones"><Button variant="blue" size="touch" type="button" :disabled="exportando || cargando || catalogosError || rangoInvertido" @click="descargar(true)">Descargar detalle CSV</Button><Button variant="blue" size="touch" type="button" :disabled="exportando || cargando || catalogosError || rangoInvertido" @click="descargar(false)">Descargar totales CSV</Button></div>
+      </details>
     </SurfacePanel>
   </section>
 </template>
 
 <style scoped>
 .filtros .control { background-color: var(--color-input); }
-.surface-panel { background: var(--color-brote); }
+.surface-panel { background: var(--color-input); }
 .modulo {
   display: grid;
   gap: 24px;
@@ -127,5 +124,8 @@ onMounted(cargarCatalogos)
 .control { width: 100%; min-height: 48px; border-color: var(--color-piedra); }
 .acciones .control { width: auto; }
 .error { color: var(--color-error); }
+.exportacion > summary { color: var(--color-bosque); font-size: var(--text-heading-sm); font-weight: 700; cursor: pointer; }
+.exportacion[open] > summary { padding-bottom: 16px; border-bottom: 1px solid var(--color-plata); }
+.exportacion > .filtros, .exportacion > .acciones { margin-top: 16px; }
 @media (max-width: 767px) { .acciones { width: 100%; } }
 </style>

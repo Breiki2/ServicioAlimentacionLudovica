@@ -32,6 +32,8 @@ const OPCIONES: { to: string; texto: string; roles: Rol[] }[] = [
   { to: '/pedidos?seccion=nuevo', texto: 'Nuevo pedido', roles: [ROL_JEFE_SERVICIO] },
   { to: '/pedidos?seccion=personal', texto: 'Personal', roles: [ROL_JEFE_SERVICIO] },
   { to: '/autorizacion', texto: 'Autorizaciones', roles: [ROL_SERVICIO_ALIMENTACION] },
+  { to: '/autorizacion/cupos', texto: 'Gestionar cupos', roles: [ROL_SERVICIO_ALIMENTACION] },
+  { to: '/autorizacion/residentes', texto: 'Almuerzos de residentes', roles: [ROL_SERVICIO_ALIMENTACION] },
   { to: '/reportes', texto: 'Reportes', roles: [ROL_SERVICIO_ALIMENTACION] },
 ]
 
@@ -69,7 +71,7 @@ async function cerrarSesion(): Promise<void> {
             :key="opcion.to"
             :to="opcion.to"
             class="menu__enlace"
-            :class="{ 'menu__enlace--activo': opcion.to.startsWith('/pedidos?') ? route.path === '/pedidos' && (route.query.seccion || 'historico') === opcion.to.split('=')[1] : route.path.startsWith(opcion.to) }"
+            :class="{ 'menu__enlace--activo': opcion.to.startsWith('/pedidos?') ? route.path === '/pedidos' && (route.query.seccion || 'historico') === opcion.to.split('=')[1] : opcion.to === '/autorizacion' ? route.path === opcion.to || route.path.startsWith('/autorizacion/pedidos/') : route.path === opcion.to }"
           >
             {{ opcion.texto }}
           </RouterLink>
@@ -179,6 +181,7 @@ async function cerrarSesion(): Promise<void> {
   display: flex;
   gap: 4px;
   flex: 1;
+  flex-wrap: wrap;
 }
 
 .menu__enlace {
@@ -242,50 +245,67 @@ async function cerrarSesion(): Promise<void> {
 
 .contenido {
   flex: 1;
+  min-width: 0;
   padding-block: 32px;
 }
 
-/* Móvil: el menú pasa a una barra inferior fija. */
+/* En móvil, la navegación queda debajo de la barra de identidad. */
 @media (max-width: 767px) {
-  .menu {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 40;
-    justify-content: space-around;
-    background-color: var(--color-navbar);
-    border-top: 1px solid rgb(255 255 255 / 12%);
+  .barra__interior { gap: 8px 12px; }
+
+  .marca {
+    order: 1;
+    flex: 1 1 100%;
+    max-width: 260px;
   }
 
+  .menu {
+    position: static;
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    border-top: 1px solid rgb(255 255 255 / 12%);
+    scrollbar-width: none;
+  }
+  .menu::-webkit-scrollbar { display: none; }
+
   .menu__enlace {
-    flex: 1;
+    flex: 0 0 auto;
     justify-content: center;
-    padding-inline: 4px;
-    font-size: var(--text-caption);
+    min-width: var(--touch-target);
+    padding-inline: 12px;
+    font-size: var(--text-body-sm);
     text-align: center;
     border-bottom: 0;
-    border-top: 2px solid transparent;
+    border-top: 0;
+    border-bottom: 2px solid transparent;
   }
 
   .menu__enlace--activo {
-    border-top-color: var(--color-menta);
+    border-bottom-color: var(--color-menta);
   }
 
   /* Nombre, rol y sector siguen visibles (requisito), en una segunda fila. */
   .cuenta {
+    order: 2;
     width: 100%;
     min-width: 0;
     flex-wrap: wrap;
     justify-content: space-between;
+    margin-left: 0;
   }
 
   .cuenta__datos {
     min-width: 0;
-    flex: 1 1 100%;
+    flex: 1 1 auto;
     text-align: left;
   }
 
   .contenido {
-    padding-bottom: calc(var(--touch-target) + 32px);
+    padding-block: 20px;
   }
 }
 </style>

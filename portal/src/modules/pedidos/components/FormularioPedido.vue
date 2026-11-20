@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import Chip from '@/components/Chip.vue'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
+import type { ApiError } from '@/api/http'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -24,6 +26,11 @@ interface CupoInfo {
   tipo_comida: Opcion
   cantidad: number
 }
+interface ConflictoPersona {
+  person_id: number
+  fecha?: string
+  comida?: string
+}
 
 const emit = defineEmits<{
   (e: 'cancelar'): void
@@ -42,6 +49,7 @@ const cargando = ref(true)
 const guardando = ref(false)
 const errorGeneral = ref('')
 const fechasEnConflicto = ref<string[]>([])
+const personasExcluidas = ref<Array<{ id: number; nombre: string }>>([])
 const paso = ref<'edicion' | 'revision' | 'resultado'>('edicion')
 const payloadPendiente = ref<any | null>(null)
 const resultadoCreacion = ref<any | null>(null)
@@ -252,6 +260,7 @@ function fechaSuperaCorte(fechaStr: string): boolean {
 async function enviarPedido() {
   errorGeneral.value = ''
   fechasEnConflicto.value = []
+  personasExcluidas.value = []
 
   // Validar fechas
   if (periodicidad.value === 'diaria') {
@@ -327,17 +336,38 @@ async function confirmarPedido() {
     resultadoCreacion.value = respuesta.data
     paso.value = 'resultado'
     toast.exito('Pedido registrado correctamente.')
-  } catch (error: any) {
-    const data = error.response?.data
-    if (error.response?.status === 409 && data?.errores?.fechas) {
-      fechasEnConflicto.value = data.errores.fechas
+  } catch (error) {
+    const resultado = error as ApiError
+    if (resultado.status === 409 && Array.isArray(resultado.errores?.fechas)) {
+      fechasEnConflicto.value = resultado.errores.fechas as string[]
       errorGeneral.value = 'Ya existen pedidos registrados para las fechas indicadas.'
       toast.error('Conflicto: ya existen pedidos registrados para algunas de las fechas seleccionadas.')
-    } else if (error.response?.status === 409 && data?.errores?.conflictos) {
-      errorGeneral.value = 'Hay personas con la misma comida asignada desde otro sector.'
-      toast.error('No se puede confirmar: hay residentes asignados desde otro sector.')
+    } else if (resultado.status === 409 && Array.isArray(resultado.errores?.conflictos)) {
+      const conflictos = resultado.errores.conflictos as ConflictoPersona[]
+      const idsExcluidos = new Set(conflictos.map((conflicto) => Number(conflicto.person_id)))
+      const personasPayload = (payloadPendiente.value.personas ?? []) as Array<{ person_id: number; comidas: string[] }>
+      const nuevasExcluidas = personasPayload
+        .filter((persona) => idsExcluidos.has(persona.person_id))
+        .map((persona) => {
+          const ficha = personas.value.find((item) => item.id === persona.person_id)
+          const comidasPersona = seleccion.value[persona.person_id]
+          if (comidasPersona) {
+            for (const comida of Object.keys(comidasPersona)) comidasPersona[comida] = false
+          }
+          return { id: persona.person_id, nombre: ficha ? `${ficha.apellido}, ${ficha.nombre}` : `Persona ${persona.person_id}` }
+        })
+      const excluidasIds = new Set(personasExcluidas.value.map((persona) => persona.id))
+      personasExcluidas.value = [...personasExcluidas.value, ...nuevasExcluidas.filter((persona) => !excluidasIds.has(persona.id))]
+      payloadPendiente.value = {
+        ...payloadPendiente.value,
+        personas: personasPayload.filter((persona) => !idsExcluidos.has(persona.person_id)),
+      }
+      errorGeneral.value = nuevasExcluidas.length
+        ? 'Se excluyeron las personas en conflicto. Revisá la lista y confirmá el resto.'
+        : 'No se pudo completar el pedido por un conflicto. Revisá la selección e intentá nuevamente.'
+      toast.toast(errorGeneral.value, 'advertencia')
     } else {
-      const msg = data?.error || 'La API no confirmó el registro. Revisá el Histórico de Pedidos antes de volver a enviarlo.'
+      const msg = resultado.mensaje || 'No se pudo confirmar el pedido. Revisá el Histórico antes de volver a intentarlo.'
       errorGeneral.value = msg
       toast.error(msg)
     }
@@ -437,10 +467,10 @@ watch(periodicidad, () => {
           <Button variant="outline" type="button" @click="agregarExcluido">Excluir fecha</Button>
         </div>
         <div v-if="excluidos.length" class="excluidos-chips">
-          <span v-for="f in excluidos" :key="f" class="chip-excluido">
+          <Chip v-for="f in excluidos" :key="f" variant="excluida" class="chip-excluido">
             {{ fechaVisible(f) }}
             <button type="button" aria-label="Quitar" @click="quitarExcluido(f)">&times;</button>
-          </span>
+          </Chip>
         </div>
       </div>
     </section>
@@ -523,16 +553,16 @@ watch(periodicidad, () => {
           </thead>
           <tbody>
             <tr v-for="p in personasFiltradas" :key="p.id" :class="{ 'fila-excepcion': comidas.some((com) => personaEsExcepcion(p, com)) }">
-              <td>
+              <td data-label="Personal">
                 <div class="persona-col">
                   <strong>{{ p.apellido }}, {{ p.nombre }}</strong>
                   <span class="persona-sub">DNI {{ p.dni }} · {{ p.tipo_personal.nombre }}</span>
                 </div>
               </td>
-              <td>
-                <span class="menu-tag">{{ p.tipo_menu.nombre }}</span>
+              <td data-label="Menú">
+                <Chip variant="menu">{{ p.tipo_menu.nombre }}</Chip>
               </td>
-              <td v-for="com in comidas" :key="com.id" class="td-check">
+              <td v-for="com in comidas" :key="com.id" class="td-check" :data-label="com.nombre">
                 <input
                   v-if="seleccion[p.id]"
                   v-model="(seleccion[p.id] as Record<string, boolean>)[com.nombre.toLowerCase()]"
@@ -542,7 +572,7 @@ watch(periodicidad, () => {
                 />
                 <span v-if="personaEsExcepcion(p, com)" class="marca-excepcion">Excepción prevista</span>
               </td>
-              <td>
+              <td data-label="Acción">
                 <Button variant="blue" size="sm" type="button" @click="seleccionarTodasParaPersona(p.id)">
                   Todas
                 </Button>
@@ -571,11 +601,20 @@ watch(periodicidad, () => {
       <h2>Revisá tu pedido antes de confirmarlo</h2>
       <p class="ayuda">Se registrará un pedido por cada fecha incluida. Las fechas excluidas no se cargarán.</p>
       <dl class="revision-meta"><div><dt>Periodicidad</dt><dd>{{ payloadPendiente?.periodicidad }}</dd></div><div><dt>Período</dt><dd>{{ fechaVisible(payloadPendiente?.fecha ?? payloadPendiente?.fecha_inicio) }}<template v-if="payloadPendiente?.fecha_fin"> al {{ fechaVisible(payloadPendiente.fecha_fin) }}</template></dd></div><div v-if="excluidos.length"><dt>Fechas excluidas</dt><dd>{{ excluidos.map(fechaVisible).join(', ') }}</dd></div></dl>
-      <div v-if="fechasEnConflicto.length || errorGeneral" class="alerta-conflicto"><strong>{{ errorGeneral || 'Hay fechas que ya tienen pedidos.' }}</strong><ul v-if="fechasEnConflicto.length"><li v-for="fecha in fechasEnConflicto" :key="fecha">{{ fechaVisible(fecha) }}</li></ul><p>Volvé a editar la programación para quitar o revisar los conflictos.</p><Button variant="outline" size="touch" type="button" @click="emit('creado')">Abrir histórico</Button></div>
+      <div v-if="fechasEnConflicto.length || errorGeneral" class="alerta-conflicto" role="alert">
+        <strong>{{ errorGeneral || 'Hay fechas que ya tienen pedidos.' }}</strong>
+        <ul v-if="fechasEnConflicto.length"><li v-for="fecha in fechasEnConflicto" :key="fecha">{{ fechaVisible(fecha) }}</li></ul>
+        <ul v-if="personasExcluidas.length" aria-label="Personas excluidas del pedido">
+          <li v-for="persona in personasExcluidas" :key="persona.id">{{ persona.nombre }}</li>
+        </ul>
+        <p v-if="fechasEnConflicto.length">Volvé a editar la programación para quitar o revisar las fechas en conflicto.</p>
+        <p v-else-if="!payloadPendiente?.personas?.length">No quedan personas para confirmar. Volvé a editar el pedido para realizar cambios.</p>
+        <Button v-if="fechasEnConflicto.length" variant="outline" size="touch" type="button" @click="emit('creado')">Abrir histórico</Button>
+      </div>
       <div class="revision-resumen"><div v-for="persona in personas.filter((p) => payloadPendiente?.personas?.some((item: any) => item.person_id === p.id))" :key="persona.id" class="revision-persona"><strong>{{ persona.apellido }}, {{ persona.nombre }}</strong><span>{{ payloadPendiente.personas.find((item: any) => item.person_id === persona.id)?.comidas.join(', ') }}</span></div></div>
-      <div class="acciones-finales"><Button variant="red" size="touch" type="button" @click="volverAEditar">Volver a editar</Button><Button variant="create" size="touch" type="button" :disabled="guardando" @click="confirmarPedido">{{ guardando ? 'Confirmando…' : 'Confirmar pedido' }}</Button></div>
+      <div class="acciones-finales"><Button variant="red" size="touch" type="button" @click="volverAEditar">Volver a editar</Button><Button variant="create" size="touch" type="button" :disabled="guardando || !payloadPendiente?.personas?.length" @click="confirmarPedido">{{ guardando ? 'Confirmando…' : 'Confirmar pedido' }}</Button></div>
     </section>
-    <section v-else class="panel resultado-pedido"><h2>Pedido registrado correctamente</h2><p class="ayuda">Condición asignada por comida</p><div v-for="pedido in resultadoCreacion?.pedidos ?? []" :key="pedido.id" class="resultado-fecha"><strong>{{ fechaVisible(pedido.fecha) }}</strong><span v-for="solicitud in pedido.solicitudes ?? []" :key="solicitud.id" class="chip-condicion" :class="solicitud.clasificacion">{{ solicitud.tipo_comida?.nombre }}: {{ solicitud.clasificacion }}</span></div><div class="acciones-finales"><Button variant="create" size="touch" type="button" @click="irAlHistorico">Ir al histórico</Button></div></section>
+    <section v-else class="panel resultado-pedido"><h2>Pedido registrado correctamente</h2><p class="ayuda">Condición asignada por comida</p><div v-for="pedido in resultadoCreacion?.pedidos ?? []" :key="pedido.id" class="resultado-fecha"><strong>{{ fechaVisible(pedido.fecha) }}</strong><Chip v-for="solicitud in pedido.solicitudes ?? []" :key="solicitud.id" :variant="solicitud.clasificacion === 'regular' ? 'regular' : 'excepcion'">{{ solicitud.tipo_comida?.nombre }}: {{ solicitud.clasificacion }}</Chip></div><div class="acciones-finales"><Button variant="create" size="touch" type="button" @click="irAlHistorico">Ir al histórico</Button></div></section>
   </div>
 </template>
 
@@ -609,18 +648,7 @@ watch(periodicidad, () => {
 .exclusiones-bloque { display: grid; gap: 8px; margin-top: 8px; }
 .exclusiones-input { display: flex; gap: 10px; max-width: 380px; }
 .excluidos-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.chip-excluido {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  background: color-mix(in srgb, var(--color-error) 14%, var(--color-hueso));
-  color: var(--color-error);
-  border-radius: var(--radius-pills);
-  font-size: 12px;
-  font-weight: 600;
-}
-.chip-excluido button {
+.chip-excluido :deep(button) {
   background: none;
   border: none;
   cursor: pointer;
@@ -685,7 +713,6 @@ watch(periodicidad, () => {
 .marca-excepcion { display: block; margin-top: 3px; color: var(--color-warning); font-size: 10px; font-weight: 700; }
 .persona-col { display: grid; }
 .persona-sub { font-size: 11px; color: var(--color-musgo-gris); }
-.menu-tag { padding: 5px 12px; border-radius: var(--radius-pills); background: color-mix(in srgb, var(--color-salvia) 50%, transparent); color: #0a2e2c; font-size: var(--text-body-sm); font-weight: 600; }
 
 .alerta-conflicto {
   padding: 16px;
@@ -710,9 +737,6 @@ watch(periodicidad, () => {
 .revision-persona span { color: var(--color-musgo-gris); }
 .resultado-pedido { display: grid; gap: 14px; }
 .resultado-fecha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--color-tinta); }
-.chip-condicion { padding: 4px 8px; border-radius: var(--radius-pills); font-size: var(--text-caption); font-weight: 700; }
-.chip-condicion.regular { background: var(--color-rocio); color: var(--color-success); }
-.chip-condicion.excepcion { background: color-mix(in srgb, var(--color-warning) 18%, var(--color-hueso)); color: var(--color-warning); }
 
 @media (max-width: 767px) {
   .encabezado { align-items: stretch; }
@@ -729,5 +753,46 @@ watch(periodicidad, () => {
   .busqueda-pedido { max-width: none; }
   .revision-meta { grid-template-columns: 1fr; }
   .revision-persona { flex-direction: column; gap: 4px; }
+  .tabla-personas-wrapper { overflow: visible; border: 0; }
+  .tabla-asignacion { display: block; }
+  .tabla-asignacion thead { display: none; }
+  .tabla-asignacion tbody { display: grid; gap: 10px; }
+  .tabla-asignacion tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--color-plata);
+    border-radius: var(--radius-cards);
+    background: var(--color-brote);
+  }
+  .tabla-asignacion td {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .tabla-asignacion td::before {
+    content: attr(data-label);
+    color: var(--color-musgo-gris);
+    font-size: var(--text-caption);
+    font-weight: 700;
+  }
+  .tabla-asignacion td:last-child { grid-column: 1 / -1; }
+  .tabla-asignacion td:first-child { grid-column: 1; grid-row: 1; justify-content: flex-start; text-align: left; }
+  .tabla-asignacion td:nth-child(2) { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .tabla-asignacion td:first-child::before,
+  .tabla-asignacion td:nth-child(2)::before { display: none; }
+  .tabla-asignacion td:nth-child(2) :deep(.chip) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .tabla-asignacion .persona-col { min-width: 0; }
+  .tabla-asignacion td:last-child { justify-content: center; }
+  .tabla-asignacion td:last-child::before { display: none; }
+  .tabla-asignacion td:last-child button { min-height: 48px; width: min(100%, 240px); }
+  .tabla-asignacion .td-check { flex-wrap: wrap; }
+  .tabla-asignacion .checkbox-comida { flex: 0 0 auto; width: 22px; height: 22px; }
 }
 </style>

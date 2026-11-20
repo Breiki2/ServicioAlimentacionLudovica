@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/http'
+import Chip from '@/components/Chip.vue'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
@@ -350,10 +351,10 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
             <div>
               <h4>{{ persona.apellido }}, {{ persona.nombre }}</h4>
               <p>DNI {{ persona.dni }}</p>
-              <span class="tipo-personal" :class="persona.tipo_personal.nombre === 'Residente' ? 'tipo-personal--residente' : 'tipo-personal--fijo'">{{ persona.tipo_personal.nombre }}</span>
+              <div class="chips-persona"><Chip :variant="persona.tipo_personal.nombre === 'Residente' ? 'residente' : 'personal-fijo'">{{ persona.tipo_personal.nombre }}</Chip><Chip class="menu-movil" variant="menu">{{ persona.tipo_menu.nombre }}</Chip></div>
             </div>
           </div>
-          <div class="menu-persona"><span class="etiqueta">Tipo de menú</span><span class="menu-persona__valor">{{ persona.tipo_menu.nombre }}</span></div>
+          <div class="menu-persona"><span class="etiqueta">Tipo de menú</span><Chip variant="menu">{{ persona.tipo_menu.nombre }}</Chip></div>
           <div v-if="persona.tipo_personal.nombre === 'Personal Fijo'" class="acciones-registro" :class="{ 'acciones-registro--confirmando': confirmarRetiroId === persona.id }">
             <div v-if="confirmarRetiroId === persona.id" class="confirmacion" role="group" :aria-label="`Confirmar retiro de ${persona.nombre} ${persona.apellido}`">
               <p>¿Retirar? Se conserva el historial.</p>
@@ -438,20 +439,13 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
 .iniciales { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: #b2d9d1; color: #123e38; font-weight: 700; text-transform: uppercase; }
 .identidad h4 { margin: 0; color: var(--color-tinta); font-size: 16px; letter-spacing: 0; }
 .identidad p { margin: 4px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
-.tipo-personal { display: inline-flex; margin-top: 6px; padding: 3px 10px; border-radius: var(--radius-pills); font-size: var(--text-caption); font-weight: 700; }
-.tipo-personal--fijo { background: #b2d9d1; color: #123e38; }
-.tipo-personal--residente { background: #dfc9ea; color: #4c285e; }
-:global(:root[data-theme='dark']) .iniciales, :global(:root[data-theme='dark']) .tipo-personal--fijo { background: #28554e; color: #d0f0e8; }
-:global(:root[data-theme='dark']) .tipo-personal--residente { background: #573d64; color: #f1def9; }
+:global(:root[data-theme='dark']) .iniciales, :global(.dark) .iniciales { background: #28554e; color: #d0f0e8; }
 @media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme])) .iniciales, :global(:root:not([data-theme])) .tipo-personal--fijo { background: #28554e; color: #d0f0e8; }
-  :global(:root:not([data-theme])) .tipo-personal--residente { background: #573d64; color: #f1def9; }
+  :global(:root:not([data-theme])) .iniciales { background: #28554e; color: #d0f0e8; }
 }
-.solo-consulta { display: inline-block; justify-self: end; color: var(--color-musgo-gris); font-size: var(--text-body-sm); text-align: right; }
+.solo-consulta { display: inline-block; justify-self: center; color: var(--color-musgo-gris); font-size: var(--text-body-sm); text-align: center; }
 .menu-persona { display: grid; justify-items: center; gap: 5px; text-align: center; }
 .etiqueta { color: var(--color-musgo-gris); font-size: var(--text-caption); }
-.menu-persona__valor { padding: 5px 12px; border-radius: var(--radius-pills); background: color-mix(in srgb, var(--color-salvia) 50%, transparent); color: #0a2e2c; font-size: var(--text-body-sm); }
-:global(:root.dark .menu-persona__valor) { background: #376d58; color: #ffffff; font-weight: 600; }
 .acciones-persona { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .acciones-registro { min-width: 0; justify-self: stretch; }
 .acciones-persona button, .confirmacion button, .paginacion button { min-height: 44px; }
@@ -478,6 +472,8 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
 .error-operacion { margin: 0; color: var(--color-error); }
 .filtro-tipo { width: 100%; max-width: 180px; justify-self: end; }
 .listado-titulo > div:first-child { min-width: 0; }
+.chips-persona { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; }
+.menu-movil { display: none; }
 
 @media (max-width: 767px) {
   .personal-header { align-items: stretch; flex-direction: column; }
@@ -492,7 +488,8 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
   .confirmacion { grid-template-columns: minmax(0, 1fr) auto; }
   .confirmacion p { font-size: var(--text-caption); }
   .boton-confirmar-retiro, .boton-cancelar-retiro { padding-inline: 6px; font-size: 11px; }
-  .menu-persona { grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+  .menu-persona { display: none; }
+  .menu-movil { display: inline-flex; }
   .acciones-persona > button { flex: 1; min-height: 48px; }
 }
 </style>

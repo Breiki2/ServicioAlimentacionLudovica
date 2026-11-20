@@ -111,13 +111,15 @@ watch(
 </template>
 
 <style scoped>
-.totales { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--color-plata); }
+.totales { display: grid; gap: 12px; padding: 20px; }
 .totales h3 { margin: 0; }
 .nota { margin: 0; font-size: var(--text-body-sm); color: var(--color-musgo-gris); }
 .error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--color-error); }
 .control-tactil { min-height: 48px; min-width: 48px; }
-.grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.tabla-contenedor { overflow-x: auto; }
+.grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); gap: 16px; align-items: start; }
+.tabla-contenedor { overflow-x: auto; padding: 16px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote); }
+.tabla-contenedor:first-child { grid-column: 1; grid-row: 1 / 4; }
+.tabla-contenedor:not(:first-child) { grid-column: 2; }
 .tabla { width: 100%; border-collapse: collapse; font-size: var(--text-body-sm); }
 .tabla caption { padding-bottom: 6px; font-weight: 700; text-align: left; }
 .tabla th, .tabla td { padding: 8px 6px; border-bottom: 1px solid var(--color-plata); text-align: left; }
@@ -126,5 +128,5 @@ watch(
 .tabla thead th:not(:first-child) { text-align: right; }
 .tabla tbody th { font-weight: 600; }
 .sin-datos { text-align: left !important; color: var(--color-musgo-gris); }
-@media (max-width: 1024px) { .grilla { grid-template-columns: 1fr; } }
+@media (max-width: 1024px) { .grilla { grid-template-columns: 1fr; grid-template-rows: none; } .tabla-contenedor:first-child, .tabla-contenedor:not(:first-child) { grid-column: auto; grid-row: auto; } }
 </style>

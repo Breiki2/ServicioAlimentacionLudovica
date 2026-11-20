@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import type { ApiError } from '@/api/http'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { useToast } from '@/composables/useToast'
 import FechaCalendario from '../components/FechaCalendario.vue'
 import { formatearFecha } from '../periodos'
@@ -26,23 +26,34 @@ interface Persona { id: number; dni: number; nombre: string; apellido: string }
 interface TipoPersonal { id: number; nombre: string }
 interface Omitido { person_id: number; nombre: string; apellido: string; fecha: string; motivo: string }
 const residentes = ref<Persona[]>([])
+const busqueda = ref('')
+const residentesFiltrados = computed(() => {
+  const termino = busqueda.value.trim().toLocaleLowerCase('es')
+  return residentes.value.filter((persona) =>
+    `${persona.nombre} ${persona.apellido}`.toLocaleLowerCase('es').includes(termino) ||
+    `${persona.apellido} ${persona.nombre}`.toLocaleLowerCase('es').includes(termino) ||
+    String(persona.dni).includes(termino),
+  )
+})
 const excluidos = ref<number[]>([])
 const desde = ref('')
 const hasta = ref('')
+const modoFecha = ref<'dia' | 'periodo'>('dia')
+const fechaFinal = computed(() => modoFecha.value === 'dia' ? desde.value : hasta.value)
 const intentoRevision = ref(false)
 const cargando = ref(false)
 const fallo = ref(false)
 const vistaPrevia = ref(false)
 const guardando = ref(false)
-const tituloRevision = ref<HTMLHeadingElement | null>(null)
 const notificaciones = useToast()
+const router = useRouter()
 const resultado = ref<{ generados: number; omitidos: Omitido[] } | null>(null)
 const incluidos = computed(() => residentes.value.filter((p) => !excluidos.value.includes(p.id)))
 
 const hoy = new Date().toLocaleDateString('sv', { timeZone: 'America/Argentina/Buenos_Aires' })
-const errorPeriodo = computed(() => (intentoRevision.value || (desde.value && hasta.value))
-  ? validarPeriodo(desde.value, hasta.value, hoy) : '')
-watch([desde, hasta], () => { vistaPrevia.value = false })
+const errorPeriodo = computed(() => (intentoRevision.value || (desde.value && fechaFinal.value))
+  ? validarPeriodo(desde.value, fechaFinal.value, hoy) : '')
+watch([desde, hasta, modoFecha], () => { vistaPrevia.value = false })
 
 async function cargarResidentes() {
   cargando.value = true
@@ -75,23 +86,20 @@ function alternar(id: number) {
   vistaPrevia.value = false
 }
 
-async function revisar() {
+function revisar() {
   intentoRevision.value = true
   vistaPrevia.value = !errorPeriodo.value
-  if (vistaPrevia.value) {
-    await nextTick()
-    tituloRevision.value?.focus()
-  }
 }
 
 async function confirmar() {
   if (guardando.value || !vistaPrevia.value || errorPeriodo.value) return
   guardando.value = true
   try {
-    const respuesta = await generarAlmuerzosResidentes({ fecha_inicio: desde.value, fecha_fin: hasta.value, excluidos: excluidos.value })
+    const respuesta = await generarAlmuerzosResidentes({ fecha_inicio: desde.value, fecha_fin: fechaFinal.value, excluidos: excluidos.value })
     resultado.value = respuesta.data
     vistaPrevia.value = false
-    notificaciones.exito(`Almuerzos generados: ${respuesta.data.generados}.`)
+    notificaciones.exito(`Almuerzos generados: ${respuesta.data.generados}. Omitidos: ${respuesta.data.omitidos.length}.`)
+    await router.push({ name: 'autorizacion' })
   } catch (errorApi) {
     const api = errorApi as ApiError
     if (api.status === 400 || api.status === 409) {
@@ -110,12 +118,15 @@ onMounted(cargarResidentes)
   <section class="residentes" aria-labelledby="titulo-residentes">
     <ModuleHeader title-id="titulo-residentes" eyebrow="Módulo Servicio de Alimentación" description="Seleccioná el período y las personas que no recibirán almuerzo.">
       <template #title>Almuerzos de <em class="destacado">residentes</em></template>
-      <template #actions><Button as-child variant="red" size="touch"><RouterLink to="/autorizacion" aria-label="Volver a Autorizaciones">Volver</RouterLink></Button></template>
     </ModuleHeader>
     <SurfacePanel aria-labelledby="periodo"><h2 id="periodo">Período</h2>
+      <div class="modo-fecha" role="group" aria-label="Tipo de período">
+        <Button type="button" size="touch" :variant="modoFecha === 'dia' ? 'blue' : 'outline'" :aria-pressed="modoFecha === 'dia'" :disabled="guardando" @click="modoFecha = 'dia'">Día único</Button>
+        <Button type="button" size="touch" :variant="modoFecha === 'periodo' ? 'blue' : 'outline'" :aria-pressed="modoFecha === 'periodo'" :disabled="guardando" @click="modoFecha = 'periodo'">Período de fechas</Button>
+      </div>
       <div class="fechas">
-        <FechaCalendario id="desde" v-model="desde" etiqueta="Desde" :minimo="hoy" :referencia="hasta" :disabled="guardando" :error-id="errorPeriodo && !desde ? 'error-periodo' : undefined" />
-        <FechaCalendario id="hasta" v-model="hasta" etiqueta="Hasta" :minimo="hoy" :referencia="desde" :disabled="guardando" :error-id="errorPeriodo && (!hasta || hasta < desde) ? 'error-periodo' : undefined" />
+        <FechaCalendario id="desde" v-model="desde" :etiqueta="modoFecha === 'dia' ? 'Fecha' : 'Desde'" :minimo="hoy" :referencia="modoFecha === 'periodo' ? hasta : ''" :disabled="guardando" :error-id="errorPeriodo && !desde ? 'error-periodo' : undefined" />
+        <FechaCalendario v-if="modoFecha === 'periodo'" id="hasta" v-model="hasta" etiqueta="Hasta" :minimo="hoy" :referencia="desde" :disabled="guardando" :error-id="errorPeriodo && (!hasta || hasta < desde) ? 'error-periodo' : undefined" />
       </div>
       <p v-if="errorPeriodo" id="error-periodo" class="error" role="alert">{{ errorPeriodo }}</p>
     </SurfacePanel>
@@ -142,31 +153,23 @@ onMounted(cargarResidentes)
       <p v-else-if="!residentes.length">No hay residentes activos.</p>
       <template v-else>
         <p>Todos están incluidos inicialmente. Excluí a quienes no correspondan.</p>
-        <Button variant="blue" size="touch" type="button" class="justify-self-start" :disabled="guardando || (!!desde && !!hasta && !!errorPeriodo)" @click="revisar">Revisar selección</Button>
-        <section v-if="vistaPrevia" class="revision" aria-labelledby="revision">
-          <h3 id="revision" ref="tituloRevision" tabindex="-1">Revisión de la selección</h3>
-          <p>{{ formatearFecha(desde) }} al {{ formatearFecha(hasta) }} · {{ incluidos.length }} {{ incluidos.length === 1 ? 'incluido' : 'incluidos' }} · {{ excluidos.length }} {{ excluidos.length === 1 ? 'excluido' : 'excluidos' }}</p>
-          <details v-if="incluidos.length">
-            <summary class="resumen-lista">Ver residentes incluidos</summary>
-            <ul class="detalle-lista lista-incluidos">
-              <li v-for="persona in incluidos" :key="persona.id">
-                <strong>{{ persona.apellido }}, {{ persona.nombre }}</strong>
-                <span class="dato-secundario">DNI {{ persona.dni }}</span>
-              </li>
-            </ul>
-          </details>
-          <AlertDialog>
-            <AlertDialogTrigger as-child>
-              <Button variant="blue" size="touch" type="button" class="justify-self-start" :disabled="guardando">
-                {{ guardando ? 'Generando…' : 'Autorizar almuerzos' }}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent class="w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)_auto]">
+        <div class="herramientas">
+          <div class="busqueda" role="search">
+            <Label for="buscar-residentes">Buscar residentes</Label>
+            <div class="busqueda-controles">
+              <Input id="buscar-residentes" v-model="busqueda" type="search" placeholder="Nombre, apellido o DNI" autocomplete="off" />
+              <Button variant="blue" size="touch" type="button" :disabled="!busqueda" @click="busqueda = ''">Limpiar</Button>
+            </div>
+          </div>
+          <Button variant="blue" size="touch" type="button" :disabled="guardando || (!!desde && !!fechaFinal && !!errorPeriodo)" @click="revisar">Revisar selección</Button>
+        </div>
+          <AlertDialog :open="vistaPrevia" @update:open="(abierto) => { if (!guardando) vistaPrevia = abierto }">
+            <AlertDialogContent class="w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)_auto] data-[size=default]:max-w-2xl data-[size=default]:sm:max-w-2xl">
               <div class="min-h-0 min-w-0 space-y-4 overflow-y-auto">
                 <AlertDialogHeader>
                   <AlertDialogTitle>¿Confirmar la autorización de almuerzos?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Del {{ formatearFecha(desde) }} al {{ formatearFecha(hasta) }}.
+                    <template v-if="modoFecha === 'dia'">El {{ formatearFecha(desde) }}.</template><template v-else>Del {{ formatearFecha(desde) }} al {{ formatearFecha(fechaFinal) }}.</template>
                     Los almuerzos que ya estén asignados se informarán como omitidos.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
@@ -174,16 +177,22 @@ onMounted(cargarResidentes)
                   <div><dt>Residentes incluidos</dt><dd>{{ incluidos.length }}</dd></div>
                   <div><dt>Residentes excluidos</dt><dd>{{ excluidos.length }}</dd></div>
                 </dl>
+                <details v-if="incluidos.length">
+                  <summary class="resumen-lista">Ver residentes incluidos</summary>
+                  <ul class="detalle-lista lista-incluidos">
+                    <li v-for="persona in incluidos" :key="persona.id"><strong>{{ persona.apellido }}, {{ persona.nombre }}</strong><span class="dato-secundario">DNI {{ persona.dni }}</span></li>
+                  </ul>
+                </details>
               </div>
-              <AlertDialogFooter class="mx-0 mb-0 bg-transparent px-0 pb-0 sm:flex-wrap">
-                <AlertDialogCancel size="touch">Volver a revisar</AlertDialogCancel>
-                <AlertDialogAction variant="blue" size="touch" :disabled="guardando" @click="confirmar">Confirmar autorización</AlertDialogAction>
+              <AlertDialogFooter class="mx-0 mb-0 flex-row flex-wrap items-center justify-center gap-2 bg-transparent px-0 pb-0 sm:justify-center">
+                <AlertDialogCancel variant="red" size="touch" :disabled="guardando">Volver a revisar</AlertDialogCancel>
+                <Button variant="blue" size="touch" :disabled="guardando" @click="confirmar">{{ guardando ? 'Generando…' : 'Confirmar autorización' }}</Button>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-        </section>
-        <ul class="lista">
-          <li v-for="persona in residentes" :key="persona.id">
+        <p v-if="!residentesFiltrados.length" role="status">No se encontraron residentes que coincidan con la búsqueda.</p>
+        <ul v-else class="lista">
+          <li v-for="persona in residentesFiltrados" :key="persona.id">
             <span>{{ persona.apellido }}, {{ persona.nombre }} · DNI {{ persona.dni }}</span>
             <Button type="button" :variant="excluidos.includes(persona.id) ? 'blue' : 'destructive'" size="touch" class="accion-residente"
               :disabled="guardando" :aria-pressed="excluidos.includes(persona.id)"
@@ -197,11 +206,15 @@ onMounted(cargarResidentes)
 </template>
 
 <style scoped>
-.surface-panel { background: var(--color-brote); }
+.surface-panel { background: var(--color-input); }
 .residentes { display: grid; gap: 24px; }
 .fechas { display: flex; flex-wrap: wrap; gap: 16px; }
-.revision { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); }
-.revision h3, .revision p { margin: 0; }
+.modo-fecha { display: flex; flex-wrap: wrap; gap: 8px; }
+.herramientas { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; }
+.busqueda { display: grid; gap: 8px; flex: 1 1 260px; max-width: 420px; min-width: 0; }
+.busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.busqueda-controles input { min-height: 48px; background: var(--color-input); }
+@media (max-width: 767px) { .busqueda { max-width: none; flex-basis: 100%; } .herramientas > button { width: 100%; } }
 .resumen-lista { padding-block: 12px; font-weight: 600; cursor: pointer; }
 .detalle-lista {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -218,7 +231,7 @@ onMounted(cargarResidentes)
 .totales dd { margin: 0; font-size: var(--text-heading-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lista { display: grid; gap: 8px; padding: 0; list-style: none; }
 .lista, .lista-incluidos { grid-template-columns: minmax(0, 1fr); }
-.lista li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-brote); }
+.lista li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border: 1px solid var(--color-plata); border-radius: var(--radius-cards); background: var(--color-hueso); }
 .lista li > span { overflow-wrap: anywhere; }
 @media (min-width: 1025px) {
   .lista, .lista-incluidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }

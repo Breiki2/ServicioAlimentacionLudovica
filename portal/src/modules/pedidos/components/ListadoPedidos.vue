@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import Chip from '@/components/Chip.vue'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
+import EstadoPedido from '@/components/EstadoPedido.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import EstadoPedido from '@/modules/autorizacion/components/EstadoPedido.vue'
 import DetallePedidoModal from './DetallePedidoModal.vue'
 import EditarPedidoModal from './EditarPedidoModal.vue'
 import type { ApiError } from '@/api/http'
@@ -85,6 +86,23 @@ const modalAbierto = ref(false)
 const cargandoDetalle = ref(false)
 const errorDetalle = ref('')
 const pedidoDetalle = ref<any | null>(null)
+let estilosScrollAnteriores = { body: '', root: '' }
+watch(modalAbierto, (abierto) => {
+  if (abierto) {
+    estilosScrollAnteriores = { body: document.body.style.overflow, root: document.documentElement.style.overflow }
+    document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
+  } else {
+    document.body.style.overflow = estilosScrollAnteriores.body
+    document.documentElement.style.overflow = estilosScrollAnteriores.root
+  }
+})
+onUnmounted(() => {
+  if (modalAbierto.value) {
+    document.body.style.overflow = estilosScrollAnteriores.body
+    document.documentElement.style.overflow = estilosScrollAnteriores.root
+  }
+})
 
 // Confirmar cancelación
 const cancelandoId = ref<number | null>(null)
@@ -325,7 +343,7 @@ onMounted(async () => {
           <div class="pedido-fecha">
             <span class="dia-label">Fecha de entrega</span>
             <h3>{{ ped.fechas.length > 1 ? `${fechaVisible(ped.fechas[0] ?? ped.fecha_pedido)} al ${fechaVisible(ped.fechas[ped.fechas.length - 1] ?? ped.fecha_pedido)}` : fechaVisible(ped.fecha_pedido) }}</h3>
-            <span v-if="ped.programacion_id" class="badge-prog">Periódico</span>
+            <Chip v-if="ped.programacion_id" variant="periodica">Periódico</Chip>
           </div>
           <div class="pedido-estado">
             <EstadoPedido :estado="ped.estado.nombre" />
@@ -338,7 +356,7 @@ onMounted(async () => {
         <div class="pedido-acciones">
           <template v-if="esModificable(ped)">
             <div v-if="confirmandoCancelacionId === ped.id" class="confirmar-box">
-              <span>¿Cancelar este pedido?</span>
+              <span>Confirmar cancelación</span>
               <Button
                 variant="red"
                 size="touch"
@@ -346,10 +364,10 @@ onMounted(async () => {
                 :disabled="cancelandoId === ped.id"
                 @click="cancelarPedido(ped.id)"
               >
-                {{ cancelandoId === ped.id ? 'Cancelando…' : 'Sí, cancelar' }}
+                {{ cancelandoId === ped.id ? 'Cancelando…' : 'Cancelar' }}
               </Button>
               <Button variant="blue" size="touch" type="button" @click="confirmandoCancelacionId = null">
-                No
+                Volver
               </Button>
             </div>
             <Button
@@ -364,7 +382,7 @@ onMounted(async () => {
             </Button>
           </template>
 
-          <Button variant="blue" size="touch" type="button" @click="verDetalle(ped.id)">
+          <Button v-if="confirmandoCancelacionId !== ped.id" variant="blue" size="touch" type="button" @click="verDetalle(ped.id)">
             Ver detalle
           </Button>
         </div>
@@ -448,32 +466,24 @@ onMounted(async () => {
 .pedido-fecha, .pedido-estado, .pedido-totales { min-width: 0; }
 .pedido-fecha h3 { margin: 2px 0 0; font-size: 16px; color: var(--color-tinta); }
 .dia-label { font-size: var(--text-caption); color: var(--color-musgo-gris); text-transform: uppercase; font-weight: 700; }
-.badge-prog {
-  display: inline-block;
-  margin-top: 4px;
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius-pills);
-  background: var(--color-rocio);
-  color: var(--color-bosque);
-  font-weight: 600;
-}
 .pedido-totales { display: grid; gap: 4px; }
 .total-viandas { font-weight: 700; color: var(--color-tinta); font-size: var(--text-body-sm); }
-.pedido-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 10px; }
+.pedido-acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 10px; container-type: inline-size; }
 .pedido-acciones > button { box-sizing: border-box; width: 100%; min-width: 0; min-height: 48px; }
-.pedido-acciones > .confirmar-box { width: 100%; }
+.pedido-acciones > .confirmar-box { grid-column: 1 / -1; }
 .pedido-acciones > button:only-child { grid-column: 2; justify-self: end; }
 .confirmar-box {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  background: var(--color-hueso);
-  border: 1px solid var(--color-plata);
   color: var(--color-tinta);
-  border-radius: var(--radius-cards);
-  font-size: 12px;
+}
+.confirmar-box > button { width: 100%; min-width: 0; }
+.confirmar-box > span { font-size: var(--text-caption); white-space: nowrap; }
+@container (max-width: 500px) {
+  .confirmar-box { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .confirmar-box > span { display: none; }
 }
 
 .paginacion { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 12px; }
@@ -484,9 +494,13 @@ onMounted(async () => {
 @media (max-width: 767px) {
   .acciones-superiores { flex-direction: column; align-items: stretch; }
   .pedido-tarjeta { grid-template-columns: minmax(0, 1fr); }
-  .pedido-info { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pedido-tarjeta { padding: 12px; }
+  .pedido-info { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .pedido-fecha h3 { font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+  .pedido-estado { justify-self: center; }
+  .pedido-totales { justify-items: end; }
   .pedido-acciones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pedido-acciones { justify-content: flex-start; flex-wrap: wrap; }
-  .confirmar-box { flex-wrap: wrap; }
+  .pedido-acciones > button:only-child { grid-column: 1 / -1; justify-self: stretch; }
 }
 </style>

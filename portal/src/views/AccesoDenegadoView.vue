@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
-
+import { useRouter } from 'vue-router'
+import { Button } from '@/components/ui/button'
 import EstadoVacio from '@/components/EstadoVacio.vue'
+import { RUTA_INICIAL } from '@/constants/roles'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
+
+async function volverAlInicio() {
+  const usuario = await auth.cargarUsuario().catch(() => null)
+  await router.replace(usuario ? RUTA_INICIAL[usuario.rol] : { name: 'login' })
+}
 </script>
 
 <template>
@@ -11,7 +21,9 @@ import EstadoVacio from '@/components/EstadoVacio.vue'
       titulo="Acceso denegado"
       descripcion="Tu rol no tiene permiso para ver esta sección."
     >
-      <RouterLink to="/" class="boton boton--primario">Ir a mi inicio</RouterLink>
+      <Button variant="blue" size="touch" type="button" @click="volverAlInicio">
+        Volver al inicio
+      </Button>
     </EstadoVacio>
   </section>
 </template>

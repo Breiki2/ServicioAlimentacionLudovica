@@ -768,6 +768,30 @@ En el modal, las celdas muestran chips coloreados con el valor de menú, condici
 
 Los cuatro botones se declaran en orden desayuno, almuerzo, merienda y cena, con variantes reutilizables de `Button` que definen directamente los colores y hover de ambos temas. El catálogo de comidas sigue utilizándose para cupos y selección por persona. `npm run build` pasó; falta comprobar la interacción y los colores en navegador. Etapa 2 CRI-04 y CRI-20 no se evaluaron integralmente.
 
+### Edición de pedidos — alineación y contraste de comidas — 20/11/2026
+
+En `EditarPedidoModal.vue`, la tabla usa anchos fijos, ancho mínimo con desplazamiento horizontal y checkbox centrado dentro de cada celda. El diseño inicial de checks grandes y personalizados fue reemplazado el 20/11 por inputs nativos de 18×18 px iguales a los de creación; ver la verificación siguiente. La inspección inicial no incluyó build ni navegador. CRI-20 continúa pendiente de evaluación funcional integral y CRI-04 de accesibilidad/responsividad completa.
+
+### Edición de pedidos — scroll, Escape y checkbox — 20/11/2026
+
+El editor permite cerrar con Escape (salvo durante el guardado). Los checks son inputs nativos de 18×18 px, como en la creación de pedidos, con color de acento y foco visible. Se corrigió una carrera de restauración: el contenedor de pedidos ahora es dueño único del overflow durante el detalle y la edición; los modales hijos ya no capturan/restauran estilos de scroll. Inspección estática de CRI-04 y CRI-20; no se ejecutó build ni se probó en navegador, incluidos el scroll táctil y el ciclo de cierre.
+
+### Acceso denegado — volver al inicio — 20/11/2026
+
+El botón resuelve la sesión con `auth.cargarUsuario()` al hacer clic y navega con `router.replace` a `RUTA_INICIAL` según el rol; si no hay sesión recuperable, va al login. Mantiene `variant="blue"` y `size="touch"`. Inspección estática relacionada con Etapa 2 CRI-07/CRI-12; no se ejecutó build ni se comprobó navegación en navegador.
+
+### Carga de pedidos — excluir personas en conflicto — 20/11/2026
+
+La confirmación ahora interpreta el error normalizado del cliente HTTP (`status`, `mensaje`, `errores`), que antes se leía como respuesta Axios y ocultaba los detalles del 409. Al recibir `errores.conflictos`, quita del payload a cada persona afectada, desmarca sus comidas, informa sus nombres y permite confirmar el resto; si no quedan personas, deshabilita la confirmación. Se reemplazaron las menciones visibles a la API por mensajes del sistema, incluido el estado del servidor. `npm run build` pasó (type-check y build de Vite). Etapa 2 CRI-16 y CRI-21 siguen pendientes de prueba funcional con un conflicto real y revisión integral.
+
+### Listado de autorización — columna de persona de referencia — 20/11/2026
+
+Se quitó la columna “Persona de referencia”, su dato del tipo local de fila y sus estilos responsive. La tabla conserva fecha, sector, estado, viandas pedidas y acción. Inspección estática relacionada con Etapa 2 CRI-25/CRI-28; no se ejecutó build ni se verificó visualmente.
+
+### Autorización — confirmación de rechazo — 20/11/2026
+
+El botón de rechazo se ubicó junto a Desmarcar todo y abre un diálogo con motivo obligatorio y confirmación. El diálogo se amplió, con ancho adaptable y scroll para pantallas pequeñas. Inspección estática de Etapa 2 CRI-03/CRI-04/CRI-17/CRI-27; queda pendiente comprobar la interacción, el tamaño y la respuesta del servidor en navegador.
+
 ### Personal — colores de identificación — 19/11/2026
 
 Las iniciales y el chip de Personal Fijo usan verde más visible; Residente usa violeta diferenciado, con colores específicos para ambos temas. El chip de tipo de menú usa texto blanco sobre verde en modo oscuro. Etapa 2 CRI-04 sigue sin evaluación integral; falta comprobar visualmente los colores en navegador.
