@@ -29,6 +29,7 @@ export interface SolicitudAutorizada {
   tipo_comida: Opcion
   tipo_menu: Opcion
   persona: PersonaBasica
+  autorizada?: boolean
   entregada: boolean
   fecha_entrega: string | null
 }
