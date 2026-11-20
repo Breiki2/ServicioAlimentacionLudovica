@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 
+import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useConfigStore } from '@/stores/config'
 const config = useConfigStore()
 const route = useRoute()
@@ -43,20 +44,36 @@ function reintentar(): void {
 .mantenimiento__controles { position: fixed; top: 16px; right: 16px; }
 
 .mantenimiento__titulo {
+  margin: 0;
   color: inherit;
-  font-size: var(--text-heading-lg);
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  font-size: var(--text-display);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .destacado-oscuro {
-  font-style: italic;
-  font-weight: 500;
+  font-weight: 900;
+  font-style: normal;
   color: var(--color-menta);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-menta) 50%, transparent);
+  text-decoration-thickness: 0.045em;
+  text-underline-offset: 0.16em;
 }
 
 .mantenimiento__mensaje {
-  max-width: 560px;
+  max-width: 46ch;
   margin: 0;
   font-size: var(--text-subheading);
+  line-height: 1.6;
   color: #c9dedb;
+  text-wrap: pretty;
+}
+
+.mantenimiento > .boton {
+  margin-top: 8px;
 }
 </style>
