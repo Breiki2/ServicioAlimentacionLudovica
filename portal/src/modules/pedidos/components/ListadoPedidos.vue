@@ -427,6 +427,7 @@ onMounted(async () => {
 .acciones-superiores h2 { font-size: var(--text-heading-md); margin: 0; }
 .ayuda { margin: 6px 0 0; color: var(--color-musgo-gris); font-size: var(--text-body-sm); }
 .control { width: 100%; min-height: 44px; border-color: var(--color-piedra); }
+.control[type='date'] { cursor: pointer; }
 
 .filtros-panel {
   display: grid;

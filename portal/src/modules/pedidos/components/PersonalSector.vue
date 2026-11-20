@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { buscarPersonal, crearPersonal, eliminarPersonal, listarTiposMenu, listarTiposPersonal, modificarPersonal } from '../services/pedidosService'
+import { sanearBusqueda, sanearDni, sanearNombre } from '@/modules/entrega/kiosco'
 
 interface Opcion { id: number; nombre: string }
 interface Persona {
@@ -278,17 +279,17 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
       <form class="formulario" novalidate @submit.prevent="guardarFicha">
         <div class="campo">
           <Label for="personal-dni">DNI</Label>
-          <Input id="personal-dni" v-model="ficha.dni" class="control" inputmode="numeric" autocomplete="off" maxlength="8" :aria-invalid="!!errores.dni" :aria-describedby="errores.dni ? 'error-dni' : undefined" />
+          <Input id="personal-dni" v-model="ficha.dni" :sanitize="sanearDni" class="control" inputmode="numeric" autocomplete="off" maxlength="8" :aria-invalid="!!errores.dni" :aria-describedby="errores.dni ? 'error-dni' : undefined" />
           <p v-if="errores.dni" id="error-dni" class="error-campo">{{ errores.dni }}</p>
         </div>
         <div class="campo">
           <Label for="personal-nombre">Nombre</Label>
-          <Input id="personal-nombre" v-model="ficha.nombre" class="control" autocomplete="given-name" maxlength="50" :aria-invalid="!!errores.nombre" :aria-describedby="errores.nombre ? 'error-nombre' : undefined" />
+          <Input id="personal-nombre" v-model="ficha.nombre" :sanitize="sanearNombre" class="control" autocomplete="given-name" maxlength="50" :aria-invalid="!!errores.nombre" :aria-describedby="errores.nombre ? 'error-nombre' : undefined" />
           <p v-if="errores.nombre" id="error-nombre" class="error-campo">{{ errores.nombre }}</p>
         </div>
         <div class="campo">
           <Label for="personal-apellido">Apellido</Label>
-          <Input id="personal-apellido" v-model="ficha.apellido" class="control" autocomplete="family-name" maxlength="50" :aria-invalid="!!errores.apellido" :aria-describedby="errores.apellido ? 'error-apellido' : undefined" />
+          <Input id="personal-apellido" v-model="ficha.apellido" :sanitize="sanearNombre" class="control" autocomplete="family-name" maxlength="50" :aria-invalid="!!errores.apellido" :aria-describedby="errores.apellido ? 'error-apellido' : undefined" />
           <p v-if="errores.apellido" id="error-apellido" class="error-campo">{{ errores.apellido }}</p>
         </div>
         <div class="campo">
@@ -316,7 +317,7 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
         <div class="campo busqueda-personal" role="search">
           <Label for="buscar-personal">Buscar por nombre o DNI</Label>
           <div class="busqueda-controles">
-            <Input id="buscar-personal" v-model="busqueda" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" @update:model-value="programarBusqueda" />
+            <Input id="buscar-personal" v-model="busqueda" :sanitize="sanearBusqueda" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" @update:model-value="programarBusqueda" />
             <Button variant="blue" size="touch" class="boton-limpiar" type="button" :disabled="!busqueda" @click="limpiarBusqueda">Limpiar</Button>
           </div>
         </div>

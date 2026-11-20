@@ -7,6 +7,7 @@ import {
   normalizarClaveComida,
   sanearDni,
   sanearNombre,
+  sanearBusqueda,
   validarDniKiosco,
   validarTerceroResponsable,
 } from './kiosco.ts'
@@ -60,6 +61,7 @@ assert.equal(sanearDni('30abc01'), '3001')
 assert.equal(sanearDni('abc'), '')
 assert.equal(sanearNombre('María2  José'), 'María José')
 assert.equal(sanearNombre('¡López! 😀'), 'López ')
+assert.equal(sanearBusqueda('Pérez 30 <b>'), 'Pérez 30 b')
 
 // Normalización de nombre de comida.
 assert.equal(normalizarClaveComida(' Almuerzo '), 'almuerzo')

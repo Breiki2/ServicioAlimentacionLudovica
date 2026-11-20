@@ -201,7 +201,7 @@ onMounted(async () => {
 
     <main class="login__columna">
       <section class="acceso" aria-labelledby="titulo-ingreso">
-        <p class="acceso__etiqueta">Portal del Servicio de Alimentación</p>
+        <p class="acceso__etiqueta">Portal de Gestión Alimentaria</p>
         <h1 id="titulo-ingreso" class="acceso__titulo">Iniciar sesión</h1>
         <p class="acceso__descripcion">
           Ingresá con tu correo institucional y contraseña.

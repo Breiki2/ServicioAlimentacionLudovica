@@ -8,7 +8,8 @@ import type { ApiError } from '@/api/http'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { buscarPersonal, crearPedido, listarCupos, listarTiposComida } from '../services/pedidosService'
+import { buscarPersonal, crearPedido, listarCupos, listarTiposComida, listarTiposPersonal } from '../services/pedidosService'
+import { sanearBusqueda } from '@/modules/entrega/kiosco'
 import { useConfigStore } from '@/stores/config'
 import { useToast } from '@/composables/useToast'
 
@@ -43,6 +44,9 @@ const toast = useToast()
 // Catálogos y datos
 const personas = ref<Persona[]>([])
 const comidas = ref<Opcion[]>([])
+const tipoPersonalFijoId = ref<number | null>(null)
+const tipoResidenteId = ref<number | null>(null)
+const filtroTipoPersonal = ref('todos')
 const ordenComidas = ['desayuno', 'almuerzo', 'merienda', 'cena']
 const cupos = ref<Record<number, number>>({})
 const cargando = ref(true)
@@ -66,8 +70,9 @@ const excluidos = ref<string[]>([])
 // Selección de comensales y viandas: Map<person_id, Set<comida_nombre_lower>>
 const seleccion = ref<Record<number, Record<string, boolean>>>({})
 const busquedaPersonal = ref('')
-const mostrarResidentes = ref(false)
-const personasDelTipo = computed(() => personas.value.filter((p) => (p.tipo_personal.nombre.trim().toLocaleLowerCase() === 'residente') === mostrarResidentes.value))
+const personasDelTipo = computed(() => filtroTipoPersonal.value === 'todos'
+  ? personas.value
+  : personas.value.filter((p) => String(p.tipo_personal.id) === filtroTipoPersonal.value))
 const comidaAsignadaATodos = (nombre: string) => personasDelTipo.value.length > 0 && personasDelTipo.value.every((p) => seleccion.value[p.id]?.[nombre.toLowerCase()])
 
 const personasFiltradas = computed(() => {
@@ -116,11 +121,15 @@ async function cargarDatos() {
   cargando.value = true
   errorGeneral.value = ''
   try {
-    const [persResp, comidasResp, cuposResp] = await Promise.all([
+    const [persResp, comidasResp, cuposResp, tiposPersonalResp] = await Promise.all([
       buscarPersonal({ estado: 'activo', page: 1 }),
       listarTiposComida(),
       listarCupos(),
+      listarTiposPersonal(),
     ])
+    const tipos = tiposPersonalResp.data ?? []
+    tipoPersonalFijoId.value = tipos.find((tipo: Opcion) => tipo.nombre.trim().toLocaleLowerCase('es') === 'personal fijo')?.id ?? null
+    tipoResidenteId.value = tipos.find((tipo: Opcion) => tipo.nombre.trim().toLocaleLowerCase('es') === 'residente')?.id ?? null
     const restantes = await Promise.all(Array.from({ length: Math.max(0, persResp.data.paginacion.total_paginas - 1) }, (_, i) => buscarPersonal({ estado: 'activo', page: i + 2 })))
     personas.value = [...(persResp.data.personnel ?? []), ...restantes.flatMap((respuesta) => respuesta.data.personnel ?? [])]
     comidas.value = [...(comidasResp.data ?? [])].sort((a, b) =>
@@ -513,9 +522,19 @@ watch(periodicidad, () => {
         <div class="personas-herramientas">
           <div class="campo busqueda-pedido" role="search">
             <Label for="buscar-personal-pedido">Buscar personal</Label>
-            <div class="busqueda-controles"><Input id="buscar-personal-pedido" v-model="busquedaPersonal" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" /><Button variant="blue" size="touch" class="boton-limpiar" type="button" :disabled="!busquedaPersonal" @click="busquedaPersonal = ''">Limpiar</Button></div>
+            <div class="busqueda-controles"><Input id="buscar-personal-pedido" v-model="busquedaPersonal" :sanitize="sanearBusqueda" class="control" type="search" placeholder="Nombre o DNI" autocomplete="off" /><Button variant="blue" size="touch" class="boton-limpiar" type="button" :disabled="!busquedaPersonal" @click="busquedaPersonal = ''">Limpiar</Button></div>
           </div>
-          <Button variant="blue" size="touch" type="button" :aria-pressed="mostrarResidentes" @click="mostrarResidentes = !mostrarResidentes">{{ mostrarResidentes ? 'Ver personal fijo' : 'Ver residentes' }}</Button>
+          <div class="campo filtro-tipo">
+            <Label for="filtro-tipo-pedido">Tipo de personal</Label>
+            <Select v-model="filtroTipoPersonal">
+              <SelectTrigger id="filtro-tipo-pedido" class="control"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem v-if="tipoPersonalFijoId" :value="String(tipoPersonalFijoId)">Personal Fijo</SelectItem>
+                <SelectItem v-if="tipoResidenteId" :value="String(tipoResidenteId)">Residente</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div class="acciones-masivas-global">
             <span class="ayuda">Asignar comida a todos:</span>
             <div class="botones-masivos">
@@ -537,7 +556,7 @@ watch(periodicidad, () => {
       <EstadoVacio
         v-else-if="!personasFiltradas.length"
         titulo="Sin coincidencias"
-        descripcion="No hay personas que coincidan con el nombre, apellido o DNI ingresado."
+        descripcion="No hay personas que coincidan con el tipo de personal seleccionado o con la búsqueda ingresada."
       />
       <div v-else class="tabla-personas-wrapper">
         <table class="tabla-asignacion">
@@ -644,6 +663,7 @@ watch(periodicidad, () => {
 .fechas-campos { display: flex; flex-wrap: wrap; gap: 16px; }
 .campo { display: grid; gap: 6px; flex: 1; min-width: 200px; }
 .control { min-height: 44px; border-color: var(--color-piedra); }
+.control[type='date']:not([readonly]) { cursor: pointer; }
 
 .exclusiones-bloque { display: grid; gap: 8px; margin-top: 8px; }
 .exclusiones-input { display: flex; gap: 10px; max-width: 380px; }
@@ -696,6 +716,7 @@ watch(periodicidad, () => {
 .titulo-personas { justify-self: start; }
 .asignacion-encabezado { margin-top: 17px; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .busqueda-pedido { flex: 1 1 280px; max-width: 460px; }
+.filtro-tipo { flex: none; width: min(100%, 200px); }
 .seccion-personas { margin-top: 25px; }
 .busqueda-controles { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .boton-limpiar { padding-inline: 10px; }

@@ -128,6 +128,11 @@ export function sanearNombre(valor: string): string {
   return valor.replace(/[^\p{L}\s]/gu, '').replace(/\s+/g, ' ')
 }
 
+/** Deja letras, dígitos y espacios simples: búsquedas por nombre o DNI. */
+export function sanearBusqueda(valor: string): string {
+  return valor.replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ')
+}
+
 /**
  * Valida el DNI en el kiosco: solo dígitos, sin cero inicial y entre 7 y 9 dígitos.
  * Con `alBuscar = false` valida mientras se escribe sin marcar incompleto.
