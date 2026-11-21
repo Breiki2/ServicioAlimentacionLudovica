@@ -5,6 +5,7 @@ import Chip from '@/components/Chip.vue'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -270,12 +271,12 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
       <Button variant="blue" size="touch" type="button" @click="iniciar">Reintentar</Button>
     </div>
 
-    <section v-if="formularioAbierto" class="panel formulario-panel" aria-labelledby="titulo-formulario">
-      <div>
-        <p class="ceja">Ficha de personal fijo</p>
-        <h3 id="titulo-formulario">{{ tituloFormulario }}</h3>
-        <p class="ayuda">El sector se asigna automáticamente a partir de tu usuario.</p>
-      </div>
+    <AlertDialog :open="formularioAbierto" @update:open="(abierto) => { if (!abierto && !guardando) cancelarFormulario() }">
+    <AlertDialogContent class="bg-white w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=default]:max-w-2xl data-[size=default]:sm:max-w-2xl">
+      <AlertDialogHeader>
+        <AlertDialogTitle>{{ tituloFormulario }}</AlertDialogTitle>
+        <AlertDialogDescription>El sector se asigna automáticamente a partir de tu usuario.</AlertDialogDescription>
+      </AlertDialogHeader>
       <form class="formulario" novalidate @submit.prevent="guardarFicha">
         <div class="campo">
           <Label for="personal-dni">DNI</Label>
@@ -306,7 +307,8 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
           <Button variant="red" size="touch" type="button" :disabled="guardando" @click="cancelarFormulario">Cancelar</Button>
         </div>
       </form>
-    </section>
+    </AlertDialogContent>
+    </AlertDialog>
 
     <section class="panel listado" aria-labelledby="titulo-listado">
       <div class="listado-titulo">
@@ -411,7 +413,7 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
   padding: 24px;
   border: 1px solid var(--color-plata);
   border-radius: var(--radius-cards);
-  background: var(--color-hueso);
+  background: var(--color-superficie);
 }
 
 .listado h3, .formulario-panel h3 { margin: 0; font-size: var(--text-heading-sm); }
@@ -422,7 +424,8 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
 .boton-limpiar { padding-inline: 10px; }
 .error-campo, .error-general { margin: 0; color: var(--color-error); font-size: var(--text-body-sm); }
 .error-general { grid-column: 1 / -1; }
-.acciones-formulario { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; }
+.acciones-formulario { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.acciones-formulario button { width: 100%; }
 .personas { display: grid; gap: 10px; }
 
 .persona {

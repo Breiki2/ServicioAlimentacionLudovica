@@ -354,7 +354,7 @@ async function confirmarEntrega(): Promise<void> {
                     : 'outline'
                 "
                 size="touch"
-                class="min-w-12 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] font-semibold"
+                class="w-60 touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] font-semibold"
                 :class="
                   tipoResponsable === 'grupo' && responsableGrupoId === sol.persona.id
                     ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:border-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]'
@@ -368,7 +368,7 @@ async function confirmarEntrega(): Promise<void> {
                 <span>
                   {{
                     tipoResponsable === 'grupo' && responsableGrupoId === sol.persona.id
-                      ? 'Retira'
+                      ? 'Retira pedido'
                       : 'Elegir responsable'
                   }}
                 </span>

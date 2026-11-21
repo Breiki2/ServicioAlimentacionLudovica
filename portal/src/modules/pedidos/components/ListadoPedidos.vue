@@ -435,7 +435,7 @@ onMounted(async () => {
   padding: 20px;
   border: 1px solid var(--color-plata);
   border-radius: var(--radius-cards);
-  background: var(--color-hueso);
+  background: var(--color-superficie);
 }
 .grid-filtros {
   display: grid;
@@ -456,7 +456,7 @@ onMounted(async () => {
   padding: 16px 20px;
   border: 1px solid var(--color-plata);
   border-radius: var(--radius-cards);
-  background: var(--color-brote);
+  background: var(--color-superficie);
 }
 .pedido-info {
   display: grid;

@@ -649,7 +649,7 @@ watch(periodicidad, () => {
   padding: 20px;
   border: 1px solid var(--color-plata);
   border-radius: var(--radius-cards);
-  background: var(--color-hueso);
+  background: var(--color-superficie);
 }
 .panel h3 { font-size: var(--text-heading-sm); margin: 0; color: var(--color-tinta); }
 
