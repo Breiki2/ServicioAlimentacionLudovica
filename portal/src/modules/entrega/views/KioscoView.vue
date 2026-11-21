@@ -12,10 +12,10 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
-  UsersIcon,
 } from '@lucide/vue'
 import type { ApiError } from '@/api/http'
 import CargandoIndicador from '@/components/CargandoIndicador.vue'
+import Chip from '@/components/Chip.vue'
 import EstadoVacio from '@/components/EstadoVacio.vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -419,21 +419,6 @@ function limpiarSeleccion(): void {
   retiroStore.limpiarSeleccion()
 }
 
-function alternarSeleccionVisibles(): void {
-  if (!esTurnoOperable.value) return
-  const copia = new Map(personasSeleccionadas.value)
-  if (todasVisiblesSeleccionadas.value) {
-    for (const sol of visiblesSeleccionables.value) {
-      copia.delete(sol.persona.id)
-    }
-  } else {
-    for (const sol of visiblesSeleccionables.value) {
-      copia.set(sol.persona.id, sol)
-    }
-  }
-  retiroStore.reemplazarMapa(copia)
-}
-
 async function seleccionarTodasLasPendientes(): Promise<void> {
   if (!esTurnoOperable.value || seleccionandoTodas.value || totalesTab.value.pendientes === 0) {
     return
@@ -599,7 +584,7 @@ onBeforeUnmount(() => {
           class="h-auto min-h-12 min-w-12 touch-manipulation flex-col items-start gap-0.5 rounded-[var(--radius-cards)] border-[1.5px] px-4 py-1.5 text-left whitespace-normal shadow-xs"
           :class="
             turnoSeleccionado === turno
-              ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+              ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]    '
               : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
           "
           :aria-selected="turnoSeleccionado === turno"
@@ -623,7 +608,7 @@ onBeforeUnmount(() => {
             class="text-[length:var(--text-caption)] tabular-nums"
             :class="
               turnoSeleccionado === turno
-                ? 'text-[var(--color-hueso)]/90 '
+                ? 'text-white'
                 : 'text-[var(--color-musgo-gris)]'
             "
           >
@@ -654,7 +639,7 @@ onBeforeUnmount(() => {
       </Button>
     </section>
 
-    <div class="grid grid-cols-[minmax(0,1fr)_clamp(300px,40vw,420px)] items-start gap-4 max-[767px]:grid-cols-1 min-[768px]:min-h-0 min-[768px]:flex-1 min-[768px]:items-stretch min-[768px]:gap-3.5">
+    <div class="grid grid-cols-[minmax(0,1fr)_clamp(400px,40vw,520px)] items-start gap-4 max-[767px]:grid-cols-1 min-[768px]:min-h-0 min-[768px]:flex-1 min-[768px]:items-stretch min-[768px]:gap-3.5">
       <div class="grid min-w-0 gap-3.5 min-[768px]:order-2 min-[768px]:flex min-[768px]:h-full min-[768px]:min-h-0 min-[768px]:flex-col min-[768px]:gap-2.5">
         <section
           class="grid min-w-0 gap-3 rounded-[var(--radius-cards)] border border-[var(--color-plata)] bg-[var(--color-brote)] p-4 text-[var(--color-tinta)] min-[768px]:min-h-0 min-[768px]:content-start min-[768px]:gap-2.5 min-[768px]:overflow-y-auto min-[768px]:p-3"
@@ -672,7 +657,7 @@ onBeforeUnmount(() => {
             class="h-auto min-h-12 min-w-12 flex-auto touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-2.5 py-1.5 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-nowrap"
             :class="
               modoBusqueda === 'dni'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]    '
                 : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'dni'"
@@ -690,7 +675,7 @@ onBeforeUnmount(() => {
             class="h-auto min-h-12 min-w-12 flex-auto touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-2.5 py-1.5 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-normal"
             :class="
               modoBusqueda === 'nombre'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]    '
                 : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'nombre'"
@@ -708,7 +693,7 @@ onBeforeUnmount(() => {
             class="h-auto min-h-12 min-w-12 flex-auto touch-manipulation rounded-[var(--radius-pills)] border-[1.5px] px-2.5 py-1.5 text-center text-[length:var(--text-body-sm)] leading-tight font-semibold whitespace-nowrap"
             :class="
               modoBusqueda === 'sector'
-                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
+                ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]    '
                 : 'border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     '
             "
             :aria-selected="modoBusqueda === 'sector'"
@@ -799,12 +784,12 @@ onBeforeUnmount(() => {
               {{ errorNombre }}
             </p>
           </div>
-          <div class="flex flex-wrap gap-2.5">
+          <div class="grid grid-cols-2 gap-2.5 [&>button]:w-full [&>button]:min-w-0">
             <Button
               type="submit"
               variant="blue"
               size="touch"
-              class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
+              class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]   "
               :disabled="cargandoListado"
             >
               <SearchIcon aria-hidden="true" />
@@ -894,7 +879,7 @@ onBeforeUnmount(() => {
               type="button"
               variant="blue"
               size="touch"
-              class="h-auto min-h-12 min-w-12 w-full touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] px-3 py-2 text-center text-[length:var(--text-body)] leading-tight font-bold whitespace-normal text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]"
+              class="h-auto min-h-12 min-w-12 w-full touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] px-3 py-2 text-center text-[length:var(--text-body)] leading-tight font-bold whitespace-normal text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]"
               @click="irAConfirmarRetiro"
             >
               Continuar al retiro
@@ -947,18 +932,13 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <p v-if="!esTurnoOperable" role="note" class="m-0 flex items-center gap-1.5 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-musgo-gris)]">
+              <LockIcon class="size-4 shrink-0" aria-hidden="true" /> Solo lectura · Entregas solo en {{ ETIQUETA_TURNO[turnoCalculado] }}
+            </p>
             <div
-              class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-plata)]/70 pt-2.5"
+              class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-plata)]/70 pt-2.5 min-[768px]:flex-nowrap"
             >
-              <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filtros de estado de solicitudes">
-                <span
-                  v-if="!esTurnoOperable"
-                  role="note"
-                  class="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-pills)] border border-[var(--color-salvia)]/60 bg-[var(--color-rocio)] px-3 py-1 text-[length:var(--text-body-sm)] font-semibold text-[var(--color-tinta)]"
-                >
-                  <LockIcon class="size-4 shrink-0 text-[var(--color-bosque)]" aria-hidden="true" />
-                  <span>Solo lectura · Entregas solo en {{ ETIQUETA_TURNO[turnoCalculado] }}</span>
-                </span>
+              <div class="flex flex-wrap items-center gap-2 min-[768px]:min-w-0 min-[768px]:flex-1 min-[768px]:flex-nowrap min-[768px]:[&>label]:min-w-0 min-[768px]:[&>label]:flex-1 min-[768px]:[&>label]:justify-center min-[768px]:[&>label]:px-2" role="group" aria-label="Filtros de estado de solicitudes">
                 <label
                   for="filtro-entregadas"
                   class="inline-flex min-h-12 cursor-pointer touch-manipulation select-none items-center gap-2 rounded-[var(--radius-pills)] border px-3.5 text-[length:var(--text-body-sm)] font-medium transition-colors"
@@ -995,36 +975,18 @@ onBeforeUnmount(() => {
                 </label>
               </div>
 
-              <div class="ml-auto flex flex-wrap items-center gap-2">
+              <div class="ml-auto flex flex-wrap items-center gap-2 min-[768px]:min-w-0 min-[768px]:flex-1 min-[768px]:flex-nowrap min-[768px]:[&>button]:h-auto min-[768px]:[&>button]:min-h-12 min-[768px]:[&>button]:min-w-0 min-[768px]:[&>button]:flex-1 min-[768px]:[&>button]:px-2 min-[768px]:[&>button]:text-center min-[768px]:[&>button]:leading-tight min-[768px]:[&>button]:whitespace-normal">
                 <Button
                   v-if="!esTurnoOperable"
                   type="button"
                   variant="blue"
                   size="touch"
-                  class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] font-bold text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]   "
+                  class="min-h-12 min-w-12 max-w-full touch-manipulation rounded-[var(--radius-buttons)] bg-[var(--color-ludovica)] px-3 text-center leading-tight font-bold whitespace-normal text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]"
                   @click="seleccionarTurno(turnoCalculado)"
                 >
                   Ir a {{ ETIQUETA_TURNO[turnoCalculado] }}
                 </Button>
                 <template v-else>
-                  <Button
-                    v-if="visiblesSeleccionables.length > 1"
-                    type="button"
-                    variant="outline"
-                    size="touch"
-                    class="min-w-12 touch-manipulation border-[1.5px] border-[var(--color-piedra)] bg-[var(--color-input)] text-[var(--color-tinta)] shadow-xs hover:border-[var(--color-ludovica)] hover:bg-[var(--color-niebla-menta)]     "
-                    :disabled="cargandoListado || seleccionandoTodas"
-                    @click="alternarSeleccionVisibles"
-                  >
-                    <UsersIcon aria-hidden="true" />
-                    <span>
-                      {{
-                        todasVisiblesSeleccionadas
-                          ? 'Quitar página'
-                          : `Seleccionar página (${visiblesSeleccionables.length})`
-                      }}
-                    </span>
-                  </Button>
                   <Button
                     v-if="totalesTab.pendientes > 0"
                     type="button"
@@ -1157,8 +1119,8 @@ onBeforeUnmount(() => {
                     class="min-w-12 touch-manipulation rounded-[var(--radius-buttons)] border-[1.5px] font-bold"
                     :class="
                       personasSeleccionadas.has(sol.persona.id)
-                        ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-menta)] dark:text-[var(--color-pino)] dark:hover:bg-[var(--color-menta-hover)]    '
-                        : 'border-[color-mix(in_srgb,var(--color-ambar)_80%,#b47b00)] bg-[color-mix(in_srgb,var(--color-ambar)_22%,var(--color-hueso))] text-[var(--color-pino)] hover:bg-[color-mix(in_srgb,var(--color-ambar)_36%,var(--color-hueso))]    '
+                        ? 'border-[var(--color-ludovica)] bg-[var(--color-ludovica)] text-[var(--color-hueso)] hover:bg-[var(--color-bosque)] dark:bg-[var(--color-pizarra)] dark:text-[#f1f5f4] dark:hover:bg-[#496563]    '
+                        : 'border-transparent bg-[var(--color-ambar)] text-[#644a20] hover:bg-[#edc77c] dark:bg-[#854d0e] dark:text-[#fef3c7] dark:hover:bg-[#713f0c]'
                     "
                     :aria-pressed="personasSeleccionadas.has(sol.persona.id)"
                     @click="alternarSeleccion(sol)"
@@ -1170,13 +1132,10 @@ onBeforeUnmount(() => {
                     </span>
                   </Button>
 
-                  <span
-                    v-else
-                    class="inline-flex items-center gap-1.5 rounded-[var(--radius-pills)] bg-[var(--color-ambar)] px-3 py-1.5 text-[length:var(--text-body-sm)] font-bold text-[var(--color-pino)]"
-                  >
+                  <Chip v-else variant="pendiente">
                     <ClockIcon class="size-[18px] shrink-0" aria-hidden="true" />
                     Pendiente
-                  </span>
+                  </Chip>
                 </div>
               </li>
             </ul>

@@ -22,6 +22,7 @@
   --color-menta-palida: #d3eeea;
   --color-ambar: #ffd98a;
   --color-input: #ffffff;
+  --color-superficie: rgb(250, 250, 250);
 
   --color-success: #1e6e40;
   --color-warning: #ed9b24;
@@ -84,6 +85,7 @@
   --color-salvia: #4a7f79;
   --color-menta-palida: #173b39;
   --color-input: #172124;
+  --color-superficie: #1d302e;
   --color-success: #6fd39a;
   --color-warning: #f0b054;
   --color-error: #f2867a;
@@ -109,6 +111,7 @@
     --color-salvia: #4a7f79;
     --color-menta-palida: #173b39;
     --color-input: #172124;
+    --color-superficie: #1d302e;
     --color-success: #6fd39a;
     --color-warning: #f0b054;
     --color-error: #f2867a;

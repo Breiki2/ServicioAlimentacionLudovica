@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/http'
 import Chip from '@/components/Chip.vue'
 import { Button } from '@/components/ui/button'
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { useToast } from '@/composables/useToast'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -45,6 +46,7 @@ const guardando = ref(false)
 const notificaciones = useToast()
 const editando = ref<Cupo | null>(null)
 const cantidadEditada = ref<string | number>('')
+const cantidadEdicionValida = computed(() => Number.isSafeInteger(Number(cantidadEditada.value)) && Number(cantidadEditada.value) > 0)
 const erroresEdicion = ref<Record<string, string>>({})
 const guardandoEdicion = ref(false)
 let consulta = 0
@@ -195,16 +197,21 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
       <div v-else-if="listadoError" role="alert">No se pudo cargar el listado. <Button variant="blue" size="touch" type="button" @click="cargarCupos(pagina)">Reintentar</Button></div>
       <p v-else-if="!cupos.length">No hay cupos para los filtros seleccionados.</p>
       <template v-else><Table class="tabla-cupos"><TableHeader><TableRow><TableHead>Sector</TableHead><TableHead>Comida</TableHead><TableHead>Cantidad de comensales</TableHead><TableHead class="accion">Acciones</TableHead></TableRow></TableHeader><TableBody><TableRow v-for="cupo in cupos" :key="cupo.id"><TableCell data-label="Sector"><Chip variant="sector">{{ cupo.sector.nombre }}{{ cupo.sector.activo ? '' : ' (inactivo)' }}</Chip></TableCell><TableCell data-label="Comida"><Chip :variant="colorComida(cupo.comida.nombre) ?? 'neutral'">{{ cupo.comida.nombre }}</Chip></TableCell><TableCell data-label="Cantidad de comensales">{{ cupo.cantidad }}</TableCell><TableCell data-label="Acciones" class="accion"><Button variant="blue" size="touch" type="button" :disabled="guardandoEdicion" :aria-label="`Modificar cupo de ${cupo.sector.nombre}, ${cupo.comida.nombre}`" @click="editar(cupo)">Modificar</Button></TableCell></TableRow></TableBody></Table><nav class="paginacion" aria-label="Páginas de cupos"><Button variant="outline" size="touch" type="button" :disabled="pagina <= 1" @click="cargarCupos(pagina - 1)">Anterior</Button><span>Página {{ pagina }} de {{ totalPaginas }} · {{ total }} cupos</span><Button variant="outline" size="touch" type="button" :disabled="pagina >= totalPaginas" @click="cargarCupos(pagina + 1)">Siguiente</Button></nav></template>
-      <section v-if="editando" class="edicion" aria-labelledby="titulo-edicion">
-        <h3 id="titulo-edicion">Modificar cupo</h3>
-        <p>{{ editando.sector.nombre }}{{ editando.sector.activo ? '' : ' (inactivo)' }} · {{ editando.comida.nombre }}</p>
-        <form class="formulario" novalidate @submit.prevent="guardarEdicion">
-          <div class="campo"><Label for="cantidad-editada">Nueva cantidad de comensales</Label><Input id="cantidad-editada" v-model="cantidadEditada" class="control" type="number" min="1" step="1" :aria-invalid="!!erroresEdicion.cantidad" :aria-describedby="erroresEdicion.cantidad ? 'error-cantidad-editada' : undefined" /><p v-if="erroresEdicion.cantidad" id="error-cantidad-editada" class="error" role="alert">{{ erroresEdicion.cantidad }}</p></div>
-          <Button variant="blue" size="touch" type="submit" :disabled="guardandoEdicion">{{ guardandoEdicion ? 'Guardando…' : 'Guardar cambios' }}</Button>
-          <Button variant="outline" size="touch" type="button" :disabled="guardandoEdicion" @click="editando = null">Cancelar</Button>
-        </form>
-        <p v-if="erroresEdicion.general || erroresEdicion.sector || erroresEdicion.comida" class="error" role="alert">{{ erroresEdicion.general || erroresEdicion.sector || erroresEdicion.comida }}</p>
-      </section>
+      <AlertDialog :open="!!editando" @update:open="(abierto) => { if (!abierto && !guardandoEdicion) editando = null }">
+        <AlertDialogContent class="w-[calc(100%-2rem)] data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
+          <template v-if="editando">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Modificar cupo</AlertDialogTitle>
+              <AlertDialogDescription>{{ editando.sector.nombre }}{{ editando.sector.activo ? '': ' (inactivo)' }} · {{ editando.comida.nombre }}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <form class="edicion" novalidate @submit.prevent="guardarEdicion">
+              <div class="campo"><Label for="cantidad-editada">Nueva cantidad de comensales</Label><Input id="cantidad-editada" v-model="cantidadEditada" class="control" type="number" inputmode="numeric" min="1" step="1" required :aria-invalid="!cantidadEdicionValida || !!erroresEdicion.cantidad" :aria-describedby="!cantidadEdicionValida || erroresEdicion.cantidad ? 'error-cantidad-editada' : undefined" /><p v-if="!cantidadEdicionValida || erroresEdicion.cantidad" id="error-cantidad-editada" class="error" role="alert">{{ !cantidadEdicionValida ? 'Ingresá un número entero mayor que cero.' : erroresEdicion.cantidad }}</p></div>
+              <p v-if="erroresEdicion.general || erroresEdicion.sector || erroresEdicion.comida" class="error" role="alert">{{ erroresEdicion.general || erroresEdicion.sector || erroresEdicion.comida }}</p>
+              <div class="edicion-acciones"><Button variant="red" size="touch" type="button" :disabled="guardandoEdicion" @click="editando = null">Cancelar</Button><Button variant="blue" size="touch" type="submit" :disabled="guardandoEdicion || !cantidadEdicionValida">{{ guardandoEdicion ? 'Guardando…' : 'Confirmar' }}</Button></div>
+            </form>
+          </template>
+        </AlertDialogContent>
+      </AlertDialog>
     </SurfacePanel>
   </section>
 </template>
@@ -226,7 +233,9 @@ onMounted(() => { void cargarCatalogos(); void cargarCupos() })
 .accion { text-align: right; }
 .paginacion { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px; }
 .paginacion button { min-height: 48px; }
-.edicion { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--color-piedra); }
+.edicion { display: grid; gap: 16px; }
+.edicion-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.edicion-acciones button { flex: 1 1 130px; }
 .edicion p { margin: 0; }
 .edicion button, td button { min-height: 48px; }
 @media (max-width: 767px) {

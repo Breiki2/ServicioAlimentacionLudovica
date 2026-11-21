@@ -177,7 +177,7 @@ def hash_password(password: str) -> str:
 
 # TOKEN JWT:
 
-JWT_EXPIRATION_HOURS = 2
+JWT_EXPIRATION_HOURS = 12
 
 
 def generar_token_api(user: User, secret_key: str) -> str:

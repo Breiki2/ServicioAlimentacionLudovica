@@ -48,7 +48,7 @@ function buscarPorDni(): void {
 
 <template>
   <div class="grid w-full gap-2" role="group" aria-label="Teclado numérico de DNI">
-    <div class="grid grid-cols-3 gap-2">
+    <div class="grid grid-cols-3 auto-rows-[56px] gap-2 [&>button]:h-full">
       <template v-for="(fila, indice) in FILAS_DIGITOS" :key="indice">
         <Button
           v-for="digito in fila"
