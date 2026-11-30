@@ -272,7 +272,7 @@ onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
     </div>
 
     <AlertDialog :open="formularioAbierto" @update:open="(abierto) => { if (!abierto && !guardando) cancelarFormulario() }">
-    <AlertDialogContent class="bg-white w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=default]:max-w-2xl data-[size=default]:sm:max-w-2xl">
+    <AlertDialogContent class="w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=default]:max-w-2xl data-[size=default]:sm:max-w-2xl">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ tituloFormulario }}</AlertDialogTitle>
         <AlertDialogDescription>El sector se asigna automáticamente a partir de tu usuario.</AlertDialogDescription>
