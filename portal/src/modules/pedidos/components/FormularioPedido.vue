@@ -70,6 +70,7 @@ const excluidos = ref<string[]>([])
 // Selección de comensales y viandas: Map<person_id, Set<comida_nombre_lower>>
 const seleccion = ref<Record<number, Record<string, boolean>>>({})
 const busquedaPersonal = ref('')
+const pagina = ref(1)
 const personasDelTipo = computed(() => filtroTipoPersonal.value === 'todos'
   ? personas.value
   : personas.value.filter((p) => String(p.tipo_personal.id) === filtroTipoPersonal.value))
@@ -83,6 +84,15 @@ const personasFiltradas = computed(() => {
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().includes(termino),
   )
 })
+
+// Se paginan solo las filas visibles: la selección sirve para totales y para el envío.
+const porPagina = computed(() => configStore.configuracion?.elementos_por_pagina ?? 10)
+const totalPaginas = computed(() => Math.max(1, Math.ceil(personasFiltradas.value.length / porPagina.value)))
+const personasPagina = computed(() => {
+  const inicio = (pagina.value - 1) * porPagina.value
+  return personasFiltradas.value.slice(inicio, inicio + porPagina.value)
+})
+watch([busquedaPersonal, filtroTipoPersonal], () => { pagina.value = 1 })
 
 const horaCorte = computed(() => configStore.configuracion?.hora_corte_pedidos ?? '18:00:00')
 
@@ -571,7 +581,7 @@ watch(periodicidad, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in personasFiltradas" :key="p.id" :class="{ 'fila-excepcion': comidas.some((com) => personaEsExcepcion(p, com)) }">
+            <tr v-for="p in personasPagina" :key="p.id" :class="{ 'fila-excepcion': comidas.some((com) => personaEsExcepcion(p, com)) }">
               <td data-label="Personal">
                 <div class="persona-col">
                   <strong>{{ p.apellido }}, {{ p.nombre }}</strong>
@@ -600,6 +610,11 @@ watch(periodicidad, () => {
           </tbody>
         </table>
       </div>
+      <nav v-if="totalPaginas > 1" class="paginacion" aria-label="Páginas del personal">
+        <Button variant="outline" size="touch" type="button" :disabled="pagina <= 1" @click="pagina -= 1">Anterior</Button>
+        <span>Página {{ pagina }} de {{ totalPaginas }}</span>
+        <Button variant="outline" size="touch" type="button" :disabled="pagina >= totalPaginas" @click="pagina += 1">Siguiente</Button>
+      </nav>
     </section>
 
     <!-- Avisos y Conflictos 409 -->
@@ -734,6 +749,7 @@ watch(periodicidad, () => {
 .marca-excepcion { display: block; margin-top: 3px; color: var(--color-warning); font-size: 10px; font-weight: 700; }
 .persona-col { display: grid; }
 .persona-sub { font-size: 11px; color: var(--color-musgo-gris); }
+.paginacion { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding-top: 12px; }
 
 .alerta-conflicto {
   padding: 16px;
